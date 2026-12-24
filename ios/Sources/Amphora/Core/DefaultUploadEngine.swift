@@ -21,6 +21,9 @@ public actor DefaultUploadEngine: UploadEngine {
     private let sources: SourceResolver
     private let emitter: any EventEmitter
     private let now: @Sendable () -> Date
+    /// How often a shut gate is looked at. Only the network reports its own changes.
+    private let gateRecheck: TimeInterval
+    private var gateTimers: [String: Task<Void, Never>] = [:]
 
     private var readyContinuations: [CheckedContinuation<ReconcileReport, Never>] = []
     private var readyReport: ReconcileReport?
@@ -40,7 +43,8 @@ public actor DefaultUploadEngine: UploadEngine {
         network: NetworkGovernor,
         sources: SourceResolver,
         emitter: any EventEmitter,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        gateRecheck: TimeInterval = 60
     ) {
         self.store = store
         self.sessionManager = sessionManager
@@ -50,6 +54,7 @@ public actor DefaultUploadEngine: UploadEngine {
         self.sources = sources
         self.emitter = emitter
         self.now = now
+        self.gateRecheck = gateRecheck
     }
 
     // MARK: - Readiness
@@ -142,6 +147,7 @@ public actor DefaultUploadEngine: UploadEngine {
             await startTransfer(job.id)
 
         case .cancelTransfer:
+            if job.state == .blocked { watchGate(job.id) }
             await sessionManager.cancel(jobId: job.id)
             // Not while a run is making a task: the remainder is that run's, and it clears up itself.
             if starting[job.id] == nil, await !sessionManager.isTransferring(jobId: job.id) {
@@ -375,11 +381,43 @@ public actor DefaultUploadEngine: UploadEngine {
         if !(await network.permits(job.policy)) {
             return await network.status() == .unavailable ? .networkUnavailable : .networkDisallowed
         }
-        // Only staged jobs can be defeated by low storage; a streamed upload needs no headroom.
-        if job.stagedPath != nil, await storage.sample() == .critical {
-            return .storageLow
-        }
+        // Not storage. A copy that is made needs no more room, and one that is not is refused when it asks.
         return nil
+    }
+
+    /// Call once the launch reconciler is done with the registry.
+    public func watchNetwork() async {
+        await network.observe { [weak self] _ in
+            guard let self else { return }
+            Task { await self.networkChanged() }
+        }
+        await networkChanged()
+    }
+
+    private func networkChanged() async {
+        for job in (try? await store.unfinished()) ?? [] where job.state == .blocked
+            && (job.blockReason == .networkUnavailable || job.blockReason == .networkDisallowed) {
+            await reevaluateGates(job)
+        }
+    }
+
+    /// While the app runs. After a relaunch the reconciler looks at every gate anyway.
+    private func watchGate(_ jobId: String) {
+        gateTimers[jobId]?.cancel()
+        gateTimers[jobId] = Task { [weak self, gateRecheck] in
+            guard (try? await Task.sleep(nanoseconds: UInt64(gateRecheck * 1_000_000_000))) != nil else { return }
+            await self?.lookAtGate(jobId)
+        }
+    }
+
+    private func lookAtGate(_ jobId: String) async {
+        gateTimers[jobId] = nil
+        guard let job = try? await store.get(id: jobId), job.state == .blocked else { return }
+        if await checkGates(job) == nil {
+            await dispatch(jobId: jobId, event: .gateCleared)
+        } else {
+            watchGate(jobId)
+        }
     }
 
     public func reevaluateGates(_ job: UploadJob) async {

@@ -479,6 +479,19 @@ class InvariantsTest {
         assertEquals(UploadState.BLOCKED, state())
     }
 
+    @Test
+    fun aCopyThatIsMadeNeedsNoMoreRoom() = runBlocking {
+        insertStaged()
+        server.failPatchesWith += 503
+        slice()
+        assertEquals(UploadState.RETRY_WAIT, state())
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> throw IOException("ENOSPC") }, available = { 0 })
+        engine = engineOver(database.uploads())
+        engine.dispatch("job", UploadEvent.DeadlineReached)
+        slice()
+        assertEquals(UploadState.COMPLETED, state())
+    }
+
     /** Cut short, by a power cut say, or gone. The original can still stand in until the remote exists. */
     @Test
     fun aDamagedCopyIsMadeAgainOrNotUsed() = runBlocking {

@@ -21,6 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -232,6 +233,22 @@ class UploadLifecycleTest {
         assertEquals(UploadState.BLOCKED, heard.last())
     }
 
+    @Test
+    fun aBlockedJobResumesAsSoonAsTheNetworkReturns() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        goOffline(context)
+        runWorkersUntil(id) { it.state == UploadState.BLOCKED }
+
+        networkReturns(context)
+
+        // No worker is let past its delay here, so only the change itself can have moved the job.
+        withTimeoutOrNull(5_000) { while (uploader.job(id)!!.state == UploadState.BLOCKED) delay(5) }
+        assertNotEquals(UploadState.BLOCKED, uploader.job(id)!!.state)
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+    }
+
     /** Once the server has every byte the source has done its work, and losing it must not lose the upload. */
     @Test
     fun aSourceDeletedAfterTheLastByteLandsDoesNotFailTheUpload() = runBlocking {
@@ -329,19 +346,23 @@ class UploadLifecycleTest {
     fun aRetryIssuedWhileTheFailedWorkerIsStillFinishingIsNotLost() = runBlocking {
         val uploader = AmphoraUploader.get(context)
         uploader.ready()
+        server.failPatchesWith += 400
+        var unfinished = 0
+        // Told of FAILED from inside the worker, which cannot return until this does.
+        AmphoraGraph.of(context).listener = object : EventEmitter {
+            override fun stateChanged(job: UploadJob) {
+                if (job.state != UploadState.FAILED) return
+                runBlocking { uploader.retry(job.id) }
+                unfinished = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(job.id)).get()
+                    .count { !it.state.isFinished }
+            }
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+            override fun flush(jobId: String) = Unit
+        }
         val id = uploader.enqueue(request())
-        // Stands in for that window: work under this job's name that is unfinished when retry() runs.
-        runWorkersUntil(id) { it.state == UploadState.COMPLETED }
-        val dao = AmphoraGraph.of(context).dao
-        val failed = dao.get(id)!!.copy(state = UploadState.FAILED, uploadUrl = null, serverOffset = 0)
-        dao.update(failed)
-        UploadWorker.enqueue(context, failed)
 
-        uploader.retry(id)
-
-        val names = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
-        assertEquals("the old work and the retry", 2, names.count { !it.state.isFinished })
         assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+        assertEquals("the failed worker and the retry", 2, unfinished)
     }
 
     /** A worker that comes back for the lease can arrive in the middle of a backoff. */
@@ -437,6 +458,11 @@ internal fun goOffline(context: Context) {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     val active = connectivity.activeNetwork!!
     shadowOf(connectivity).networkCallbacks.toList().forEach { it.onLost(active) }
+}
+
+internal fun networkReturns(context: Context) {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    shadowOf(connectivity).networkCallbacks.toList().forEach { it.onAvailable(connectivity.activeNetwork!!) }
 }
 
 /** Robolectric starts with an active network that has no capabilities, which the governor reads as offline. */

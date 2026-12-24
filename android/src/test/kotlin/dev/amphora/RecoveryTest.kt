@@ -132,6 +132,47 @@ class RecoveryTest {
         assertEquals(0, queued())
     }
 
+    /** The worker is all that is left once the process has died, and it must be there for every gate. */
+    @Test
+    fun aBlockedJobKeepsAWorkerThatWatchesItsGate() = runBlocking {
+        for (reason in BlockReason.entries) {
+            val id = reason.name
+            insert(id, UploadState.UPLOADING)
+            engine.dispatch(id, UploadEvent.Blocked(reason))
+            assertEquals(id, 1, queued(id))
+            assertTrue("$id waits a while", delayOf(id) > 0)
+        }
+        val id = BlockReason.NETWORK_UNAVAILABLE.name
+        goOffline(context)
+        slice(id)
+        assertEquals("still shut", UploadState.BLOCKED to 1, state(id) to queued(id))
+
+        networkReturns(context)
+        slice(id)
+        assertEquals(UploadState.COMPLETED, state(id))
+    }
+
+    @Test
+    fun aWorkerThatFindsTheGateShutLeavesAnother() = runBlocking {
+        insert("job", UploadState.BLOCKED)
+        goOffline(context)
+        slice()
+        assertEquals(1, queued())
+    }
+
+    /** By hand, at launch, or because the network came back: none of them waits out the gate's worker. */
+    @Test
+    fun aResumedJobDoesNotWaitForTheWorkerThatWatchedItsGate() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        engine.dispatch("job", UploadEvent.Blocked(BlockReason.STORAGE_LOW))
+
+        reconcile()
+
+        assertEquals(UploadState.UPLOADING, state())
+        assertEquals(1, queued())
+        assertEquals(0L, delayOf("job"))
+    }
+
     /** Step 4d. */
     @Test
     fun aJobWithBytesLeftToSendContinues() = runBlocking {
@@ -380,10 +421,12 @@ class RecoveryTest {
         assertSame(ErrorClass.TRANSIENT, TusTransport(OkHttpClient()).classify(HttpFailure(423, "HEAD failed")))
 
     private suspend fun reconcile(): ReconcileReport = reconciler.reconcile()
-    private suspend fun slice() = engine.runSlice("job", "test", Long.MAX_VALUE, Long.MAX_VALUE)
+    private suspend fun slice(id: String = "job") = engine.runSlice(id, "test", Long.MAX_VALUE, Long.MAX_VALUE)
     private suspend fun state(id: String = "job") = database.uploads().get(id)!!.state
-    private fun queued() = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag("job")).get()
-        .count { !it.state.isFinished }
+    private fun work(id: String) =
+        WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get().filter { !it.state.isFinished }
+    private fun queued(id: String = "job") = work(id).size
+    private fun delayOf(id: String) = work(id).single().initialDelayMillis
 
     private suspend fun insert(id: String, state: UploadState, uploadUrl: String? = server.endpoint + "one") {
         val source = File(context.filesDir, "source.bin")

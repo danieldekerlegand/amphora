@@ -64,6 +64,11 @@ public actor NetworkGovernor {
         default:
             next = .unavailable
         }
+        changed(to: next)
+    }
+
+    /// What the monitor reports; a host with a better source of truth may say so itself.
+    public func changed(to next: NetworkStatus) {
         isSettled = true
         waiters.forEach { $0.resume() }
         waiters.removeAll()

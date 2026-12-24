@@ -6,7 +6,6 @@ import androidx.work.WorkManager
 import dev.amphora.UploadRequest
 import dev.amphora.governor.NetworkGovernor
 import dev.amphora.governor.StorageGovernor
-import dev.amphora.governor.StoragePressure
 import androidx.annotation.VisibleForTesting
 import dev.amphora.model.*
 import dev.amphora.store.UploadDao
@@ -144,9 +143,11 @@ class DefaultUploadEngine(
             // Under the lock, and only if the job is still stopped: a resume may have moved it on since,
             // and the worker canceled here would be the one it queued.
             is Effect.CancelWorker -> mutex.withLock {
-                if (dao.get(job.id)?.state in STOPPED) {
+                val current = dao.get(job.id)
+                if (current?.state in STOPPED) {
                     WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(job.id))
                 }
+                if (current?.state == UploadState.BLOCKED) UploadWorker.enqueueGateCheck(context, current)
             }
 
             is Effect.ScheduleRetry ->
@@ -199,8 +200,12 @@ class DefaultUploadEngine(
                 }
                 apply(jobId, UploadEvent.DeadlineReached, fromWorker = true)
             }
+            UploadState.BLOCKED -> {
+                if (checkGates(job) != null) { keepWatchingGate(jobId); return SliceOutcome.DONE }
+                apply(jobId, UploadEvent.GateCleared, fromWorker = true)
+            }
             UploadState.PREPARING, UploadState.CREATING, UploadState.UPLOADING, UploadState.FINALIZING -> Unit
-            // Paused, blocked, finished or being recovered while this worker was queued. Not ours to move.
+            // Paused, finished or being recovered while this worker was queued. Not ours to move.
             else -> return SliceOutcome.DONE
         }
         job = dao.get(jobId) ?: return SliceOutcome.DONE
@@ -345,11 +350,23 @@ class DefaultUploadEngine(
             return if (network.status.value == dev.amphora.governor.NetworkStatus.UNAVAILABLE)
                 BlockReason.NETWORK_UNAVAILABLE else BlockReason.NETWORK_DISALLOWED
         }
-        // Only staged jobs can be defeated by low storage; a streamed upload needs no headroom.
-        if (job.stagedPath != null && storage.sample() == StoragePressure.CRITICAL) {
-            return BlockReason.STORAGE_LOW
-        }
+        // Not storage. A copy that is made needs no more room, and one that is not is refused when it asks.
         return null
+    }
+
+    /** For the worker that found the gate still shut, and is the only one there was. */
+    suspend fun keepWatchingGate(jobId: String) = mutex.withLock {
+        val job = dao.get(jobId)
+        if (job?.state == UploadState.BLOCKED && !UploadWorker.isQueued(context, jobId)) {
+            UploadWorker.enqueueGateCheck(context, job)
+        }
+    }
+
+    /** The network changed. Jobs waiting for one need not wait for their worker to look. */
+    suspend fun networkChanged() {
+        for (job in dao.unfinished()) {
+            if (job.state == UploadState.BLOCKED && job.blockReason in NETWORK_GATES) reevaluateGates(job)
+        }
     }
 
     override suspend fun reevaluateGates(job: UploadJob) {
@@ -364,6 +381,8 @@ class DefaultUploadEngine(
 
     private companion object {
         const val TAG = "Amphora"
+
+        val NETWORK_GATES = setOf(BlockReason.NETWORK_UNAVAILABLE, BlockReason.NETWORK_DISALLOWED)
 
         /** The states whose transitions cancel the worker. */
         val STOPPED = setOf(UploadState.PAUSED, UploadState.BLOCKED, UploadState.CANCELED)

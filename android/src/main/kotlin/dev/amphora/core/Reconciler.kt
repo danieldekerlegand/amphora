@@ -46,8 +46,9 @@ class Reconciler(
 
             // 3. What is genuinely still running?
             // Except for a job a previous launch died recovering: a worker finds nothing to do in
-            // RECOVERING, so whatever is queued for it cannot be what finishes it.
-            live = unfinished.filter { it.state != UploadState.RECOVERING && hasLiveWork(it.id) }
+            // RECOVERING, so whatever is queued for it cannot be what finishes it. A blocked job's worker
+            // is only waiting to look at the gate, which can be done now.
+            live = unfinished.filter { it.state !in NOT_ADOPTED && hasLiveWork(it.id) }
                 .map { it.id }.toSet()
         } finally {
             onRegistryRead()
@@ -67,7 +68,7 @@ class Reconciler(
                 // recovering it would take the lease from.
                 val current = dao.get(job.id) ?: continue
                 if (current.state != job.state) continue
-                if (current.state != UploadState.RECOVERING && hasLiveWork(job.id)) continue
+                if (current.state !in NOT_ADOPTED && hasLiveWork(job.id)) continue
                 when (current.state) {
                     // Both wait for the user: PAUSED for resume(), EXPIRED for retry().
                     UploadState.PAUSED, UploadState.EXPIRED -> Unit
@@ -171,7 +172,10 @@ class Reconciler(
 
     private enum class Recovery { RESUMABLE, EXPIRED, FAILED, DEFERRED }
 
-    private companion object { const val TAG = "Amphora" }
+    private companion object {
+        const val TAG = "Amphora"
+        val NOT_ADOPTED = setOf(UploadState.RECOVERING, UploadState.BLOCKED)
+    }
 }
 
 data class ReconcileReport(

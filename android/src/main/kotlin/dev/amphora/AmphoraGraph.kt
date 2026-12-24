@@ -17,7 +17,10 @@ import dev.amphora.store.UploadDao
 import dev.amphora.store.UploadDatabase
 import dev.amphora.transport.TusTransport
 import dev.amphora.work.UploadNotifications
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -71,12 +74,23 @@ class AmphoraGraph private constructor(context: Context) {
     )
     val uploader = AmphoraUploader(appContext, dao, engine, reconciler)
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     init {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        scope.launch {
             try {
                 engine.completeReady(reconciler.reconcile())
             } catch (error: Exception) {
                 engine.failReady(error)
+            }
+            network.status.collect {
+                try {
+                    engine.networkChanged()
+                } catch (stopped: CancellationException) {
+                    throw stopped
+                } catch (error: Exception) {
+                    Log.w("Amphora", "could not resume jobs waiting for a network", error)
+                }
             }
         }
     }
@@ -99,7 +113,7 @@ class AmphoraGraph private constructor(context: Context) {
 
         @VisibleForTesting
         internal fun reset() = synchronized(this) {
-            instance?.run { network.stop(); database.close() }
+            instance?.run { scope.cancel(); network.stop(); database.close() }
             instance = null
         }
     }

@@ -37,6 +37,10 @@ Two conventions, both consequences of how this repository treats evidence
   remote it then ignored. The real-wire test passed throughout because it drives the transport, not the
   engine. `UploadLifecycleTest` now drives the public API with WorkManager running the workers. JVM
   evidence only; no device has run this.
+- **A blocked upload resumes by itself.** On both ports only a relaunch looked at a gate again. A returning
+  network now resumes the job at once, and the other gates are looked at again on a timer; on Android a
+  delayed worker does that even after the process has died. A finished staged copy is no longer blocked
+  for storage it does not need. JVM and Linux evidence only; no device has run this.
 - **Android retries behave.** A retry issued while the failed worker was still finishing was dropped; a
   creation that failed once orphaned the remote its retry made; a server that accepts no bytes was
   retried forever; a job interrupted by process death could not be resumed until its old lease expired;

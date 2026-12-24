@@ -181,9 +181,10 @@ struct UploadPathTests {
         photos: any PhotosAssetSource = SystemPhotosAssetSource(),
         emitter: any EventEmitter = NoopEventEmitter(),
         now: @escaping @Sendable () -> Date = { Date() },
-        flush: (@Sendable (URL) async throws -> Void)? = nil
+        flush: (@Sendable (URL) async throws -> Void)? = nil,
+        network: NetworkGovernor = NetworkGovernor(initialStatus: .unrestricted),
+        gateRecheck: TimeInterval = 60
     ) -> DefaultUploadEngine {
-        let network = NetworkGovernor(initialStatus: .unrestricted)
         let sources = flush.map { SourceResolver(storage: storage, photos: photos, flush: $0) }
             ?? SourceResolver(storage: storage, photos: photos)
         let session = BackgroundSessionManager(
@@ -197,7 +198,8 @@ struct UploadPathTests {
             network: network,
             sources: sources,
             emitter: emitter,
-            now: now
+            now: now,
+            gateRecheck: gateRecheck
         )
     }
 

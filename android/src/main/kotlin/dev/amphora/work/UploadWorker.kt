@@ -103,6 +103,7 @@ class UploadWorker(
             // Android 15: the 6h/24h dataSync budget is spent. Not an error — the job blocks and
             // resumes when the budget refreshes or the user next foregrounds the app.
             deps.engine.dispatch(jobId, UploadEvent.Blocked(BlockReason.FGS_QUOTA_EXHAUSTED))
+            deps.engine.keepWatchingGate(jobId)
             Result.success()
         } finally {
             // Android 15 stops the worker when the FGS budget expires mid-run, and there are
@@ -128,6 +129,8 @@ class UploadWorker(
         private const val LEASE_RECHECK_MS = 30_000L
         private const val LEASE_WAIT_MS = 100L
         private const val LEASE_WAITS = 20
+        private const val NETWORK_RECHECK_MS = 30_000L
+        private const val GATE_RECHECK_MS = 15L * 60 * 1000
 
         /** Several renewals per lease, so one slow write does not let it lapse mid-transfer (I8). */
         @VisibleForTesting internal var leaseRenewalMs = LEASE_MS / 4
@@ -142,12 +145,27 @@ class UploadWorker(
         fun tag(jobId: String) = "amphora-job:$jobId"
 
         /**
-         * Queue one worker for a job, behind any it already has.
+         * A blocked job's worker, which comes back to see whether the gate has opened, also after the
+         * process has died. A network gate is mostly WorkManager's to watch: the constraints hold the
+         * worker until there is a network of the right kind. The delay only keeps the two from spinning
+         * where they disagree about that. Nothing reports the other gates opening, so they are polled.
+         */
+        fun enqueueGateCheck(context: Context, job: UploadJob) = enqueue(
+            context, job, when (job.blockReason) {
+                BlockReason.NETWORK_UNAVAILABLE, BlockReason.NETWORK_DISALLOWED -> NETWORK_RECHECK_MS
+                else -> GATE_RECHECK_MS
+            },
+        )
+
+        /**
+         * Queue one worker for a job, behind the one that is running if there is one, and in place of any
+         * that is only waiting: a job resumed by hand must not sit out the delay of the worker that was
+         * to retry it, or to look at its gate again.
          *
          * APPEND, because the job's previous worker is often still RUNNING when the next is asked for:
          * a continued slice asks from inside it, and a host can call `retry()` as soon as FAILED is
          * written, before that worker has returned. KEEP would drop the request and strand the job;
-         * REPLACE would cancel the caller. Appended work also cannot start until the lease is free.
+         * REPLACE would then cancel the caller. Appended work also cannot start until the lease is free.
          *
          * Constraints are advisory scheduling hints, not the policy. The state machine still
          * decides whether to transfer — WorkManager just avoids waking us pointlessly.
@@ -168,8 +186,10 @@ class UploadWorker(
                         .build()
                 )
                 .build()
+            val running = WorkManager.getInstance(context).getWorkInfosByTag(tag(job.id)).get()
+                .any { it.state == WorkInfo.State.RUNNING }
             WorkManager.getInstance(context).enqueueUniqueWork(
-                tag(job.id), ExistingWorkPolicy.APPEND_OR_REPLACE, work,
+                tag(job.id), if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, work,
             )
         }
     }

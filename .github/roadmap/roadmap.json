@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T22:38:21+00:00",
+  "updated": "2026-12-24T22:44:06+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -909,9 +909,10 @@
       "wave": 2,
       "id": "fix-gates-never-clear",
       "title": "Only a relaunch re-evaluates gates on either port, so a BLOCKED upload does not resume when the network returns",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; reevaluateGates"
+      "source": "found by amphora-main; reevaluateGates",
+      "note": "Done when: on both ports a job blocked for the network resumes by itself when a permitted network returns, without a relaunch; on Android also when the process has died; one blocked for storage is tried again too."
     },
     {
       "wave": 2,
@@ -1752,9 +1753,10 @@
       "wave": 2,
       "id": "fix-finished-copy-blocked-by-storage",
       "title": "A finished staged copy is blocked on low storage, though it needs no more space (both ports)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath"
+      "source": "Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath",
+      "note": "Done when: on both ports a job whose copy is already made uploads however little space is left."
     },
     {
       "wave": 3,

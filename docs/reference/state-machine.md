@@ -39,8 +39,11 @@ They differ in **who is allowed to restart them**, which is exactly the distinct
 lost when they are collapsed into a single `paused` flag with a reason string:
 
 - `PAUSED` survives restart and resumes **only** on an explicit `Resume` command.
-- `BLOCKED` resumes automatically the instant its gate reports clear. It must never require
-  user action, and it must never be surfaced as an error.
+- `BLOCKED` resumes automatically when its gate clears. It must never require
+  user action, and it must never be surfaced as an error. A network change is reported to the engine,
+  which looks at once. Nothing reports the other gates opening, so they are looked at again: on Android
+  by a delayed worker every 15 minutes, which outlives the process (30 s and a network constraint for a
+  network gate); on iOS every 60 s while the app runs, and at the next launch.
 - `RETRY_WAIT` resumes automatically at a **deadline**, and its attempt counter feeds the
   transition to `FAILED`.
 
@@ -314,3 +317,10 @@ now (I8). **What this pass did not check:** §§1, 3 and 6.
   tusd answers it while the lock of an aborted `PATCH` lapses.
 
 Both ports implement all of these, and the shared vectors cover them on both. This pass did not re-read §§1, 3, 5 or 6.
+
+**2026-12-24, `fix-gates-never-clear`.** §1 said `BLOCKED` "resumes automatically the instant its gate
+reports clear". Until now only a relaunch looked at a gate, on both ports. §1 now says who looks and how
+often. A staged job was also blocked on low storage after its copy was finished, though it needs no more
+room; that gate is gone. Read from both engines, and from tests that fail without each change. JVM and
+Linux evidence only: no device has shown WorkManager running the delayed worker. This pass did not
+re-read §§3 to 6.

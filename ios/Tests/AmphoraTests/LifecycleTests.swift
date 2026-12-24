@@ -22,6 +22,10 @@ extension UploadPathTests {
         ("a copy is on disk before the row names it", copyIsFlushedFirst),
         ("a refusal after the whole file was accepted is retried", refusalAfterAcceptanceIsRetried),
         ("launch: a photo's estimate may change", photoEstimateMayChange),
+        ("a job blocked for the network resumes when it returns", networkReturnResumes),
+        ("a job blocked for storage is tried again", storageBlockIsTriedAgain),
+        ("a shut gate is looked at again and again", shutGateIsWatched),
+        ("a finished copy needs no more room", finishedCopyNeedsNoRoom),
         ("launch: a damaged copy is made again, or not used", damagedCopyIsNotSent),
         ("launch: a dead process's remainder is deleted", leftoverRemainderIsDeleted),
         ("iOS 16: a refused confirmation keeps no remainder", refusedConfirmationKeepsNoRemainder),
@@ -486,6 +490,54 @@ extension UploadPathTests {
         await f.storage.release(jobId: id)
     }
 
+    private static func networkReturnResumes() async throws {
+        let network = NetworkGovernor(initialStatus: .unavailable)
+        let f = try Fixture(network: network)
+        let early = try await f.insert(.blocked), id = try await f.engine.enqueue(f.request())
+        try await f.store.update(id: early) { $0.blockReason = .networkUnavailable }
+        let blocked = try await f.job(id)
+        precondition(blocked.state == .blocked && blocked.blockReason == .networkUnavailable, "\(blocked.state)")
+        await f.engine.watchNetwork()
+        let still = try await f.job(early).state
+        precondition(still == .blocked, "\(still) with no network")
+        await network.changed(to: .unrestricted)
+        for job in [early, id] { try await f.wait(for: job, .uploading) }
+    }
+
+    /// Nothing reports space being freed, so the engine asks for it again.
+    private static func storageBlockIsTriedAgain() async throws {
+        let f = try Fixture(gateRecheck: 0.05)
+        let id = try await f.insert(.uploading)
+        await f.engine.dispatch(jobId: id, event: .blocked(.remainderStagingDenied))
+        try await f.wait(for: id, .uploading)
+    }
+
+    private static func shutGateIsWatched() async throws {
+        let network = NetworkGovernor(initialStatus: .unavailable)
+        let f = try Fixture(gateRecheck: 0.05, network: network)
+        let id = try await f.engine.enqueue(f.request())
+        try await Task.sleep(nanoseconds: 300_000_000)
+        // Nobody observes this governor, so only a later look can notice.
+        await network.changed(to: .unrestricted)
+        try await f.wait(for: id, .uploading)
+    }
+
+    private static func finishedCopyNeedsNoRoom() async throws {
+        let f = try Fixture(spare: 10)
+        await f.transport.setOffset(.failure(TransportError.http(503)))
+        let id = try await f.engine.enqueue(f.request("ph://asset"))
+        let waiting = try await f.job(id)
+        precondition(waiting.state == .retryWait && waiting.stagedPath != nil, "\(waiting.state)")
+        await f.transport.setOffset(.success(0))
+        let filler = try await f.storage.stagingDirectory().appendingPathComponent("another.part")
+        try Data(count: 1_000).write(to: filler)
+        defer { try? FileManager.default.removeItem(at: filler) }
+        await f.engine.dispatch(jobId: id, event: .deadlineReached)
+        let state = try await f.job(id).state
+        precondition(state == .uploading, "\(state)")
+        await f.storage.release(jobId: id)
+    }
+
     private static func damagedCopyIsNotSent() async throws {
         for (left, created) in [("012", false), ("012", true), (nil, false), (nil, true)] {
             let f = try Fixture()
@@ -841,7 +893,8 @@ private struct Fixture: Sendable {
     let content = Data("0123456789".utf8)
 
     init(
-        photoEstimate: Int64 = 10, spare: Int64? = nil, logsFlush: Bool = false,
+        photoEstimate: Int64 = 10, spare: Int64? = nil, logsFlush: Bool = false, gateRecheck: TimeInterval = 60,
+        network: NetworkGovernor = NetworkGovernor(initialStatus: .unrestricted),
         now: @escaping @Sendable () -> Date = { Date() }
     ) throws {
         store = try UploadPathTests.temporaryStore()
@@ -853,7 +906,7 @@ private struct Fixture: Sendable {
             await log.record("flush \(try Data(contentsOf: copy).count)")
         }
         engine = UploadPathTests.makeEngine(store: store, transport: transport, storage: storage, photos: photos, emitter: emitted, now: now,
-            flush: logsFlush ? logged : nil)
+            flush: logsFlush ? logged : nil, network: network, gateRecheck: gateRecheck)
     }
 
     func request(_ uri: String? = nil) -> UploadRequest {
@@ -876,6 +929,15 @@ private struct Fixture: Sendable {
             createdAt: Date(), updatedAt: Date(), completedAt: nil, schemaVersion: UploadJob.schemaVersion
         ))
         return id
+    }
+
+    func wait(for id: String, _ state: UploadState) async throws {
+        for _ in 0..<500 {
+            if try await job(id).state == state { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let last = try await job(id).state
+        preconditionFailure("still \(last), not \(state)")
     }
 
     /// The names of the job's files in the staging directory.
