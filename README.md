@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 35 items done** — 16 todo · 2 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:18.*
+**5 of 40 items done** — 20 todo · 3 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:19.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="5 of 35 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="5 of 40 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -28,7 +28,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 |---|---|---|---|
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="0 of 4"> 0 / 4 |
-| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 9"> 0 / 9 |
+| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 14"> 0 / 14 |
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 6"> 0 / 6 |
@@ -49,7 +49,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 1 | `decide-device-automation` | Device evidence: device farm, tethered runner, or by hand per OS major | decision | unblock | ROADMAP §4 |
 | 1 | `decide-ci-billing` | Keep the repo public so Actions run, or fix billing<br>*One account-level call covers every private repo: GitHub refuses to start Actions jobs (billing / spending limit).* | decision | unblock | ROADMAP §4 |
 | 2 | `fix-android-ci-setup` | android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)<br>*Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.* | in-progress | fix | run 35023420846 |
-| 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires | todo | fix | dead-code-undecidable §1.5 |
+| 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires<br>*Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.* | in-progress | fix | dead-code-undecidable §1.5 |
 | 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing | todo | fix | dead-code-removal §2.1 |
 | 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150) | todo | fix | docs/reference/tasklist-ledger.md |
 | 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27) | todo | fix | README.md |
@@ -57,6 +57,11 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model | todo | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
 | 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* | in-progress | fix | found by amphora-main; run 51552963176 |
+| 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer) | todo | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
+| 2 | `fix-android-slice-successor` | An Android slice that ends early returns success and enqueues no successor, so the upload stops | todo | fix | found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached |
+| 2 | `fix-android-retry-deadline` | Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op | todo | fix | found by amphora-main; DefaultUploadEngine.kt runSlice |
+| 2 | `fix-recover-uncreated` | RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck | todo | fix | found by amphora-main; Reconciler step 4b, both ports |
+| 2 | `fix-android-graph-singleton` | AmphoraGraph.of builds a new graph, database and reconciler per worker run | todo | fix | found by amphora-main; AmphoraGraph.of |
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each | todo | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two | todo | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite | todo | unblock | conformance-vectors §3.3 |

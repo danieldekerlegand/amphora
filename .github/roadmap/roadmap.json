@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T09:18:39+00:00",
+  "updated": "2026-12-24T09:19:51+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -136,9 +136,10 @@
       "wave": 2,
       "id": "fix-android-adopt-tag",
       "title": "The Android reconciler queries a WorkManager tag nothing writes; adopt never fires",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "dead-code-undecidable §1.5"
+      "source": "dead-code-undecidable §1.5",
+      "note": "Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it."
     },
     {
       "wave": 2,
@@ -341,6 +342,46 @@
       "category": "fix",
       "source": "found by amphora-main; run 51552963176",
       "note": "Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run."
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-schedule-starts-nothing",
+      "title": "Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; UploadStateMachine.kt PENDING+Schedule"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-slice-successor",
+      "title": "An Android slice that ends early returns success and enqueues no successor, so the upload stops",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-retry-deadline",
+      "title": "Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; DefaultUploadEngine.kt runSlice"
+    },
+    {
+      "wave": 2,
+      "id": "fix-recover-uncreated",
+      "title": "RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; Reconciler step 4b, both ports"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-graph-singleton",
+      "title": "AmphoraGraph.of builds a new graph, database and reconciler per worker run",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; AmphoraGraph.of"
     }
   ],
   "loops": [
