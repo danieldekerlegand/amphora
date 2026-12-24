@@ -54,17 +54,22 @@ Two conventions, both consequences of how this repository treats evidence
   uncreated job that never started again, a pause and resume that could put two writers on one URL, a
   cancelled caller that orphaned a remote, a Photos job sized by its estimate rather than its copy,
   launch cleanup that deleted a copy still being made, and a recovery that read a server error as being
-  offline. `LifecycleTests` drives each through the real engine. So far these have run on Swift 6.1 on
-  Linux, with stand-ins for Apple's frameworks, and **not** on macOS or a device.
+  offline. `LifecycleTests` drives each through the real engine. It runs on macOS in CI, and **not** on iOS
+  or a device.
 - **iOS 15 and 16: an upload interrupted twice completes.** The second resume cut its remainder from the
   first remainder instead of from the source, sent wrong bytes and failed.
 - **More iOS fixes from review:** a relaunch in the middle of a backoff no longer strands a job whose
   transfer is still running; pausing no longer spends a retry; copies made by an earlier process are
   deleted when their job ends; a Photos job with a host fingerprint can be restarted.
-- **Known broken: iOS 17+ resume.** An interrupted upload sends the whole file again at a mid-file
-  offset, the server answers `413`, and the job fails for good. The last path test shows it, so the
-  Swift suite is red until it is fixed. No released tusd accepts the pinned draft revision either.
-  Tracked as `fix-ios-native-wire`.
+- **Known broken: iOS 17+ resume.** Confirmed on macOS CI: `URLSession` resumes only an upload it created
+  itself, and this library creates its own. An interrupted upload is sent whole again, the server answers
+  `413`, and the job fails for good, so the `ios` job is red. No released tusd accepts the pinned draft
+  revision either. How to fix it is `decide-ios-upload-path`; what was measured is in
+  `ios-background-transfer.md` §3.
+- **iOS on a nearly full device.** A leftover staged file no longer counts against the job that is about
+  to replace it, and a pre-iOS-17 remainder is deleted as soon as its request ends. A retry whose
+  deadline passed while the app was suspended now runs.
+- **Android: a lease renewal that fails, on a full disk for example, no longer crashes the host app.**
 - **Android launch recovery survives one bad row,** leaves alone a job the user resumes while it runs,
   and treats a request that fails while online as a retry rather than as "offline".
 - **Android: pausing and resuming during a slow copy no longer fails the upload.** Both workers copied to

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T21:11:15+00:00",
+  "updated": "2026-12-24T21:19:44+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -292,10 +292,10 @@
       "wave": 3,
       "id": "vectors-expect-keys",
       "title": "Ten fixture expect keys read by neither port: assert or delete each",
-      "status": "in-progress",
+      "status": "review",
       "category": "unblock",
       "source": "conformance-vectors §3.1",
-      "note": "Done when: on both ports an expect or given key the test does not know fails the suite, and every expect key in vectors.json is asserted or removed with its reason. Kotlin half here; Swift half for a Mac lane.",
+      "note": "Five rounds; round 7 clean on both ports after Swift learned to reject unknown keys. Remaining gap: one more clean round and a green ios job, which fix-ios-native-wire holds red.",
       "rounds": [
         {
           "at": "2026-12-24T18:08:54+00:00",
@@ -324,6 +324,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 6 at fc3c10d: Kotlin 9, Swift 5: unknown staging, I6 and row-01 keys ignored; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -331,10 +338,10 @@
       "wave": 3,
       "id": "vectors-effects-order",
       "title": "Assert all eleven effects and their order, not two",
-      "status": "in-progress",
+      "status": "review",
       "category": "unblock",
       "source": "conformance-vectors §3.2",
-      "note": "Done when: every reduced row states its whole ordered effect list with arguments, both ports compare it exactly, and every effect a port can emit appears in at least one row. Kotlin half here; Swift half for a Mac lane.",
+      "note": "Five rounds, all clean on both ports. Remaining gap: a green ios job, which fix-ios-native-wire holds red.",
       "rounds": [
         {
           "at": "2026-12-24T18:08:54+00:00",
@@ -363,6 +370,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: 9 on both; macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -370,10 +384,10 @@
       "wave": 3,
       "id": "vectors-invariants",
       "title": "Give I2, I3, I5, I8, I9 a vector or a named owning suite",
-      "status": "in-progress",
+      "status": "review",
       "category": "unblock",
       "source": "conformance-vectors §3.3",
-      "note": "Done when: I2, I3, I5, I8 and I9 each have a shared vector or a named suite that goes red when the invariant is broken, on both ports, and conformance-vectors.md §3.3 names it. Kotlin owner: InvariantsTest. Swift half for a Mac lane.",
+      "note": "Five rounds; no majors left. Round 7's gap, three Swift guards no test covered, has tests now. Remaining: two clean rounds and a green ios job, which fix-ios-native-wire holds red.",
       "rounds": [
         {
           "at": "2026-12-24T18:08:54+00:00",
@@ -402,6 +416,13 @@
           "blockers": 0,
           "majors": 3,
           "note": "Round 6 at fc3c10d: Kotlin 9, Swift 4: I2, I3, I8, I9 undefended; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: Kotlin 9, Swift 8: three untested guards"
         }
       ]
     },
@@ -708,6 +729,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: Kotlin 9, Swift 7; Photos with a host fingerprint, since fixed"
+        },
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 7 at 462d55e: Kotlin 9, Swift 7, M3: a half-made export counts against its own restart"
         }
       ]
     },
@@ -825,6 +853,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: code right; macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -858,6 +893,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 7 at 462d55e: M1: a failed renewal crashes the host app"
         }
       ]
     },
@@ -883,6 +925,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -901,6 +950,13 @@
           "blockers": 0,
           "majors": 2,
           "note": "Round 6 at fc3c10d: M2, M7; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: two narrow windows, m3 and m4"
         }
       ]
     },
@@ -952,6 +1008,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: Kotlin 9, Swift 8, macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -977,6 +1040,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -984,7 +1054,7 @@
       "wave": 2,
       "id": "fix-reconcile-throws",
       "title": "An exception inside reconcile() means ready() never completes (Android)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 2, amphora-main",
       "note": "Done when: one job's error does not stop the others, and a failed reconcile makes ready() throw instead of hang.",
@@ -1002,8 +1072,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T21:19:44+00:00"
     },
     {
       "wave": 2,
@@ -1020,6 +1098,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: ordering untested; tested after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -1027,7 +1112,7 @@
       "wave": 2,
       "id": "fix-missing-source-completes",
       "title": "Android: enqueuing a missing file, or a provider that reports no size, uploads 0 bytes and reports COMPLETED",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 3, amphora-main",
       "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an unmeasurable source is refused at enqueue.",
@@ -1045,8 +1130,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T21:19:44+00:00"
     },
     {
       "wave": 2,
@@ -1122,6 +1215,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 6 at fc3c10d: M1: pause then resume during a blocked copy shared one staged file; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: holds up; a lease test had gone vacuous"
         }
       ]
     },
@@ -1147,6 +1247,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: clean; shared the lease flaw of staging-stop, since fixed"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -1154,7 +1261,7 @@
       "wave": 2,
       "id": "fix-recovery-gone",
       "title": "Android: a 404 at recovery is recorded as BLOCKED(NETWORK_UNAVAILABLE), not EXPIRED",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 3, amphora-main",
       "note": "Done when: a test through the real engine and Room is red without the fix and green with it; 404 becomes EXPIRED, a server error RETRY_WAIT, only no network BLOCKED.",
@@ -1172,8 +1279,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T21:19:44+00:00"
     },
     {
       "wave": 2,
@@ -1197,6 +1312,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 6 at fc3c10d: Kotlin 9, Swift 8, macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
         }
       ]
     },
@@ -1284,7 +1406,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 5",
-      "note": "Done when: a worker that reaches a job in RETRY_WAIT before nextAttemptAt sends nothing and comes back when it is due. Built after round 6."
+      "note": "Done when: a worker that reaches a job in RETRY_WAIT before nextAttemptAt sends nothing and comes back when it is due. Built after round 6.",
+      "rounds": [
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: re-enqueue redundant and untested"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -1301,7 +1432,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 6 (M8)",
-      "note": "Done when: two interruptions through TUSKitTransport end COMPLETED with the source's bytes and nothing left in staging, on the macOS ios job. Built after round 6; passes on Linux."
+      "note": "Done when: two interruptions through TUSKitTransport end COMPLETED with the source's bytes and nothing left in staging, on the macOS ios job. Built after round 6; passes on Linux.",
+      "rounds": [
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 7 at 462d55e: M2: the old remainder blocks the next one on a tight disk"
+        }
+      ]
     },
     {
       "wave": 3,

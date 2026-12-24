@@ -288,7 +288,7 @@ class UploadLifecycleTest {
         uploader.ready()
         val id = uploader.enqueue(request())
         val dao = AmphoraGraph.of(context).dao
-        dao.update(dao.get(id)!!.copy(ownerToken = "a-process-that-died", leaseExpiresAt = Long.MAX_VALUE))
+        dao.write(dao.get(id)!!.copy(ownerToken = "a-process-that-died", leaseExpiresAt = Long.MAX_VALUE))
 
         assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
     }
@@ -354,7 +354,20 @@ class UploadLifecycleTest {
         runWorkersUntil(id) { it.state == UploadState.RETRY_WAIT }
         val before = server.requests.toList()
 
-        AmphoraGraph.of(context).engine.runSlice(id, "early", Long.MAX_VALUE, Long.MAX_VALUE)
+        val engine = AmphoraGraph.of(context).engine
+        // The backoff was skipped over to get here; put the whole of it ahead again.
+        val dao = AmphoraGraph.of(context).dao
+        val now = AmphoraGraph.of(context).clock.now()
+        dao.update(dao.get(id)!!.copy(nextAttemptAt = now + 60_000))
+        fun queued() = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
+            .count { !it.state.isFinished }
+        engine.runSlice(id, "early", Long.MAX_VALUE, Long.MAX_VALUE)
+        assertEquals("the retry already queued is enough", 1, queued())
+
+        // The retry itself, early because the clock was set back: nothing is queued behind it.
+        WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(id)).result.get()
+        engine.runSlice(id, "early", Long.MAX_VALUE, Long.MAX_VALUE)
+        assertEquals("somebody has to come back", 1, queued())
 
         assertEquals(before, server.requests.toList())
         assertEquals(UploadState.RETRY_WAIT, uploader.job(id)!!.state)

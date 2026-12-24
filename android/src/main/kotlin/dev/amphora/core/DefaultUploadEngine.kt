@@ -182,9 +182,14 @@ class DefaultUploadEngine(
         when (job.state) {
             UploadState.PENDING -> apply(jobId, UploadEvent.Schedule, fromWorker = true)
             UploadState.RETRY_WAIT -> {
-                // A worker that came back for the lease can be here before the backoff is over.
+                // A worker that came back for the lease can be here before the backoff is over. The retry
+                // is normally queued behind it. It is not when this *is* the retry, and the device's
+                // clock went back; a wait longer than any backoff is that too, and is not honoured.
                 val early = (job.nextAttemptAt ?: 0) - now()
-                if (early > 0) { UploadWorker.enqueue(context, job, early); return SliceOutcome.DONE }
+                if (early in 1..UploadStateMachine.MAX_BACKOFF_MS) {
+                    if (!UploadWorker.isQueued(context, jobId)) UploadWorker.enqueue(context, job, early)
+                    return SliceOutcome.DONE
+                }
                 apply(jobId, UploadEvent.DeadlineReached, fromWorker = true)
             }
             UploadState.PREPARING, UploadState.CREATING, UploadState.UPLOADING, UploadState.FINALIZING -> Unit

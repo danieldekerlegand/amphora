@@ -79,6 +79,11 @@ public actor Reconciler {
                     // The process died between recording a stop and stopping the task, or halfway
                     // through recovery. Nothing in these states hears a task finish.
                     await sessionManager.cancel(jobId: job.id)
+                    // A resume that landed since the read above found that task and started none.
+                    if (try? await store.get(id: job.id))?.state == .uploading, await !engine.isStarting(id: job.id),
+                       await !sessionManager.isTransferring(jobId: job.id) {
+                        await engine.dispatch(jobId: job.id, event: .transportError(.transient, detail: "its old task was stopped"))
+                    }
                 }
             } else if await sessionManager.isTransferring(jobId: job.id) {
                 continue

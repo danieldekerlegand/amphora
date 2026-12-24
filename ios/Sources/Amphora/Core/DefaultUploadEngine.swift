@@ -143,16 +143,19 @@ public actor DefaultUploadEngine: UploadEngine {
 
         case .cancelTransfer:
             await sessionManager.cancel(jobId: job.id)
+            // Not if a resume overtook this: the remainder there now is its own.
+            if starting[job.id] == nil, await !sessionManager.isTransferring(jobId: job.id) {
+                await storage.releaseRemainder(jobId: job.id)
+            }
 
         case let .scheduleRetry(at):
             // No WorkManager equivalent. Background sessions already retry at increasing
             // intervals; this timer only covers explicit backoff while the app is alive.
-            let delay = at.timeIntervalSince(now())
-            if delay > 0 {
-                Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                    await self?.dispatch(jobId: job.id, event: .deadlineReached)
-                }
+            // Already past, if the app was suspended since the deadline was set: then at once.
+            let delay = max(0, at.timeIntervalSince(now()))
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                await self?.dispatch(jobId: job.id, event: .deadlineReached)
             }
 
         case .reserveSpace:
@@ -385,6 +388,7 @@ extension DefaultUploadEngine: UploadEventSink {
 
     public nonisolated func send(jobId: String, event: UploadEvent) {
         Task {
+            if case .transportError = event { await storage.releaseRemainder(jobId: jobId) }
             await dispatch(jobId: jobId, event: event)
             if event == .transportComplete { await confirmCompletion(jobId) }
         }

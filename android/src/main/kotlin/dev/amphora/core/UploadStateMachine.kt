@@ -16,6 +16,7 @@ import kotlin.math.pow
 object UploadStateMachine {
 
     const val MAX_ATTEMPTS = 12
+    const val MAX_BACKOFF_MS = 300_000L
     private const val LEASE_DURATION_MS = 120_000L
 
     /** A new process changes nothing for these: they wait for the user or a gate, or are being recovered. */
@@ -203,7 +204,7 @@ object UploadStateMachine {
     private fun retryWait(job: UploadJob, now: Long, e: UploadEvent.TransportError): Transition {
         val attempts = job.attemptCount + 1
         if (attempts >= MAX_ATTEMPTS) return fail(job, e.errorClass, e.detail, now)
-        val backoff = min(2.0.pow(attempts.coerceAtMost(8)).toLong() * 1_000L, 300_000L)
+        val backoff = min(2.0.pow(attempts.coerceAtMost(8)).toLong() * 1_000L, MAX_BACKOFF_MS)
         val at = now + backoff
         return t(
             job.copy(state = UploadState.RETRY_WAIT, attemptCount = attempts, nextAttemptAt = at,

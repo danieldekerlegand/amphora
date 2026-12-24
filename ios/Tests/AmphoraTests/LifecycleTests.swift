@@ -38,6 +38,13 @@ extension UploadPathTests {
         ("an enqueued job starts as row-01 says", row01EnqueueInsertsAPendingJob),
         ("progress is held to one per interval, and flushed", progressIsCoalesced),
         ("iOS 16: an upload interrupted twice completes", interruptedTwiceBelowIOS17),
+        ("iOS 16: a remainder ends with its request, and never blocks the next", remaindersDoNotOutliveTheirRequest),
+        ("launch: a half-made copy does not count against its own restart", halfMadeCopyIsReplaced),
+        ("launch: a resume that beats the old task's end is not stranded", resumeBeatsStoppingTheOldTask),
+        ("launch: a job already starting is not recovered too", recoveryLeavesAStartingJobAlone),
+        ("launch: a job started and gone quiet is not recovered too", recoveryLeavesANewTransferAlone),
+        ("a pause while the task is being made stops it", pauseWhileTheTaskIsMade),
+        ("a retry whose deadline passed in suspension still runs", overdueRetryRuns),
         ("an interrupted upload resumes with the remainder", interruptedUploadSendsTheRemainder),
     ]
 
@@ -70,8 +77,52 @@ extension UploadPathTests {
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed, "\(job.state) \(job.errorDetail ?? "") \(wire.server.requests)")
         precondition(wire.server.bytes == wire.content, "the server holds other bytes: \(wire.server.requests)")
-        let files = try await wire.storage.stagedFiles().filter { $0.lastPathComponent.hasPrefix(id) }
+        // The row says COMPLETED just before its files go.
+        var files: [URL] = []
+        for _ in 0..<200 {
+            files = try await wire.storage.stagedFiles().filter { $0.lastPathComponent.hasPrefix(id) }
+            if files.isEmpty { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         precondition(files.isEmpty, "left behind: \(files)")
+    }
+
+    /// The device has room for the second remainder only once the first is gone.
+    private static func remaindersDoNotOutliveTheirRequest() async throws {
+        let wire = try Wire(belowIOS17: true, spare: 250_000)
+        wire.server.cutNextPatch(after: 100_000)
+        wire.server.cutNextPatch(after: 50_000)
+        let id = try await wire.engine.enqueue(wire.request)
+        _ = try await wire.wait(for: id) { $0.state == .retryWait && $0.attemptCount > 0 && $0.serverOffset >= 100_000 }
+        let waiting = try await wire.storage.stagedFiles().filter { $0.lastPathComponent.hasPrefix(id) }
+        precondition(waiting.isEmpty, "kept through the backoff: \(waiting)")
+
+        let job = try await wire.wait(for: id) { $0.isTerminal || $0.state == .blocked }
+        precondition(job.state == .completed, "\(job.state) \(wire.server.requests)")
+        precondition(wire.server.bytes == wire.content, "the server holds other bytes: \(wire.server.requests)")
+
+        let paused = try Wire(belowIOS17: true)
+        paused.server.cutNextPatch(after: 100_000)
+        let other = try await paused.engine.enqueue(paused.request)
+        _ = try await paused.wait(for: other) { $0.state == .retryWait }
+        paused.server.holdsPatches = true
+        try await paused.untilHeld(1)
+        await paused.engine.pause(id: other)
+        let left = try await paused.storage.stagedFiles().filter { $0.lastPathComponent.hasPrefix(other) }
+        precondition(left.isEmpty, "kept by a paused job: \(left)")
+        paused.server.holdsPatches = false
+    }
+
+    private static func pauseWhileTheTaskIsMade() async throws {
+        let hook = Hook()
+        let wire = try Wire(beforeTransfer: hook)
+        wire.server.holdsPatches = true
+        await hook.set { await wire.engine.pause(id: try! await wire.store.all()[0].id) }
+        let id = try await wire.engine.enqueue(wire.request)
+        let live = await wire.session.isTransferring(jobId: id)
+        wire.server.holdsPatches = false
+        let job = try await wire.store.get(id: id)
+        precondition(job?.state == .paused && !live, "\(String(describing: job?.state)), transferring: \(live)")
     }
 
     // MARK: - commands
@@ -307,7 +358,87 @@ extension UploadPathTests {
         precondition(seen.progress.suffix(2) == ["c 1", "c 2"], "the interval never reopened: \(seen.progress)")
     }
 
+    private static func overdueRetryRuns() async throws {
+        let clock = JumpingClock()
+        let f = try Fixture(now: { clock.now() })
+        let id = try await f.insert(.uploading)
+        await f.engine.dispatch(jobId: id, event: .transportError(.transient, detail: nil))
+        for _ in 0..<200 {
+            if await f.transport.log.calls.count == 2 { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try await f.expect(id, .uploading, calls: ["head", "append:0"])
+    }
+
     // MARK: - launch
+
+    private static func halfMadeCopyIsReplaced() async throws {
+        // Room for the copy and one byte: not for the copy beside half of itself.
+        let f = try Fixture(spare: 11)
+        await f.photos.hook.set { await f.engine.pause(id: await f.onlyJob()) }
+        let id = try await f.engine.enqueue(f.request("ph://asset"))
+        let half = try await f.storage.stagingDirectory().appendingPathComponent("\(id).part")
+        try Data("01234".utf8).write(to: half)
+        try await f.store.update(id: id) { $0.state = .preparing }
+        await f.photos.hook.set {}
+        _ = await f.reconcile()
+        let job = try await f.job(id)
+        precondition(job.state == .uploading, "\(job.state) \(String(describing: job.blockReason))")
+        await f.storage.release(jobId: id)
+    }
+
+    private static func resumeBeatsStoppingTheOldTask() async throws {
+        let wire = try Wire()
+        wire.server.holdsPatches = true
+        let id = try await wire.engine.enqueue(wire.request)
+        try await wire.untilHeld(1)
+        try await wire.store.update(id: id) { $0.state = .paused }
+        let store = WatchedStore(wire.store)
+        store.afterGet = { _ in store.afterGet = nil; await wire.engine.resume(id: id) }
+        _ = await wire.reconciler(over: store).reconcile()
+        wire.server.holdsPatches = false
+        let job = try await wire.wait(for: id) { $0.isTerminal }
+        precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
+    }
+
+    private static func recoveryLeavesAStartingJobAlone() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.paused)
+        await f.transport.onHead {
+            await f.transport.onHead {}
+            _ = await f.reconcile()
+        }
+        await f.engine.resume(id: id)
+        try await f.expect(id, .uploading, calls: ["head", "append:0"])
+    }
+
+    private static func recoveryLeavesANewTransferAlone() async throws {
+        let wire = try Wire()
+        wire.server.holdsPatches = true
+        let first = try await wire.engine.enqueue(wire.request)
+        try await wire.untilHeld(1)
+        let second = try await wire.engine.enqueue(wire.request)
+        try await wire.untilHeld(2)
+        // Both rows say UPLOADING and nothing is running, as after a crash.
+        for id in [first, second] { await wire.session.cancel(jobId: id) }
+        let store = WatchedStore(wire.store)
+        let restarted = Emitted()
+        store.afterGet = { id in
+            store.afterGet = nil
+            // While the first job is looked at, the user pauses and resumes the other.
+            let other = id == first ? second : first
+            await wire.engine.pause(id: other)
+            await wire.engine.resume(id: other)
+            restarted.add(other)
+        }
+        let before = wire.server.requests.filter { $0.hasPrefix("HEAD") }.count
+        _ = await wire.reconciler(over: store).reconcile()
+        let heads = wire.server.requests.filter { $0.hasPrefix("HEAD") }.count - before
+        for id in [first, second] { await wire.engine.cancel(id: id) }
+        wire.server.holdsPatches = false
+        precondition(restarted.progress.count == 1)
+        precondition(heads == 3, "one for the resumed job, two for the recovered one, not \(heads)")
+    }
 
     private static func recoverLiveTasks() async throws {
         for state in [UploadState.uploading, .retryWait, .paused] {
@@ -341,7 +472,7 @@ extension UploadPathTests {
         let id = try await f.insert(.uploading)
         let store = WatchedStore(f.store)
         // Recovery's only read of a single job is its re-read; the pause follows on its heels.
-        store.afterGet = { store.afterGet = nil; await f.engine.pause(id: id) }
+        store.afterGet = { _ in store.afterGet = nil; await f.engine.pause(id: id) }
         _ = await f.reconcile(store: store)
         try await f.expect(id, .paused, calls: [])
     }
@@ -470,11 +601,12 @@ private struct Wire {
     let engine: DefaultUploadEngine
     let session: BackgroundSessionManager
     let storage: StorageGovernor
-    let reconciler: Reconciler
+    let transport: any UploadTransport
+    var reconciler: Reconciler { reconciler(over: store) }
     let content = Data((0..<300_000).map { UInt8($0 % 251) })
     let request: UploadRequest
 
-    init(belowIOS17: Bool = false) throws {
+    init(belowIOS17: Bool = false, spare: Int64? = nil, beforeTransfer: Hook? = nil) throws {
         server = try FakeTusServer()
         store = try UploadPathTests.temporaryStore()
         let source = try UploadPathTests.temporaryFile(contents: content)
@@ -486,12 +618,14 @@ private struct Wire {
         session = BackgroundSessionManager(
             events: sink, progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral
         )
-        storage = StorageGovernor(capacityProvider: { .max })
+        storage = UploadPathTests.governor(spare: spare)
         let dialect: any WireDialect = belowIOS17 ? Tus10Dialect() : RufhDialect()
         let control = ControlPlaneClient(session: URLSession(configuration: .ephemeral), dialect: dialect)
-        let transport: any UploadTransport = belowIOS17
+        let real: any UploadTransport = belowIOS17
             ? TUSKitTransport(session: session, storage: storage, dialect: dialect, control: control)
             : NativeResumableTransport(session: session, dialect: dialect, control: control)
+        let transport: any UploadTransport = beforeTransfer.map { HookedTransport(real: real, before: $0) } ?? real
+        self.transport = transport
         engine = DefaultUploadEngine(
             store: store, sessionManager: session,
             transport: transport,
@@ -499,7 +633,10 @@ private struct Wire {
             sources: SourceResolver(storage: storage), emitter: NoopEventEmitter()
         )
         sink.target = engine
-        reconciler = Reconciler(
+    }
+
+    func reconciler(over store: any UploadStore) -> Reconciler {
+        Reconciler(
             store: store, sessionManager: session, transport: transport, engine: engine, storage: storage,
             isOnline: { true }
         )
@@ -538,12 +675,12 @@ private struct Fixture: Sendable {
     let emitted = Emitted()
     let content = Data("0123456789".utf8)
 
-    init(photoEstimate: Int64 = 10) throws {
+    init(photoEstimate: Int64 = 10, spare: Int64? = nil, now: @escaping @Sendable () -> Date = { Date() }) throws {
         store = try UploadPathTests.temporaryStore()
         source = try UploadPathTests.temporaryFile(contents: content)
         photos = ScriptedPhotos(estimate: photoEstimate, bytes: content, log: transport.log)
-        storage = StorageGovernor(capacityProvider: { .max }, photos: photos)
-        engine = UploadPathTests.makeEngine(store: store, transport: transport, storage: storage, photos: photos, emitter: emitted)
+        storage = UploadPathTests.governor(spare: spare, photos: photos)
+        engine = UploadPathTests.makeEngine(store: store, transport: transport, storage: storage, photos: photos, emitter: emitted, now: now)
     }
 
     func request(_ uri: String? = nil) -> UploadRequest {
@@ -597,6 +734,50 @@ private struct Fixture: Sendable {
     }
 }
 
+private actor Hook {
+    private var body: @Sendable () async -> Void = {}
+    func set(_ body: @escaping @Sendable () async -> Void) { self.body = body }
+    func run() async { await body() }
+}
+
+/// The real transport, with something happening just before it makes a task.
+private struct HookedTransport: UploadTransport {
+    let real: any UploadTransport
+    let before: Hook
+    func create(endpoint: String, sizeBytes: Int64, metadata: [String: String]) async throws -> CreateResult {
+        try await real.create(endpoint: endpoint, sizeBytes: sizeBytes, metadata: metadata)
+    }
+    func head(uploadUrl: String) async throws -> HeadResult { try await real.head(uploadUrl: uploadUrl) }
+    func startTransfer(job: UploadJob, from offset: Int64) async throws -> TransferHandle {
+        await before.run()
+        return try await real.startTransfer(job: job, from: offset)
+    }
+    func terminate(uploadUrl: String) async throws { try await real.terminate(uploadUrl: uploadUrl) }
+}
+
+/// Every look at it finds a minute gone, which is longer than a first backoff.
+private final class JumpingClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var time = Date()
+    func now() -> Date { lock.withLock { time += 60; return time } }
+}
+
+extension UploadPathTests {
+    /// A device with `spare` bytes to give beyond the governor's headroom, less whatever is staged since.
+    static func governor(spare: Int64?, photos: any PhotosAssetSource = SystemPhotosAssetSource()) -> StorageGovernor {
+        guard let spare else { return StorageGovernor(capacityProvider: { .max }, photos: photos) }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        @Sendable func staged() -> Int64 {
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: support.appendingPathComponent("Amphora/Staging"), includingPropertiesForKeys: [.fileSizeKey])) ?? []
+            // A fresh URL each time: resource values are cached on the instance.
+            return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        }
+        let before = staged()
+        return StorageGovernor(capacityProvider: { 512 * 1024 * 1024 + spare - (staged() - before) }, photos: photos)
+    }
+}
+
 private actor Rows {
     private(set) var rows: [UploadJob] = []
     func add(_ job: UploadJob) { rows.append(job) }
@@ -615,7 +796,7 @@ private final class Emitted: EventEmitter, @unchecked Sendable {
 /// The registry, with something happening just after a read. Used by one reconciler at a time.
 private final class WatchedStore: UploadStore, @unchecked Sendable {
     private let real: SQLiteUploadStore
-    var afterGet: (@Sendable () async -> Void)?
+    var afterGet: (@Sendable (String) async -> Void)?
     var afterUnfinished: @Sendable (Int) -> Void = { _ in }
     private(set) var unfinishedReads = 0
 
@@ -623,7 +804,7 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
 
     func get(id: String) async throws -> UploadJob? {
         let job = try await real.get(id: id)
-        await afterGet?()
+        await afterGet?(id)
         return job
     }
     func unfinished() async throws -> [UploadJob] {
@@ -716,9 +897,4 @@ private struct ScriptedPhotos: PhotosAssetSource {
         await hook.run()
     }
 
-    actor Hook {
-        private var body: @Sendable () async -> Void = {}
-        func set(_ body: @escaping @Sendable () async -> Void) { self.body = body }
-        func run() async { await body() }
-    }
 }

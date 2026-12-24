@@ -50,9 +50,12 @@ public actor StorageGovernor {
     /// cannot host it, which the state machine turns into `.blocked` rather than a failure —
     /// free space is a moving target and this job may well run in ten minutes.
     public func reserveRemainder(jobId: String, bytes: Int64, as kind: StagedFile = .remainder) throws -> Reservation? {
+        // What an earlier attempt left is about to be replaced. Counted as used space, it could refuse
+        // the job its own room, and nobody else would ever clear it.
+        let url = try stagedURL(jobId, kind)
+        try? FileManager.default.removeItem(at: url)
         guard bytes + headroom <= availableForImportantUsage() else { return nil }
 
-        let url = try stagedURL(jobId, kind)
         let reservation = Reservation(jobId: jobId, url: url, bytes: bytes, acquiredAt: Date())
         reservations[jobId] = reservation
         return reservation
@@ -65,6 +68,11 @@ public actor StorageGovernor {
         for kind in StagedFile.allCases {
             if let url = try? stagedURL(jobId, kind) { try? FileManager.default.removeItem(at: url) }
         }
+    }
+
+    /// The request that needed it is over (I6). The next one starts at another offset and cuts its own.
+    public func releaseRemainder(jobId: String) {
+        if let url = try? stagedURL(jobId, .remainder) { try? FileManager.default.removeItem(at: url) }
     }
 
     /// A job can hold both: a Photos copy, and below iOS 17 the unsent end of that copy. Under one name

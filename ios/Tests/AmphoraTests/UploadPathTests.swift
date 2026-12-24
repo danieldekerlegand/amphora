@@ -179,7 +179,8 @@ struct UploadPathTests {
         transport: any UploadTransport,
         storage: StorageGovernor = StorageGovernor(capacityProvider: { .max }),
         photos: any PhotosAssetSource = SystemPhotosAssetSource(),
-        emitter: any EventEmitter = NoopEventEmitter()
+        emitter: any EventEmitter = NoopEventEmitter(),
+        now: @escaping @Sendable () -> Date = { Date() }
     ) -> DefaultUploadEngine {
         let network = NetworkGovernor(initialStatus: .unrestricted)
         let sources = SourceResolver(storage: storage, photos: photos)
@@ -193,7 +194,8 @@ struct UploadPathTests {
             storage: storage,
             network: network,
             sources: sources,
-            emitter: emitter
+            emitter: emitter,
+            now: now
         )
     }
 

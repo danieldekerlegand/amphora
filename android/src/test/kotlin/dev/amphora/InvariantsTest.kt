@@ -539,6 +539,28 @@ class InvariantsTest {
         assertEquals(null, graph.dao.get("job")!!.ownerToken)
     }
 
+    /** A full disk, say. Thrown out of the renewal it would reach no handler but the app's own crash. */
+    @Test
+    fun i8ARenewalThatFailsDoesNotCrashTheApp() = runBlocking {
+        UploadWorker.leaseRenewalMs = 5
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        graph.dao.insert(job("job", SourceKind.FILE, sourceFile().toURI().toString()))
+        graph.database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER full BEFORE UPDATE OF leaseExpiresAt ON upload_job
+            WHEN OLD.ownerToken = NEW.ownerToken AND OLD.leaseExpiresAt != NEW.leaseExpiresAt
+            BEGIN SELECT RAISE(ABORT, 'disk full'); END""")
+        server.onRequest = { if (it == "PATCH") Thread.sleep(200) }
+        val crashes = CopyOnWriteArrayList<Throwable>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> crashes += error }
+
+        try { worker().doWork() } finally { Thread.setDefaultUncaughtExceptionHandler(previous) }
+
+        assertEquals(emptyList<Throwable>(), crashes.toList())
+        assertEquals(UploadState.COMPLETED, graph.dao.get("job")!!.state)
+    }
+
     @Test
     fun aStoppedWorkerGivesUpItsLease() = runBlocking {
         val graph = AmphoraGraph.of(context)

@@ -3,12 +3,14 @@ package dev.amphora.work
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.work.*
 import dev.amphora.AmphoraGraph
 import dev.amphora.model.*
 import dev.amphora.core.decodePolicy
 import dev.amphora.governor.NetworkPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -66,7 +68,15 @@ class UploadWorker(
             val renewal = launch(NonCancellable) {
                 while (true) {
                     delay(leaseRenewalMs)
-                    deps.dao.renewLease(jobId, runnerToken, deps.clock.now() + LEASE_MS)
+                    // Nobody above catches for this coroutine, so a full disk here would take the host
+                    // app down. A missed renewal is made good by the next; a lease lasts several.
+                    try {
+                        deps.dao.renewLease(jobId, runnerToken, deps.clock.now() + LEASE_MS)
+                    } catch (stopped: CancellationException) {
+                        throw stopped
+                    } catch (error: Exception) {
+                        Log.w("Amphora", "could not renew the lease of $jobId", error)
+                    }
                 }
             }
             try { runLeased(deps, job) } finally { renewal.cancel() }
@@ -123,6 +133,11 @@ class UploadWorker(
         @VisibleForTesting internal var leaseRenewalMs = LEASE_MS / 4
         private const val SLICE_BYTE_CEILING = 2L * 1024 * 1024 * 1024
         private const val SLICE_DURATION_MS = 8L * 60 * 1000
+
+        /** Whether a worker for the job is still to come, not counting one that is running. */
+        fun isQueued(context: Context, jobId: String): Boolean =
+            WorkManager.getInstance(context).getWorkInfosByTag(tag(jobId)).get()
+                .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
 
         fun tag(jobId: String) = "amphora-job:$jobId"
 
