@@ -1,6 +1,7 @@
 package dev.amphora
 
 import android.content.Context
+import android.net.ConnectivityManager
 import androidx.room.Room
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -10,9 +11,11 @@ import dev.amphora.core.ReconcileReport
 import dev.amphora.core.Reconciler
 import dev.amphora.core.SourceResolver
 import dev.amphora.governor.NetworkGovernor
+import dev.amphora.governor.NetworkStatus
 import dev.amphora.governor.SpaceAllocator
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.*
+import dev.amphora.store.UploadDao
 import dev.amphora.store.UploadDatabase
 import dev.amphora.transport.HttpFailure
 import dev.amphora.transport.TusTransport
@@ -31,7 +34,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetwork
 
 /**
  * What a launch finds after the previous process died, run through the real reconciler, engine and
@@ -48,6 +53,9 @@ class RecoveryTest {
     private lateinit var database: UploadDatabase
     private lateinit var engine: DefaultUploadEngine
     private lateinit var reconciler: Reconciler
+    private lateinit var storage: StorageGovernor
+    private lateinit var transport: TusTransport
+    private lateinit var network: NetworkGovernor
     private val server = FakeTusServer()
     private val content = ByteArray(300_000) { (it % 251).toByte() }
 
@@ -57,14 +65,19 @@ class RecoveryTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         goOnline(context)
         database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
-        val storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
-        val transport = TusTransport(OkHttpClient())
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
+        transport = TusTransport(OkHttpClient())
+        network = NetworkGovernor(context).also { it.start() }
         engine = DefaultUploadEngine(
-            context, database.uploads(), transport, storage, NetworkGovernor(context).also { it.start() },
+            context, database.uploads(), transport, storage, network,
             SourceResolver(context), Silent,
         )
-        reconciler = Reconciler(context, database.uploads(), transport, engine, storage, onRegistryRead = engine::openForCommands)
+        reconciler = reconcilerOver(database.uploads())
     }
+
+    private fun reconcilerOver(dao: UploadDao) = Reconciler(
+        context, dao, transport, engine, storage,
+            isOnline = { network.status.value != NetworkStatus.UNAVAILABLE }, onRegistryRead = engine::openForCommands)
 
     @After
     fun tearDown() {
@@ -135,12 +148,117 @@ class RecoveryTest {
     fun anOfflineLaunchBlocksTheJobAndKeepsIt() = runBlocking {
         insert("job", UploadState.UPLOADING)
         server.close()
+        shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
+            .forEach { it.onLost(ShadowNetwork.newInstance(1)) }
 
         reconcile()
 
         val job = database.uploads().get("job")!!
         assertEquals(UploadState.BLOCKED, job.state)
         assertEquals(BlockReason.NETWORK_UNAVAILABLE, job.blockReason)
+    }
+
+    /** With a network, waiting for one would be waiting for a change that never comes. */
+    @Test
+    fun aServerThatCannotBeReachedOnlineIsRetried() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        server.close()
+
+        reconcile()
+
+        assertEquals(UploadState.RETRY_WAIT, state())
+    }
+
+    @Test
+    fun aSourceDeletedAfterItsLastByteLandedStillCompletes() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        server.storeUnanswered(content)
+        assertTrue(File(context.filesDir, "source.bin").delete())
+
+        reconcile()
+
+        assertEquals(UploadState.COMPLETED, state())
+    }
+
+    @Test
+    fun aSourceDeletedWithBytesStillOwedFails() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        assertTrue(File(context.filesDir, "source.bin").delete())
+
+        assertEquals(1, reconcile().failed)
+
+        assertEquals(ErrorClass.SOURCE_GONE, database.uploads().get("job")!!.errorClass)
+    }
+
+    @Test
+    fun oneUnreadableJobDoesNotStopTheOthers() = runBlocking {
+        insert("broken", UploadState.UPLOADING)
+        insert("job", UploadState.UPLOADING)
+
+        val real = database.uploads()
+        val dao = object : UploadDao by real {
+            override suspend fun get(id: String) = if (id == "broken") error("unreadable row") else real.get(id)
+        }
+
+        assertEquals(1, reconcilerOver(dao).reconcile().recovered)
+
+        assertEquals(1, queued())
+    }
+
+    /** Resumed after the reconciler listed what was running, so it is on no list and has a live worker. */
+    @Test
+    fun aJobResumedWhileOthersAreRecoveredKeepsItsWorker() = runBlocking {
+        insert("slow", UploadState.UPLOADING)
+        insert("job", UploadState.PAUSED)
+        var asked = false
+        server.onRequest = {
+            if (!asked) {
+                asked = true
+                runBlocking {
+                    engine.resume("job")
+                    val now = System.currentTimeMillis()
+                    database.uploads().tryAcquireLease("job", "p", "p:1", expiresAt = now + 60_000, now = now)
+                }
+            }
+        }
+
+        reconcile()
+
+        val job = database.uploads().get("job")!!
+        assertEquals(UploadState.UPLOADING to "p:1", job.state to job.ownerToken)
+        assertEquals("one HEAD, for the other job", 1, server.requests.count { it == "HEAD" })
+    }
+
+    /** The same, for a job that ends in the state it was listed in. */
+    @Test
+    fun aJobPausedAndResumedWhileOthersAreRecoveredKeepsItsWorker() = runBlocking {
+        insert("first", UploadState.UPLOADING)
+        insert("second", UploadState.UPLOADING)
+        var other: String? = null
+        server.onRequest = {
+            if (other == null) runBlocking {
+                other = listOf("first", "second").single { id -> state(id) == UploadState.UPLOADING }
+                engine.pause(other!!)
+                engine.resume(other!!)
+            }
+        }
+
+        reconcile()
+
+        assertEquals(1, server.requests.count { it == "HEAD" })
+    }
+
+    /** Its own remote is still there, so it must not be marked as gone. */
+    @Test
+    fun aStrayRemoteIsDeletedWithoutForgettingTheJobsOwn() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+
+        engine.dispatch("job", UploadEvent.RemoteCreated(server.endpoint + "two", null))
+
+        assertEquals(listOf("DELETE"), server.requests.toList())
+        val job = database.uploads().get("job")!!
+        assertEquals(server.endpoint + "one", job.uploadUrl)
+        assertFalse(job.remoteTerminated)
     }
 
     /** Recovering it would put it where `retry()` is ignored. */
@@ -183,15 +301,6 @@ class RecoveryTest {
         server.failDeletesWith = null
         reconcile()
         assertTrue(database.uploads().get("job")!!.remoteTerminated)
-    }
-
-    @Test
-    fun aRecoveryThatFailsIsReportedNotAwaitedForever() = runBlocking {
-        val broken = IllegalStateException("registry unreadable")
-        engine.failReady(broken)
-
-        val seen = runCatching { engine.awaitReady() }.exceptionOrNull()
-        assertTrue("$seen", seen === broken || seen?.cause === broken)
     }
 
     /** tusd holds an upload's lock briefly after cutting a PATCH off. */

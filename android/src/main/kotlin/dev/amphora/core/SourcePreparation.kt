@@ -36,6 +36,9 @@ object SourcePreparation {
      * Stage if the source demands it, announce the source, then create the remote.
      *
      * @param dispatch every event goes through the machine; this never writes a row itself.
+     * @param stillWanted asked once the source is announced. The host may have paused or canceled the
+     *   job while it was being copied, in which case the announcement was ignored and a remote
+     *   created now would belong to a job that never recorded its staged copy.
      * @param create the remote-creation call, supplied by the engine so a row can observe whether
      *   it happened at all. A refused reservation must never reach it.
      * @return `true` when the remote was created. `false` means the job was blocked and the
@@ -46,6 +49,7 @@ object SourcePreparation {
         sources: SourceResolver,
         storage: StorageGovernor,
         dispatch: suspend (UploadEvent) -> Unit,
+        stillWanted: suspend () -> Boolean = { true },
         create: suspend (UploadJob) -> TusTransport.CreateResult,
     ): Boolean {
         // A null here means "seekable — stream it", which is the cheap path and the common one.
@@ -64,6 +68,7 @@ object SourcePreparation {
         }
 
         dispatch(UploadEvent.SourceResolved(job.sizeBytes, job.fingerprint, staged?.path))
+        if (!withContext(NonCancellable) { stillWanted() }) return false
 
         // Once the request is out, only its answer says what the server made. A worker stopped here
         // waits for it (bounded by the HTTP timeouts) rather than abandon a remote nobody can name.

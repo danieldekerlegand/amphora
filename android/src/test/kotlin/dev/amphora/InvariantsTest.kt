@@ -176,7 +176,7 @@ class InvariantsTest {
         val leftover = File(storage.stagingDir(), "gone.part").apply { writeText("x") }
         openStream = {
             val report = runBlocking {
-                Reconciler(context, database.uploads(), TusTransport(OkHttpClient()), engine, storage).reconcile()
+                Reconciler(context, database.uploads(), TusTransport(OkHttpClient()), engine, storage, { true }).reconcile()
             }
             assertEquals(1, report.orphanedFilesRemoved)
             ByteArrayInputStream(content)
@@ -201,7 +201,7 @@ class InvariantsTest {
             }
         }
 
-        Reconciler(context, dao, TusTransport(OkHttpClient()), engine, storage).reconcile()
+        Reconciler(context, dao, TusTransport(OkHttpClient()), engine, storage, { true }).reconcile()
 
         assertEquals(2, reads)
         assertEquals(listOf("late.part"), staged().map(File::getName))
@@ -269,6 +269,40 @@ class InvariantsTest {
 
         assertEquals(listOf("POST"), server.requests.toList())
         assertEquals(UploadState.PAUSED, state())
+    }
+
+    /** The pause makes the engine ignore the copy it has just finished, so nothing may be built on that copy. */
+    @Test
+    fun aPauseAsTheCopyEndsCreatesNoRemote() = runBlocking {
+        insertStaged()
+        openStream = {
+            object : ByteArrayInputStream(content) {
+                override fun read(into: ByteArray, at: Int, length: Int): Int =
+                    super.read(into, at, length).also { if (it < 0) runBlocking { engine.pause("job") } }
+            }
+        }
+
+        slice()
+        assertEquals(UploadState.PAUSED, state())
+        assertEquals("no remote for a paused job", emptyList<String>(), server.requests.toList())
+        assertEquals("and no copy left behind", emptyList<File>(), staged())
+
+        openStream = { ByteArrayInputStream(content) }
+        engine.resume("job")
+        slice()
+        assertEquals(UploadState.COMPLETED, state())
+    }
+
+    @Test
+    fun aWorkerStoppedWhileAskingForTheOffsetRecordsNoFailure() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { slice() }
+        server.onRequest = { if (it == "HEAD") running.cancel() }
+
+        running.join()
+
+        val job = database.uploads().get("job")!!
+        assertEquals(UploadState.UPLOADING to 0, job.state to job.attemptCount)
     }
 
     /** The host's scope ends just as the row lands, before anything has been queued for it. */

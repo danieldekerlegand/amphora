@@ -12,6 +12,10 @@ public actor NetworkGovernor {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "dev.amphora.network")
     private var current: NetworkStatus
+    /// False between `start()` and the monitor's first report, when nothing is known yet. Answering
+    /// "unavailable" then would block every job of a launch that is perfectly online.
+    private var isSettled = true
+    private var waiters: [CheckedContinuation<Void, Never>] = []
     private var observers: [@Sendable (NetworkStatus) -> Void] = []
 
     public init(initialStatus: NetworkStatus = .unavailable) {
@@ -34,12 +38,16 @@ public actor NetworkGovernor {
             guard let self else { return }
             Task { await self.update(from: path) }
         }
+        isSettled = false
         monitor.start(queue: queue)
     }
 
     public func stop() { monitor.cancel() }
 
-    public func status() -> NetworkStatus { current }
+    public func status() async -> NetworkStatus {
+        if !isSettled { await withCheckedContinuation { waiters.append($0) } }
+        return current
+    }
 
     public func observe(_ handler: @escaping @Sendable (NetworkStatus) -> Void) {
         observers.append(handler)
@@ -56,13 +64,16 @@ public actor NetworkGovernor {
         default:
             next = .unavailable
         }
+        isSettled = true
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
         guard next != current else { return }
         current = next
         observers.forEach { $0(next) }
     }
 
-    public func permits(_ policy: UploadPolicy) -> Bool {
-        switch current {
+    public func permits(_ policy: UploadPolicy) async -> Bool {
+        switch await status() {
         case .unavailable: return false
         case .constrained: return policy.allowsConstrainedNetwork
         case .expensive: return policy.allowsExpensiveNetwork

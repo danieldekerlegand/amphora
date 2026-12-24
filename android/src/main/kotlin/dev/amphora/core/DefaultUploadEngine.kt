@@ -301,6 +301,12 @@ class DefaultUploadEngine(
             sources = sources,
             storage = storage,
             dispatch = { event -> dispatch(job.id, event) },
+            stillWanted = {
+                val row = dao.get(job.id)
+                // Nobody recorded a copy the row does not name, so nobody else would delete it.
+                if (row?.state != UploadState.CREATING && row?.stagedPath == null) storage.releaseFor(job.id)
+                row?.state == UploadState.CREATING
+            },
             create = { transport.create(it.endpoint, it.sizeBytes, decodeMetadata(it.metadataJson)) },
         )
         return if (created) dao.get(job.id) else null

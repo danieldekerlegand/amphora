@@ -65,7 +65,7 @@ public struct NativeResumableTransport: UploadTransport {
         }
         // Always the *original* file. The system sends from `offset` itself once the server
         // confirms resumability, so we never slice the file ourselves.
-        let fileURL = URL(fileURLWithPath: job.stagedPath ?? job.sourceUri)
+        let fileURL = job.fileURL
 
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"

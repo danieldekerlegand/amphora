@@ -10,6 +10,7 @@ import dev.amphora.core.EventEmitter
 import dev.amphora.core.Reconciler
 import dev.amphora.core.SourceResolver
 import dev.amphora.governor.NetworkGovernor
+import dev.amphora.governor.NetworkStatus
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.UploadJob
 import dev.amphora.store.UploadDao
@@ -64,6 +65,7 @@ class AmphoraGraph private constructor(context: Context) {
         transport = transport,
         engine = engine,
         storage = storage,
+        isOnline = { network.status.value != NetworkStatus.UNAVAILABLE },
         now = clock::now,
         onRegistryRead = engine::openForCommands,
     )

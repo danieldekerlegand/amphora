@@ -89,12 +89,17 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         return storedSession
     }
 
-    public init(events: any UploadEventSink, progress: ProgressCoalescer) {
+    public convenience init(events: any UploadEventSink, progress: ProgressCoalescer) {
+        self.init(events: events, progress: progress,
+                  configuration: .background(withIdentifier: Self.sessionIdentifier))
+    }
+
+    /// The configuration is a parameter so tests can put this type's real tasks on a real wire: a
+    /// command-line process has no bundle, and a background session needs one.
+    public init(events: any UploadEventSink, progress: ProgressCoalescer, configuration config: URLSessionConfiguration) {
         self.events = events
         self.progress = progress
         super.init()
-
-        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
 
         // Let the system pick a good moment for large transfers. Forced off in debug, or uploads
         // may be deferred for hours and nothing is testable.
@@ -163,8 +168,16 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         await task(for: jobId)?.cancel()
     }
 
+    /// Whether a task that is not already being canceled exists for the job.
+    public func isTransferring(jobId: String) async -> Bool {
+        await task(for: jobId) != nil
+    }
+
     private func task(for jobId: String) async -> URLSessionTask? {
-        await session.allTasks.first { $0.taskDescription == jobId }
+        let tasks = await session.allTasks
+        return tasks.first { task in
+            task.taskDescription == jobId && (task.state == .running || task.state == .suspended)
+        }
     }
 
     public func setSystemCompletionHandler(_ handler: @escaping () -> Void) {
@@ -292,7 +305,8 @@ public enum HTTPStatus {
         case 409, 460: return .protocolError      // offset conflict / checksum mismatch
         case 412: return .protocolVersion         // interop version mismatch
         case 400, 413: return .fatal
-        case 429, 500...599: return .transient
+        // 423: tusd's lock on an upload whose last PATCH was just cut off has not lapsed yet.
+        case 423, 429, 500...599: return .transient
         default: return .fatal
         }
     }

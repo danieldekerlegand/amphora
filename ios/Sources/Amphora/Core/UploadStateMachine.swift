@@ -25,6 +25,8 @@ public enum UploadStateMachine {
             j.ownerToken = nil
             j.updatedAt = now
             return t(j)
+        case let .remoteCreated(url, expiresAt) where job.state != .creating:
+            return lateRemote(job, url, expiresAt, now)
         default:
             break
         }
@@ -32,13 +34,19 @@ public enum UploadStateMachine {
         switch job.state {
 
         case .pending:
-            guard case .schedule = event else { return noop(job) }
-            var j = job
-            j.state = .preparing
-            j.updatedAt = now
-            j.leaseExpiresAt = now.addingTimeInterval(leaseDuration)
-            return t(j, .acquireLease, .startTransfer(jobId: job.id),
-                     .emit(jobId: job.id, state: .preparing))
+            switch event {
+            case .schedule:
+                var j = job
+                j.state = .preparing
+                j.updatedAt = now
+                j.leaseExpiresAt = now.addingTimeInterval(leaseDuration)
+                return t(j, .acquireLease, .startTransfer(jobId: job.id),
+                         .emit(jobId: job.id, state: .preparing))
+            // A restarted job waits here for its runner, which may be a long time without a network.
+            case let .blocked(reason): return block(job, reason, now)
+            case .pause: return pause(job, now)
+            default: return noop(job)
+            }
 
         case .preparing:
             switch event {
@@ -57,6 +65,10 @@ public enum UploadStateMachine {
                 return block(job, .storageLow, now)
             case let .transportError(cls, detail):
                 return classify(job, cls, detail, now)
+            case let .blocked(reason):
+                return block(job, reason, now)
+            case .pause:
+                return pause(job, now)
             default:
                 return noop(job)
             }
@@ -74,6 +86,7 @@ public enum UploadStateMachine {
                 j.attemptCount = 0
                 j.updatedAt = now
                 return t(j, .emit(jobId: job.id, state: .uploading))
+            case .sourceMissing: return fail(job, .sourceGone, "source no longer readable", now)
             case let .transportError(cls, detail): return classify(job, cls, detail, now)
             case let .blocked(reason): return block(job, reason, now)
             case .pause: return pause(job, now)
@@ -89,6 +102,7 @@ public enum UploadStateMachine {
                 j.serverOffset = offset
                 j.bytesTransferred = offset
                 j.serverOffsetAt = now
+                j.attemptCount = attemptsAfter(job, offset)
                 j.updatedAt = now
                 return t(j)
             case .transportComplete:
@@ -98,6 +112,7 @@ public enum UploadStateMachine {
                 return t(j, .emit(jobId: job.id, state: .finalizing))
             case .offsetDiverged, .gone:
                 return expire(job, now)
+            case .sourceMissing: return fail(job, .sourceGone, "source no longer readable", now)
             case let .transportError(cls, detail): return classify(job, cls, detail, now)
             case let .blocked(reason): return block(job, reason, now)
             case .pause: return pause(job, now)
@@ -151,6 +166,9 @@ public enum UploadStateMachine {
         // The reconciler drives this one; it feeds results back as ordinary events.
         case .recovering:
             switch event {
+            // Killed before its remote existed, so there is nothing to HEAD and nothing to lose.
+            case .retry where job.uploadUrl == nil:
+                return restart(job, now)
             case .sourceMissing:
                 return fail(job, .sourceGone, "source no longer readable", now)
             case let .offsetAdvanced(offset):
@@ -159,6 +177,7 @@ public enum UploadStateMachine {
                 j.serverOffset = offset
                 j.bytesTransferred = offset
                 j.serverOffsetAt = now
+                j.attemptCount = attemptsAfter(job, offset)
                 j.updatedAt = now
                 if offset >= job.sizeBytes {
                     j.state = .finalizing
@@ -175,19 +194,7 @@ public enum UploadStateMachine {
 
         case .expired, .failed:
             guard case .retry = event else { return noop(job) }
-            var j = job
-            j.state = .pending
-            j.uploadUrl = nil
-            j.uploadExpiresAt = nil
-            j.serverOffset = 0
-            j.bytesTransferred = 0
-            j.attemptCount = 0
-            j.errorClass = nil
-            j.errorDetail = nil
-            j.blockReason = nil
-            j.taskIdentifier = nil
-            j.updatedAt = now
-            return t(j, .startTransfer(jobId: job.id), .emit(jobId: job.id, state: .pending))
+            return restart(job, now)
 
         case .completed, .canceled:
             return noop(job)   // I4: absorbing
@@ -196,9 +203,16 @@ public enum UploadStateMachine {
 
     // MARK: - helpers
 
-    /// A transport failure that still moved the offset forward does not consume the retry budget.
-    /// Without this rule a large upload on flaky Wi-Fi exhausts its attempts while making steady
-    /// forward progress — the most common way a technically-correct uploader fails a real user.
+    /// The budget counts consecutive failures without progress: any byte the server newly holds
+    /// clears it. Without this rule a large upload on flaky Wi-Fi exhausts its attempts while making
+    /// steady forward progress — the most common way a technically-correct uploader fails a real user.
+    ///
+    /// Judged by the offset itself, never by when it was last read: every attempt starts by re-reading
+    /// an offset that has not moved, so a timestamp cannot tell headway from a server accepting nothing.
+    private static func attemptsAfter(_ job: UploadJob, _ serverOffset: Int64) -> Int {
+        serverOffset > job.serverOffset ? 0 : job.attemptCount
+    }
+
     private static func classify(
         _ job: UploadJob, _ cls: ErrorClass, _ detail: String?, _ now: Date
     ) -> Transition {
@@ -219,8 +233,7 @@ public enum UploadStateMachine {
     private static func retryWait(
         _ job: UploadJob, _ now: Date, _ cls: ErrorClass, _ detail: String?
     ) -> Transition {
-        let madeProgress = (job.serverOffsetAt ?? .distantPast) >= job.updatedAt
-        let attempts = madeProgress ? job.attemptCount : job.attemptCount + 1
+        let attempts = job.attemptCount + 1
         guard attempts < maxAttempts else { return fail(job, cls, detail, now) }
 
         let backoff = min(pow(2.0, Double(min(attempts, 8))), 300)
@@ -235,13 +248,57 @@ public enum UploadStateMachine {
         return t(j, .scheduleRetry(at: at), .emit(jobId: job.id, state: .retryWait))
     }
 
+    private static func restart(_ job: UploadJob, _ now: Date) -> Transition {
+        var j = job
+        j.state = .pending
+        j.uploadUrl = nil
+        j.uploadExpiresAt = nil
+        // Entering failed or expired released the reservation, and with it the staged copy; a killed
+        // process may have left half of one. Go back to the original source either way.
+        j.stagedPath = nil
+        if job.sourceKind == .stagedCopy { j.sourceKind = .photosAsset }
+        j.serverOffset = 0
+        j.bytesTransferred = 0
+        j.attemptCount = 0
+        j.errorClass = nil
+        j.errorDetail = nil
+        j.blockReason = nil
+        j.taskIdentifier = nil
+        j.updatedAt = now
+        return t(j, .startTransfer(jobId: job.id), .emit(jobId: job.id, state: .pending))
+    }
+
+    /// The server answered a creation after the job had moved on. The remote exists either way, and
+    /// this event is the only record of its URL, so it is kept where it can still be used and deleted
+    /// where it cannot (I2, §6).
+    private static func lateRemote(
+        _ job: UploadJob, _ url: String, _ expiresAt: Date?, _ now: Date
+    ) -> Transition {
+        if url == job.uploadUrl { return noop(job) }
+        guard job.uploadUrl == nil, [.paused, .blocked, .canceled].contains(job.state) else {
+            return t(job, .terminateRemote(uploadUrl: url))
+        }
+        var j = job
+        j.uploadUrl = url
+        j.uploadExpiresAt = expiresAt
+        j.remoteTerminated = false
+        j.updatedAt = now
+        return job.state == .canceled ? t(j, .terminateRemote(uploadUrl: url)) : t(j)
+    }
+
     private static func resume(_ job: UploadJob, _ now: Date) -> Transition {
         var j = job
-        j.state = .uploading
         j.pauseReason = nil
         j.blockReason = nil
         j.nextAttemptAt = nil
         j.updatedAt = now
+        // Stopped before the remote existed. There is no offset to HEAD, and `uploading` would ignore
+        // the `remoteCreated` that is still to come, orphaning the resource it names (I2).
+        if job.uploadUrl == nil {
+            j.state = .preparing
+            return t(j, .startTransfer(jobId: job.id), .emit(jobId: job.id, state: .preparing))
+        }
+        j.state = .uploading
         return t(j, .headBeforeResume, .startTransfer(jobId: job.id),
                  .emit(jobId: job.id, state: .uploading))
     }

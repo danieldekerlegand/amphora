@@ -27,6 +27,8 @@ class Reconciler(
     private val transport: TusTransport,
     private val engine: UploadEngine,
     private val storage: dev.amphora.governor.StorageGovernor,
+    /** Whether the device has a network at all, which is what tells "offline" from "server down". */
+    private val isOnline: () -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
     /** Called once the working set is fixed, on every path, so no command can wait forever. */
     private val onRegistryRead: () -> Unit = {},
@@ -43,7 +45,10 @@ class Reconciler(
             unfinished = dao.unfinished()
 
             // 3. What is genuinely still running?
-            live = unfinished.map { it.id }.filter(::hasLiveWork).toSet()
+            // Except for a job a previous launch died recovering: a worker finds nothing to do in
+            // RECOVERING, so whatever is queued for it cannot be what finishes it.
+            live = unfinished.filter { it.state != UploadState.RECOVERING && hasLiveWork(it.id) }
+                .map { it.id }.toSet()
         } finally {
             onRegistryRead()
         }
@@ -56,10 +61,13 @@ class Reconciler(
                 adopted++
                 continue
             }
-            // Read again: recovery is slow, and the host may have paused or canceled this one since.
-            val current = dao.get(job.id) ?: continue
-            if (current.isTerminal) continue
             try {
+                // Read again: recovery is slow, and commands are open. A job the host has moved since is
+                // no longer a leftover of the dead process, and may have a worker mid-PATCH that
+                // recovering it would take the lease from.
+                val current = dao.get(job.id) ?: continue
+                if (current.state != job.state) continue
+                if (current.state != UploadState.RECOVERING && hasLiveWork(job.id)) continue
                 when (current.state) {
                     // Both wait for the user: PAUSED for resume(), EXPIRED for retry().
                     UploadState.PAUSED, UploadState.EXPIRED -> Unit
@@ -92,45 +100,51 @@ class Reconciler(
     private suspend fun recoverOne(job: UploadJob): Recovery {
         engine.dispatch(job.id, UploadEvent.ProcessStart)   // → RECOVERING
 
-        // a. Is the source still there and unchanged?
-        if (!engine.sourceIsIntact(job)) {
-            engine.dispatch(job.id, UploadEvent.SourceMissing); return Recovery.FAILED
-        }
-        // b. Never created remotely — nothing to resume, start clean.
+        // a. Never created remotely — nothing to resume, start clean if the source is still there.
         if (job.uploadUrl == null) {
+            if (!engine.sourceIsIntact(job)) return sourceMissing(job)
             engine.dispatch(job.id, UploadEvent.Retry); return Recovery.RESUMABLE
         }
-        // c. Server-side lifetime elapsed.
+        // b. Server-side lifetime elapsed.
         if (job.uploadExpiresAt != null && job.uploadExpiresAt < now()) {
             engine.dispatch(job.id, UploadEvent.Gone); return Recovery.EXPIRED
         }
-        // d. Ask the only authority there is.
+        // c. Ask the only authority there is.
         return try {
             val head = transport.head(job.uploadUrl)
             when {
                 head.offset < job.serverOffset -> {            // I7: never resume downward
                     engine.dispatch(job.id, UploadEvent.OffsetDiverged(head.offset)); Recovery.EXPIRED
                 }
-                else -> {
-                    engine.dispatch(job.id, UploadEvent.OffsetAdvanced(head.offset))
+                head.offset >= job.sizeBytes -> {
                     // The offset is the acknowledgement. FINALIZING starts no worker that could repeat it.
-                    if (head.offset >= job.sizeBytes) engine.dispatch(job.id, UploadEvent.ServerAck)
+                    engine.dispatch(job.id, UploadEvent.OffsetAdvanced(head.offset))
+                    engine.dispatch(job.id, UploadEvent.ServerAck)
                     Recovery.RESUMABLE
                 }
+                // d. Asked only while bytes are owed: a source deleted after its last byte landed has
+                // done its work, and failing the upload then would lose a complete file.
+                !engine.sourceIsIntact(job) -> sourceMissing(job)
+                else -> { engine.dispatch(job.id, UploadEvent.OffsetAdvanced(head.offset)); Recovery.RESUMABLE }
             }
         } catch (gone: UploadGone) {
             engine.dispatch(job.id, UploadEvent.Gone); Recovery.EXPIRED
-        } catch (offline: IOException) {
-            // An offline launch must still list and cancel jobs; only *resuming* needs network.
-            engine.dispatch(job.id, UploadEvent.Blocked(BlockReason.NETWORK_UNAVAILABLE))
-            Recovery.DEFERRED
         } catch (stopped: CancellationException) {
             throw stopped
-        } catch (refused: Exception) {
-            // The network works and the server said no, so blaming the network would wait for nothing.
-            engine.dispatch(job.id, UploadEvent.TransportError(transport.classify(refused), refused.message))
+        } catch (error: Exception) {
+            // An offline launch must still list and cancel jobs; only *resuming* needs network. But with
+            // a network, blaming it would wait for a change that is not coming: retry like any failure.
+            engine.dispatch(
+                job.id,
+                if (error is IOException && !isOnline()) UploadEvent.Blocked(BlockReason.NETWORK_UNAVAILABLE)
+                else UploadEvent.TransportError(transport.classify(error), error.message),
+            )
             Recovery.DEFERRED
         }
+    }
+
+    private suspend fun sourceMissing(job: UploadJob): Recovery {
+        engine.dispatch(job.id, UploadEvent.SourceMissing); return Recovery.FAILED
     }
 
     /** Cancelations whose DELETE never landed, because the device was offline at the time. */

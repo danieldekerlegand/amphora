@@ -19,6 +19,9 @@ public protocol UploadEngine: Actor {
     /// Re-check network/storage/power for a blocked job and unblock if the gate has cleared.
     func reevaluateGates(_ job: UploadJob) async
 
+    /// Whether this process is already preparing or starting the job. Such a job is not a leftover.
+    func isStarting(id: String) async -> Bool
+
     /// Cheap existence + fingerprint check. Deliberately not a content hash.
     func sourceIsIntact(_ job: UploadJob) async -> Bool
 }

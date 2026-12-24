@@ -56,7 +56,7 @@ public struct TUSKitTransport: UploadTransport {
         guard let url = job.uploadUrl.flatMap(URL.init(string:)) else {
             throw TransportError.missingUploadURL
         }
-        let sourceURL = URL(fileURLWithPath: job.stagedPath ?? job.sourceUri)
+        let sourceURL = job.fileURL
 
         // Offset zero needs no remainder — the original file *is* the body. Worth special-casing:
         // it is the common path for a first attempt, and it costs nothing.

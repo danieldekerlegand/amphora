@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T18:47:07+00:00",
+  "updated": "2026-12-24T20:15:25+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -310,6 +310,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
         }
       ]
     },
@@ -335,6 +342,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
         }
       ]
     },
@@ -360,6 +374,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Kotlin half only: a BLOCKED raised inside a worker never reaches the listener"
+        },
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
         }
       ]
     },
@@ -586,6 +607,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "minor: the source check before creation is untested"
+        },
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
         }
       ]
     },
@@ -625,6 +653,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
         }
       ]
     },
@@ -635,7 +670,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; Reconciler step 4b, both ports",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job killed before RemoteCreated uploads after relaunch. Swift is fix-swift-retry-parity (7)."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job killed before RemoteCreated uploads after relaunch. Swift is fix-swift-retry-parity (7).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -759,7 +803,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; UploadWorker LEASE_MS",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a running slice extends its lease before it lapses."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a running slice extends its lease before it lapses.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -768,7 +821,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; PREPARING + Blocked, both ports",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a gate or pause in PREPARING takes effect. Swift is fix-swift-retry-parity (5)."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a gate or pause in PREPARING takes effect. Swift is fix-swift-retry-parity (5).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Kotlin half: pause in PREPARING is untested."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -812,7 +874,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 2, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job recovered with every byte uploaded completes. Swift half for a Mac lane."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job recovered with every byte uploaded completes. Swift half for a Mac lane.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -821,7 +892,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 2, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an EXPIRED job is left alone at launch and retry() works."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an EXPIRED job is left alone at launch and retry() works.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Recovery takes over a job resumed after the live-work snapshot (new in 3197a0a)."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -830,7 +910,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 2, amphora-main",
-      "note": "Done when: one job's error does not stop the others, and a failed reconcile makes ready() throw instead of hang."
+      "note": "Done when: one job's error does not stop the others, and a failed reconcile makes ready() throw instead of hang.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Neither the per-job catch nor the graph's failReady call is tested."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -847,7 +936,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an unmeasurable source is refused at enqueue."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an unmeasurable source is refused at enqueue.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "The unknown-size provider half has no test."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -856,7 +954,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an upload with a host fingerprint completes."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an upload with a host fingerprint completes.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -865,7 +972,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a caller cancelled mid-enqueue leaves a job with a worker."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a caller cancelled mid-enqueue leaves a job with a worker.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -874,7 +990,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a stopped copy ends at once, frees its lease, and a worker that loses the lease comes back."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a stopped copy ends at once, frees its lease, and a worker that loses the lease comes back.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -883,7 +1008,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; the remote is deleted after a cancel and kept after a pause. Swift is fix-swift-retry-parity (6)."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; the remote is deleted after a cancel and kept after a pause. Swift is fix-swift-retry-parity (6).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Kotlin half: a pause as staging ends adopts a URL for a job with no staged copy."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -892,7 +1026,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; 404 becomes EXPIRED, a server error RETRY_WAIT, only no network BLOCKED."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; 404 becomes EXPIRED, a server error RETRY_WAIT, only no network BLOCKED.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "An unreachable server while online is still blamed on the network."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -901,7 +1044,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: 423 is TRANSIENT on both ports with a test. Kotlin half done; Swift is fix-swift-retry-parity (8)."
+      "note": "Done when: 423 is TRANSIENT on both ports with a test. Kotlin half done; Swift is fix-swift-retry-parity (8).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -910,7 +1062,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 4, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a listener hears BLOCKED from a worker that blocks itself."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a listener hears BLOCKED from a worker that blocks itself.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,
@@ -919,7 +1080,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 4, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a refused DELETE is asked again next launch."
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a refused DELETE is asked again next launch.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ]
     },
     {
       "wave": 2,

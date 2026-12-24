@@ -321,6 +321,166 @@
       "event": { "type": "ProcessStart" },
       "expect": { "state": "CANCELED", "noOp": true, "uploadUrl": "https://example.test/uploads/offline", "remoteTerminated": false,
         "effects": [] }
+    },
+    {
+      "id": "pending-blocked",
+      "spec": "§2 transition table: PENDING + Blocked",
+      "given": { "state": "PENDING" },
+      "event": { "type": "Blocked", "blockReason": "NETWORK_UNAVAILABLE" },
+      "expect": { "state": "BLOCKED", "blockReason": "NETWORK_UNAVAILABLE",
+        "effects": ["CANCEL_TRANSFER", "RELEASE_LEASE", "EMIT:BLOCKED"] }
+    },
+    {
+      "id": "pending-paused",
+      "spec": "§2 transition table: PENDING + Pause",
+      "given": { "state": "PENDING" },
+      "event": { "type": "Pause" },
+      "expect": { "state": "PAUSED", "pauseReason": "USER",
+        "effects": ["CANCEL_TRANSFER", "RELEASE_LEASE", "EMIT:PAUSED"] }
+    },
+    {
+      "id": "preparing-blocked",
+      "spec": "§2 transition table: PREPARING + Blocked",
+      "given": { "state": "PREPARING" },
+      "event": { "type": "Blocked", "blockReason": "NETWORK_DISALLOWED" },
+      "expect": { "state": "BLOCKED", "blockReason": "NETWORK_DISALLOWED",
+        "effects": ["CANCEL_TRANSFER", "RELEASE_LEASE", "EMIT:BLOCKED"] }
+    },
+    {
+      "id": "preparing-paused",
+      "spec": "§2 transition table: PREPARING + Pause",
+      "given": { "state": "PREPARING" },
+      "event": { "type": "Pause" },
+      "expect": { "state": "PAUSED", "pauseReason": "USER",
+        "effects": ["CANCEL_TRANSFER", "RELEASE_LEASE", "EMIT:PAUSED"] }
+    },
+    {
+      "id": "creating-source-missing",
+      "spec": "§2 transition table: CREATING + SourceMissing",
+      "given": { "state": "CREATING" },
+      "event": { "type": "SourceMissing" },
+      "expect": { "state": "FAILED", "errorClass": "SOURCE_GONE",
+        "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:FAILED"] }
+    },
+    {
+      "id": "uploading-source-missing",
+      "spec": "§2 transition table: UPLOADING + SourceMissing",
+      "given": { "state": "UPLOADING", "uploadUrl": "https://example.test/uploads/1" },
+      "event": { "type": "SourceMissing" },
+      "expect": { "state": "FAILED", "errorClass": "SOURCE_GONE",
+        "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:FAILED"] }
+    },
+    {
+      "id": "resume-without-remote",
+      "spec": "§2 transition table: PAUSED + Resume with no uploadUrl",
+      "given": { "state": "PAUSED", "pauseReason": "USER" },
+      "event": { "type": "Resume" },
+      "expect": { "state": "PREPARING", "pauseReason": null,
+        "effects": ["START_TRANSFER", "EMIT:PREPARING"] }
+    },
+    {
+      "id": "retry-without-remote",
+      "spec": "§2 transition table: RETRY_WAIT + DeadlineReached with no uploadUrl",
+      "given": { "state": "RETRY_WAIT", "attemptCount": 1, "nextAttemptAt": 1000 },
+      "event": { "type": "DeadlineReached" },
+      "expect": { "state": "PREPARING", "attemptCount": 1,
+        "effects": ["START_TRANSFER", "EMIT:PREPARING"] }
+    },
+    {
+      "id": "budget-cleared-by-progress",
+      "spec": "§3: any byte newly held clears the budget",
+      "given": { "state": "UPLOADING", "attemptCount": 11, "serverOffset": 499 },
+      "event": { "type": "OffsetAdvanced", "serverOffset": 500 },
+      "expect": { "state": "UPLOADING", "attemptCount": 0,
+        "effects": [] }
+    },
+    {
+      "id": "budget-kept-without-progress",
+      "spec": "§3: re-reading the same offset is not progress",
+      "given": { "state": "UPLOADING", "attemptCount": 11, "serverOffset": 500 },
+      "event": { "type": "OffsetAdvanced", "serverOffset": 500 },
+      "expect": { "state": "UPLOADING", "attemptCount": 11,
+        "effects": [] }
+    },
+    {
+      "id": "recovery-budget-kept-without-progress",
+      "spec": "§3; §5 recovery algorithm",
+      "given": { "state": "RECOVERING", "attemptCount": 11, "serverOffset": 500 },
+      "event": { "type": "OffsetAdvanced", "serverOffset": 500 },
+      "expect": { "state": "UPLOADING", "attemptCount": 11,
+        "effects": ["START_TRANSFER", "EMIT:UPLOADING"] }
+    },
+    {
+      "id": "recovery-budget-cleared-by-progress",
+      "spec": "§3; §5 recovery algorithm",
+      "given": { "state": "RECOVERING", "attemptCount": 11, "serverOffset": 499 },
+      "event": { "type": "OffsetAdvanced", "serverOffset": 500 },
+      "expect": { "state": "UPLOADING", "attemptCount": 0,
+        "effects": ["START_TRANSFER", "EMIT:UPLOADING"] }
+    },
+    {
+      "id": "recovery-uncreated-restarts",
+      "spec": "§2 transition table: RECOVERING + Retry with no uploadUrl",
+      "given": { "state": "RECOVERING", "attemptCount": 3, "stagedPath": "/staged/vector" },
+      "event": { "type": "Retry" },
+      "expect": { "state": "PENDING", "attemptCount": 0, "stagedPath": null,
+        "effects": ["START_TRANSFER", "EMIT:PENDING"] }
+    },
+    {
+      "id": "recovery-created-ignores-retry",
+      "spec": "§2 transition table: RECOVERING + Retry with an uploadUrl",
+      "given": { "state": "RECOVERING", "uploadUrl": "https://example.test/uploads/1" },
+      "event": { "type": "Retry" },
+      "expect": { "state": "RECOVERING", "noOp": true,
+        "effects": [] }
+    },
+    {
+      "id": "late-remote-paused",
+      "spec": "§2 transition table: PAUSED + RemoteCreated",
+      "given": { "state": "PAUSED", "pauseReason": "USER" },
+      "event": { "type": "RemoteCreated", "uploadUrl": "https://example.test/uploads/late", "expiresAt": 2000 },
+      "expect": { "state": "PAUSED", "uploadUrl": "https://example.test/uploads/late", "uploadExpiresAt": 2000, "remoteTerminated": false,
+        "effects": [] }
+    },
+    {
+      "id": "late-remote-blocked",
+      "spec": "§2 transition table: BLOCKED + RemoteCreated",
+      "given": { "state": "BLOCKED", "blockReason": "NETWORK_UNAVAILABLE" },
+      "event": { "type": "RemoteCreated", "uploadUrl": "https://example.test/uploads/late", "expiresAt": 2000 },
+      "expect": { "state": "BLOCKED", "uploadUrl": "https://example.test/uploads/late", "uploadExpiresAt": 2000, "remoteTerminated": false,
+        "effects": [] }
+    },
+    {
+      "id": "late-remote-canceled",
+      "spec": "§2 transition table: CANCELED + RemoteCreated; §6",
+      "given": { "state": "CANCELED" },
+      "event": { "type": "RemoteCreated", "uploadUrl": "https://example.test/uploads/late", "expiresAt": 2000 },
+      "expect": { "state": "CANCELED", "uploadUrl": "https://example.test/uploads/late", "remoteTerminated": false,
+        "effects": ["TERMINATE_REMOTE:https://example.test/uploads/late"] }
+    },
+    {
+      "id": "late-remote-restarted",
+      "spec": "§2 transition table: any other + RemoteCreated",
+      "given": { "state": "PENDING" },
+      "event": { "type": "RemoteCreated", "uploadUrl": "https://example.test/uploads/late", "expiresAt": 2000 },
+      "expect": { "state": "PENDING", "uploadUrl": null, "remoteTerminated": true,
+        "effects": ["TERMINATE_REMOTE:https://example.test/uploads/late"] }
+    },
+    {
+      "id": "late-remote-already-has-one",
+      "spec": "§2 transition table: any other + RemoteCreated",
+      "given": { "state": "PAUSED", "pauseReason": "USER", "remoteTerminated": false, "uploadUrl": "https://example.test/uploads/1" },
+      "event": { "type": "RemoteCreated", "uploadUrl": "https://example.test/uploads/late", "expiresAt": 2000 },
+      "expect": { "state": "PAUSED", "uploadUrl": "https://example.test/uploads/1", "remoteTerminated": false,
+        "effects": ["TERMINATE_REMOTE:https://example.test/uploads/late"] }
+    },
+    {
+      "id": "late-remote-repeated",
+      "spec": "§2 transition table: any other + RemoteCreated of the URL it already has",
+      "given": { "state": "UPLOADING", "remoteTerminated": false, "uploadUrl": "https://example.test/uploads/late" },
+      "event": { "type": "RemoteCreated", "uploadUrl": "https://example.test/uploads/late", "expiresAt": 2000 },
+      "expect": { "state": "UPLOADING", "noOp": true,
+        "effects": [] }
     }
   ],
 

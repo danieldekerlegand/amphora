@@ -1,6 +1,7 @@
 package dev.amphora
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.work.WorkInfo
@@ -20,6 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
@@ -186,6 +188,29 @@ class UploadLifecycleTest {
         val id = uploader.enqueue(request().copy(fingerprint = "etag-from-the-host"))
 
         assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state.isTerminal }.state)
+    }
+
+    /** We cannot recompute the host's fingerprint, but a different size is a different file. */
+    @Test
+    fun aHostFingerprintDoesNotHideAChangedSize() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request().copy(fingerprint = "etag-from-the-host"))
+        source().appendBytes(byteArrayOf(1))
+
+        assertEquals(ErrorClass.SOURCE_GONE, runWorkersUntil(id) { it.state.isTerminal }.errorClass)
+    }
+
+    /** A registry written by a newer version of the library cannot be opened. */
+    @Test
+    fun readyReportsARegistryItCannotRead() = runBlocking {
+        val file = context.getDatabasePath("amphora.db").apply { parentFile!!.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file.path, null).use { it.version = 99 }
+
+        val outcome = withTimeoutOrNull(10_000) { runCatching { AmphoraUploader.get(context).ready() } }
+
+        assertTrue("ready() never returned", outcome != null)
+        assertTrue("$outcome", outcome!!.exceptionOrNull() is IllegalStateException)
     }
 
     /** Blocking stops the very worker that reports it, and the host has to hear about it all the same. */

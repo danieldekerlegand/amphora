@@ -17,10 +17,13 @@ public protocol UploadStore: Sendable {
     /// Cancelations whose DELETE never reached the server. Retried opportunistically.
     func pendingTerminations() async throws -> [UploadJob]
 
-    func liveStagedPaths() async throws -> [String]
-
     func insert(_ job: UploadJob) async throws
     func update(id: String, _ mutate: @Sendable (inout UploadJob) -> Void) async throws
+
+    /// Read a row, reduce it and write the result, with nothing able to run in between. Two events for
+    /// one job that each read before either wrote would lose the first one's transition. Returns nil
+    /// when there is no such row.
+    func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition?
 
     /// Compare-and-set. Returns false when another runner holds the lease.
     func tryAcquireLease(id: String, token: String, expiresAt: Date, now: Date) async throws -> Bool

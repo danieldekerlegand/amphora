@@ -56,7 +56,8 @@ public actor AmphoraUploader {
             sessionManager: session,
             transport: transport,
             engine: engine,
-            storage: storage
+            storage: storage,
+            isOnline: { await network.status() != .unavailable }
         )
 
         self.store = store

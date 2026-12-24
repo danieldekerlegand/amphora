@@ -148,15 +148,22 @@ public actor StorageGovernor {
         }
     }
 
-    /// Reclaim staged files with no owning job row. Crash-path cleanup for state-machine I5;
-    /// called by the reconciler, which is the only component that knows which rows are live.
-    public func collectOrphans(liveStagedPaths: Set<String>) throws -> Int {
-        let dir = try stagingDirectory()
-        let contents = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+    /// Everything in the staging directory. Listed before the registry is read; see `collectOrphans`.
+    public func stagedFiles() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: stagingDirectory(), includingPropertiesForKeys: nil)
+    }
+
+    /// Reclaim staged files with no unfinished job. Crash-path cleanup for state-machine I5; called by
+    /// the reconciler, which is the only component that knows which jobs are unfinished.
+    ///
+    /// Judged by name, `<jobId>.part`, and not by the path a row records: a copy still being made is
+    /// recorded only once it is whole. For the same reason `files` must be listed *before* the jobs
+    /// are read. A row always exists before its file does, so a listed file with no job in the later
+    /// read really has no owner.
+    public func collectOrphans(_ files: [URL], unfinishedJobIds: Set<String>) -> Int {
         var removed = 0
-        for url in contents where !liveStagedPaths.contains(url.path) {
-            try? FileManager.default.removeItem(at: url)
-            removed += 1
+        for url in files where !unfinishedJobIds.contains(url.deletingPathExtension().lastPathComponent) {
+            if (try? FileManager.default.removeItem(at: url)) != nil { removed += 1 }
         }
         return removed
     }

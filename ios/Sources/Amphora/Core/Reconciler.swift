@@ -17,6 +17,8 @@ public actor Reconciler {
     private let transport: any UploadTransport
     private let engine: any UploadEngine
     private let storage: StorageGovernor
+    /// Whether the device has a network at all, which is what tells "offline" from "server down".
+    private let isOnline: @Sendable () async -> Bool
     private let now: @Sendable () -> Date
 
     public init(
@@ -25,6 +27,7 @@ public actor Reconciler {
         transport: any UploadTransport,
         engine: any UploadEngine,
         storage: StorageGovernor,
+        isOnline: @escaping @Sendable () async -> Bool,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
@@ -32,6 +35,7 @@ public actor Reconciler {
         self.transport = transport
         self.engine = engine
         self.storage = storage
+        self.isOnline = isOnline
         self.now = now
     }
 
@@ -58,13 +62,20 @@ public actor Reconciler {
                 continue
             }
 
-            switch job.state {
-            case .paused:
-                continue                                   // sticky by design
+            // Read again: recovery is slow, and commands are open. A job this process has moved or
+            // started since is not a leftover of the dead one, and recovering it would start a second
+            // writer on its upload URL.
+            guard let current = try? await store.get(id: job.id), current.state == job.state,
+                  await !engine.isStarting(id: job.id), await !sessionManager.isTransferring(jobId: job.id)
+            else { continue }
+
+            switch current.state {
+            case .paused, .expired:
+                continue                                   // both wait for the user: resume(), retry()
             case .blocked:
-                await engine.reevaluateGates(job)
+                await engine.reevaluateGates(current)
             default:
-                switch await recover(job) {
+                switch await recover(current) {
                 case .expired: expired += 1
                 case .failed: failed += 1
                 case .resumable: recovered += 1
@@ -74,8 +85,12 @@ public actor Reconciler {
         }
 
         // 5. Crash-path cleanup (state machine I5).
-        let livePaths = Set((try? await store.liveStagedPaths()) ?? [])
-        let orphans = (try? await storage.collectOrphans(liveStagedPaths: livePaths)) ?? 0
+        // Files first, rows second, and nothing at all when the registry cannot be read: "no jobs"
+        // and "cannot tell" must not look alike to something that deletes files.
+        var orphans = 0
+        if let files = try? await storage.stagedFiles(), let owners = try? await store.unfinished() {
+            orphans = await storage.collectOrphans(files, unfinishedJobIds: Set(owners.map(\.id)))
+        }
         await retryPendingTerminations()
 
         return ReconcileReport(
@@ -87,35 +102,49 @@ public actor Reconciler {
     private func recover(_ job: UploadJob) async -> Recovery {
         await engine.dispatch(jobId: job.id, event: .processStart)      // → .recovering
 
-        // a. Is the source still there and unchanged?
-        guard await engine.sourceIsIntact(job) else {
-            await engine.dispatch(jobId: job.id, event: .sourceMissing)
-            return .failed
-        }
-        // b. Never created remotely — nothing to resume, start clean.
+        // a. Never created remotely — nothing to resume, start clean if the source is still there.
         guard let uploadUrl = job.uploadUrl else {
+            guard await engine.sourceIsIntact(job) else { return await sourceMissing(job) }
             await engine.dispatch(jobId: job.id, event: .retry)
             return .resumable
         }
-        // c. Server-side lifetime elapsed.
+        // b. Server-side lifetime elapsed.
         if let expiresAt = job.uploadExpiresAt, expiresAt < now() {
             await engine.dispatch(jobId: job.id, event: .gone)
             return .expired
         }
-        // d. Ask the only authority there is.
+        // c. Ask the only authority there is.
         do {
             let head = try await transport.head(uploadUrl: uploadUrl)
             if head.offset < job.serverOffset {              // I7: never resume downward
                 await engine.dispatch(jobId: job.id, event: .offsetDiverged(serverOffset: head.offset))
                 return .expired
             }
+            // d. Asked only while bytes are owed: a source deleted after its last byte landed has done
+            // its work, and failing the upload then would lose a complete file.
+            if head.offset < job.sizeBytes, await !engine.sourceIsIntact(job) { return await sourceMissing(job) }
             await engine.dispatch(jobId: job.id, event: .offsetAdvanced(serverOffset: head.offset))
+            // The offset is the acknowledgement. Nothing else would repeat it.
+            if head.offset >= job.sizeBytes { await engine.dispatch(jobId: job.id, event: .serverAck) }
             return .resumable
+        } catch TransportError.gone {
+            await engine.dispatch(jobId: job.id, event: .gone)
+            return .expired
         } catch {
-            // An offline launch must still list and cancel jobs; only *resuming* needs network.
-            await engine.dispatch(jobId: job.id, event: .blocked(.networkUnavailable))
+            // An offline launch must still list and cancel jobs; only *resuming* needs network. But
+            // with a network, blaming it would wait for a change that is not coming.
+            if error is URLError, await !isOnline() {
+                await engine.dispatch(jobId: job.id, event: .blocked(.networkUnavailable))
+            } else {
+                await engine.dispatch(jobId: job.id, event: .transportError(ErrorClass(of: error), detail: "\(error)"))
+            }
             return .deferred
         }
+    }
+
+    private func sourceMissing(_ job: UploadJob) async -> Recovery {
+        await engine.dispatch(jobId: job.id, event: .sourceMissing)
+        return .failed
     }
 
     /// Cancelations whose DELETE never landed, because the device was offline at the time.

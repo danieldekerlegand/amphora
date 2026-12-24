@@ -56,6 +56,8 @@ public struct UploadJob: Equatable, Codable, Sendable {
     public var sessionIdentifier: String?
 
     public var policy: UploadPolicy
+    /// The fingerprint came from the host, so ours cannot be compared with it.
+    public var fingerprintIsHostSupplied: Bool?
     public var remoteTerminated: Bool
 
     public var createdAt: Date
@@ -82,6 +84,16 @@ public struct UploadJob: Equatable, Codable, Sendable {
     }
 
     public var isTerminal: Bool { state.isTerminal }
+
+    /// The file whose bytes are sent: the staged copy if there is one, else the source.
+    var fileURL: URL { stagedPath.map { URL(fileURLWithPath: $0) } ?? Self.fileURL(sourceUri) }
+
+    /// A host may pass a plain path or a `file:` URL, and the URL may be percent-encoded.
+    static func fileURL(_ uri: String) -> URL {
+        if let url = URL(string: uri), url.isFileURL { return url }
+        return URL(fileURLWithPath: uri)
+    }
+
     public var remaining: Int64 { max(0, sizeBytes - serverOffset) }
 
     public static let schemaVersion = 1

@@ -24,6 +24,11 @@ public actor DefaultUploadEngine: UploadEngine {
 
     private var readyContinuations: [CheckedContinuation<ReconcileReport, Never>] = []
     private var readyReport: ReconcileReport?
+    /// The newest run of `startTransfer` for each job that has one in progress.
+    private var starting: [String: (run: Int, task: Task<Void, Never>)] = [:]
+    private var lastRun = 0
+    /// The job whose `startTransfer` is the current task, so an event it raises cannot wait for itself.
+    @TaskLocal private static var startingJob: String?
     /// Jobs that never saw a `104`. They cannot rely on OS-managed resumption.
     private var nativeResumeUnavailable: Set<String> = []
 
@@ -64,7 +69,7 @@ public actor DefaultUploadEngine: UploadEngine {
 
     public func enqueue(_ request: UploadRequest) async throws -> String {
         let probe = try await sources.probe(request.sourceUri)
-        let job = UploadJob(
+        var job = UploadJob(
             id: UUID().uuidString,
             groupId: request.groupId,
             sourceKind: probe.kind,
@@ -88,6 +93,7 @@ public actor DefaultUploadEngine: UploadEngine {
             createdAt: now(), updatedAt: now(), completedAt: nil,
             schemaVersion: UploadJob.schemaVersion
         )
+        job.fingerprintIsHostSupplied = request.fingerprint != nil
         // Durable before we return the id, so a crash on the very next line still leaves a job the
         // reconciler can find.
         try await store.insert(job)
@@ -103,25 +109,27 @@ public actor DefaultUploadEngine: UploadEngine {
 
     // MARK: - The reduce loop
     //
-    // Actor isolation gives us the serialisation the Kotlin engine needs an explicit mutex for:
-    // no two events can interleave a read-modify-write on the same row.
+    // The store does the read, the reduction and the write in one step. This actor could not: it is
+    // free to run another event at every `await`, so a read here and a write later would interleave.
 
     public func dispatch(jobId: String, event: UploadEvent) async {
-        guard let current = try? await store.get(id: jobId) else { return }
-
-        let transition = UploadStateMachine.reduce(current, event, now: now())
-        if transition.job != current {
-            try? await store.update(id: jobId) { $0 = transition.job }
-        } else if transition.effects.isEmpty {
-            // Logged, never thrown. A machine that crashes on a surprising event is a machine that
-            // loses uploads in the field.
-            log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
-            return
+        let now = self.now(), log = self.log
+        let transition = try? await store.transition(id: jobId) { current in
+            let transition = UploadStateMachine.reduce(current, event, now: now)
+            if transition.job == current, transition.effects.isEmpty {
+                // Logged, never thrown. A machine that crashes on a surprising event is a machine that
+                // loses uploads in the field.
+                log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
+            }
+            return transition
         }
+        guard let transition, !transition.effects.isEmpty else { return }
 
-        for effect in transition.effects {
-            await run(effect, on: transition.job)
-        }
+        // A task of its own, because a transition and its effects are one act. A host whose task is
+        // canceled during `enqueue` must not cancel the creation half way and orphan its remote.
+        await Task {
+            for effect in transition.effects { await run(effect, on: transition.job) }
+        }.value
     }
 
     private func run(_ effect: Effect, on job: UploadJob) async {
@@ -131,7 +139,7 @@ public actor DefaultUploadEngine: UploadEngine {
                     // adopt path in the reconciler rather than concurrent runners here.
 
         case .startTransfer:
-            await startTransfer(job)
+            await startTransfer(job.id)
 
         case .cancelTransfer:
             await sessionManager.cancel(jobId: job.id)
@@ -160,7 +168,8 @@ public actor DefaultUploadEngine: UploadEngine {
             // Best-effort. Offline, the row keeps remoteTerminated=false and the reconciler retries
             // on a later launch — the resource is never silently abandoned.
             if (try? await transport.terminate(uploadUrl: uploadUrl)) != nil {
-                try? await store.update(id: job.id) { $0.remoteTerminated = true }
+                // The remote just deleted is not always the row's own; see `lateRemote`.
+                try? await store.update(id: job.id) { if $0.uploadUrl == uploadUrl { $0.remoteTerminated = true } }
             }
 
         case .headBeforeResume:
@@ -175,97 +184,173 @@ public actor DefaultUploadEngine: UploadEngine {
 
     // MARK: - Transfer
 
-    private func startTransfer(_ job: UploadJob) async {
-        if let reason = await checkGates(job) {
-            await dispatch(jobId: job.id, event: .blocked(reason))
+    /// One run at a time per job (I8). A pause and a resume in quick succession ask for a second run
+    /// while the first is still waiting on the server, and two runs would be two writers on one URL.
+    private func startTransfer(_ jobId: String) async {
+        // A restarted job. PENDING ignores every event a run produces, so it is scheduled first; that
+        // transition asks for this method again and finds the job in PREPARING.
+        if let job = try? await store.get(id: jobId), job.state == .pending {
+            await dispatch(jobId: jobId, event: .schedule)
             return
         }
-        guard await sourceIsIntact(job) else {
-            await dispatch(jobId: job.id, event: .sourceMissing)
-            return
+        let previous = starting[jobId]?.task
+        lastRun += 1
+        let run = lastRun
+        let task = Task {
+            await previous?.value
+            await Self.$startingJob.withValue(jobId) { await transfer(jobId) }
+            if starting[jobId]?.run == run { starting[jobId] = nil }
         }
+        starting[jobId] = (run, task)
+        if Self.startingJob != jobId { await task.value }
+    }
 
-        var current = job
+    public func isStarting(id: String) -> Bool { starting[id] != nil }
+
+    private func transfer(_ jobId: String) async {
+        guard var job = try? await store.get(id: jobId) else { return }
+        guard [.preparing, .creating, .uploading].contains(job.state),
+              await !sessionManager.isTransferring(jobId: jobId) else { return }
+
+        if let reason = await checkGates(job) {
+            await dispatch(jobId: jobId, event: .blocked(reason))
+            return
+        }
 
         // Create on first run. I2: the URL is persisted by the transition before any byte moves.
-        if current.uploadUrl == nil {
-            do {
-                // Stage BEFORE the remote exists — the order of `prepare()` in the Kotlin engine.
-                // A `ph://` asset cannot be seeked, so it must become a real file first; doing it
-                // after `create` would orphan a server resource whenever the reservation is
-                // refused. The reducer, not this method, records the path and flips `sourceKind`.
-                let staged: URL?
-                do {
-                    staged = try await sources.stageIfRequired(current)
-                } catch let TransportError.remainderStagingDenied(needed) {
-                    // Kotlin's `StorageReservationDenied -> SpaceDenied`, typed so the machine
-                    // blocks instead of creating remotely. Every other staging failure falls
-                    // through to the transport-error catch below, as it does there.
-                    await dispatch(jobId: job.id, event: .spaceDenied(needed: needed))
-                    return
-                } catch StorageError.stagingDenied {
-                    await dispatch(jobId: job.id, event: .spaceDenied(needed: current.sizeBytes))
-                    return
-                }
-                await dispatch(jobId: job.id, event: .sourceResolved(
-                    sizeBytes: current.sizeBytes, fingerprint: current.fingerprint, stagedPath: staged?.path
-                ))
-                let created = try await transport.create(
-                    endpoint: current.endpoint, sizeBytes: current.sizeBytes, metadata: current.metadata
-                )
-                await dispatch(jobId: job.id, event: .remoteCreated(
-                    uploadUrl: created.uploadUrl, expiresAt: created.expiresAt
-                ))
-            } catch {
-                await dispatch(jobId: job.id, event: .transportError(classify(error), detail: "\(error)"))
+        if job.uploadUrl == nil {
+            guard await sourceIsIntact(job) else {
+                await dispatch(jobId: jobId, event: .sourceMissing)
                 return
             }
-            guard let refreshed = try? await store.get(id: job.id) else { return }
-            current = refreshed
+            do {
+                guard try await prepare(job) else { return }
+            } catch {
+                await dispatch(jobId: jobId, event: .transportError(ErrorClass(of: error), detail: "\(error)"))
+                return
+            }
+            // Paused, blocked or canceled while the server was answering.
+            guard let created = try? await store.get(id: jobId), created.state == .uploading else { return }
+            job = created
         }
 
-        guard let uploadUrl = current.uploadUrl else { return }
+        guard let uploadUrl = job.uploadUrl else { return }
 
         // I1: the server's offset, never our remembered one.
         let offset: Int64
         do {
             offset = try await transport.head(uploadUrl: uploadUrl).offset
         } catch TransportError.gone {
-            await dispatch(jobId: job.id, event: .gone)
+            await dispatch(jobId: jobId, event: .gone)
             return
         } catch {
-            await dispatch(jobId: job.id, event: .transportError(classify(error), detail: "\(error)"))
+            await dispatch(jobId: jobId, event: .transportError(ErrorClass(of: error), detail: "\(error)"))
             return
         }
 
-        if offset < current.serverOffset {
-            await dispatch(jobId: job.id, event: .offsetDiverged(serverOffset: offset))
+        if offset < job.serverOffset {
+            await dispatch(jobId: jobId, event: .offsetDiverged(serverOffset: offset))
             return
         }
-        if offset > current.sizeBytes {
-            await dispatch(jobId: job.id, event: .transportError(.protocolError, detail: "\(TransportError.unexpectedOffset(actual: offset))"))
+        if offset > job.sizeBytes {
+            await dispatch(jobId: jobId, event: .transportError(.protocolError, detail: "\(TransportError.unexpectedOffset(actual: offset))"))
             return
         }
-        if offset >= current.sizeBytes {
-            await dispatch(jobId: job.id, event: .transportComplete)
-            await dispatch(jobId: job.id, event: .serverAck)
+        await dispatch(jobId: jobId, event: .offsetAdvanced(serverOffset: offset))
+        if offset >= job.sizeBytes {
+            await dispatch(jobId: jobId, event: .transportComplete)
+            await dispatch(jobId: jobId, event: .serverAck)
             return
         }
+        // Asked only while bytes are still owed. A source that vanished after its last byte landed has
+        // done its work, and failing the upload then would lose a complete file.
+        guard await sourceIsIntact(job) else {
+            await dispatch(jobId: jobId, event: .sourceMissing)
+            return
+        }
+        guard let ready = try? await store.get(id: jobId), ready.state == .uploading else { return }
 
         do {
             // Hands the file to the background session and returns. Completion arrives through the
             // delegate, possibly in a future process — which is the whole point.
-            let handle = try await transport.startTransfer(job: current, from: offset)
-            try? await store.update(id: job.id) {
+            let handle = try await transport.startTransfer(job: ready, from: offset)
+            try? await store.update(id: jobId) {
                 $0.taskIdentifier = handle.taskIdentifier
                 $0.stagedPath = handle.stagedRemainderPath ?? $0.stagedPath
             }
+            // A pause that landed while the task was being made found nothing to cancel.
+            if let row = try? await store.get(id: jobId), row.state != .uploading, row.state != .finalizing {
+                await sessionManager.cancel(jobId: jobId)
+            }
         } catch let TransportError.remainderStagingDenied(needed) {
             // Pre-iOS-17 only. Wait for space rather than corrupting.
-            log.notice("job \(job.id) needs \(needed) bytes to stage a remainder; blocking")
-            await dispatch(jobId: job.id, event: .blocked(.remainderStagingDenied))
+            log.notice("job \(jobId) needs \(needed) bytes to stage a remainder; blocking")
+            await dispatch(jobId: jobId, event: .blocked(.remainderStagingDenied))
         } catch {
-            await dispatch(jobId: job.id, event: .transportError(classify(error), detail: "\(error)"))
+            await dispatch(jobId: jobId, event: .transportError(ErrorClass(of: error), detail: "\(error)"))
+        }
+    }
+
+    /// Stage if the source demands it, announce the source, then create the remote — the order of
+    /// `SourcePreparation` in the Kotlin port. A `ph://` asset cannot be seeked, so it must become a
+    /// real file first; doing it after `create` would orphan a server resource whenever the
+    /// reservation is refused. The reducer, not this method, records the path and flips `sourceKind`.
+    ///
+    /// Returns false when the job stopped here and nothing was created.
+    private func prepare(_ job: UploadJob) async throws -> Bool {
+        let staged: URL?
+        do {
+            staged = try await sources.stageIfRequired(job)
+        } catch let TransportError.remainderStagingDenied(needed) {
+            // Kotlin's `StorageReservationDenied -> SpaceDenied`, typed so the machine blocks instead
+            // of creating remotely. Every other staging failure is a transport error to the caller.
+            await dispatch(jobId: job.id, event: .spaceDenied(needed: needed))
+            return false
+        } catch StorageError.stagingDenied {
+            await dispatch(jobId: job.id, event: .spaceDenied(needed: job.sizeBytes))
+            return false
+        }
+        // Photos only estimates an asset's size, and says 0 when it has no idea. The copy is what will
+        // be sent, so the copy is what gets measured.
+        var size = job.sizeBytes
+        if let staged {
+            guard let measured = try staged.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+                throw StorageError.exportFailed
+            }
+            size = Int64(measured)
+        }
+        await dispatch(jobId: job.id, event: .sourceResolved(
+            sizeBytes: size, fingerprint: job.fingerprint, stagedPath: staged?.path
+        ))
+        // Paused or canceled during the copy, so the announcement was ignored, and a remote created now
+        // would belong to a job that never recorded its copy.
+        let row = try await store.get(id: job.id)
+        guard row?.state == .creating else {
+            if row?.stagedPath == nil { await storage.release(jobId: job.id) }
+            return false
+        }
+        let created = try await transport.create(endpoint: job.endpoint, sizeBytes: size, metadata: job.metadata)
+        await dispatch(jobId: job.id, event: .remoteCreated(uploadUrl: created.uploadUrl, expiresAt: created.expiresAt))
+        return true
+    }
+
+    /// The session reports that its request was answered. The server's offset says whether that was the
+    /// whole file, and asking is the only acknowledgement there is: nothing else ends FINALIZING.
+    private func confirmCompletion(_ jobId: String) async {
+        guard let job = try? await store.get(id: jobId), job.state == .finalizing,
+              let uploadUrl = job.uploadUrl else { return }
+        do {
+            let offset = try await transport.head(uploadUrl: uploadUrl).offset
+            if offset >= job.sizeBytes {
+                await dispatch(jobId: jobId, event: .serverAck)
+            } else {
+                await dispatch(jobId: jobId, event: .transportError(
+                    .transient, detail: "server holds \(offset) of \(job.sizeBytes) bytes"))
+            }
+        } catch TransportError.gone {
+            await dispatch(jobId: jobId, event: .gone)
+        } catch {
+            await dispatch(jobId: jobId, event: .transportError(ErrorClass(of: error), detail: "\(error)"))
         }
     }
 
@@ -293,14 +378,6 @@ public actor DefaultUploadEngine: UploadEngine {
     public func sourceIsIntact(_ job: UploadJob) async -> Bool {
         await sources.isIntact(job)
     }
-
-    private func classify(_ error: Error) -> ErrorClass {
-        if let transportError = error as? TransportError { return transportError.errorClass }
-        if let urlError = error as? URLError {
-            return urlError.code == .userAuthenticationRequired ? .auth : .transient
-        }
-        return .transient
-    }
 }
 
 // MARK: - Event sink
@@ -308,7 +385,10 @@ public actor DefaultUploadEngine: UploadEngine {
 extension DefaultUploadEngine: UploadEventSink {
 
     public nonisolated func send(jobId: String, event: UploadEvent) {
-        Task { await dispatch(jobId: jobId, event: event) }
+        Task {
+            await dispatch(jobId: jobId, event: event)
+            if event == .transportComplete { await confirmCompletion(jobId) }
+        }
     }
 
     public nonisolated func storeResumeData(jobId: String, data: Data) {

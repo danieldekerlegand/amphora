@@ -37,6 +37,9 @@ object UploadStateMachine {
                              leaseExpiresAt = now + LEASE_DURATION_MS),
                     Effect.AcquireLease, Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PREPARING),
                 )
+                // A restarted job waits here for its worker, which may be a long time without a network.
+                is UploadEvent.Blocked -> block(job, event.reason, now)
+                is UploadEvent.Pause -> pause(job, now)
                 else -> noop(job)
             }
 

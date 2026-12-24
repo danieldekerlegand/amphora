@@ -83,6 +83,16 @@ class ReconcilerAdoptTest {
         assertEquals(emptyList<Pair<String, UploadEvent>>(), engine.dispatched)
     }
 
+    /** No worker acts on a job in RECOVERING, so queued work is no reason to leave it there. */
+    @Test
+    fun recoversAJobTheLastLaunchDiedRecovering() {
+        UploadWorker.enqueue(context, insert("half-recovered", UploadState.RECOVERING))
+
+        val report = reconcile()
+
+        assertEquals(0 to 1, report.adopted to report.recovered)
+    }
+
     @Test
     fun doesNotAdoptCanceledWork() {
         val canceled = insert("canceled-work", UploadState.UPLOADING)
@@ -152,6 +162,7 @@ class ReconcilerAdoptTest {
             transport = TusTransport(OkHttpClient()),   // never reached: no job here has an uploadUrl
             engine = engine,
             storage = StorageGovernor(context, SpaceAllocator { _, _ -> }),
+            isOnline = { true },
         ).reconcile()
     }
 

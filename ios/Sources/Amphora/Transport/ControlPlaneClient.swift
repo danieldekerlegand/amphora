@@ -114,6 +114,16 @@ public struct ControlPlaneClient: Sendable {
     }
 }
 
+extension ErrorClass {
+    init(of error: Error) {
+        if let transportError = error as? TransportError {
+            self = transportError.errorClass
+        } else {
+            self = (error as? URLError)?.code == .userAuthenticationRequired ? .auth : .transient
+        }
+    }
+}
+
 public extension TransportError {
     /// Maps transport failures onto the retry policy the state machine reasons about.
     var errorClass: ErrorClass {

@@ -95,7 +95,7 @@ extension UploadPathTests {
     /// in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
     /// along with it. `ConformanceVectorsTest.kt` carries the identical three.
     static let expectedSchemaVersion = 3
-    static let expectedVectorCount = 40
+    static let expectedVectorCount = 60
 
     /// `Enqueue` is the one event that creates a job rather than reducing one, so it has no
     /// `reduce` call to exercise and is counted instead of run. Asserting how many were skipped
@@ -116,6 +116,7 @@ extension UploadPathTests {
 
         var reduced = 0
         var unreduced = 0
+        var seen: Set<String> = []
         for vector in vectors {
             let id = vector["id"] as! String
             let given = vector["given"] as! [String: Any]
@@ -123,45 +124,136 @@ extension UploadPathTests {
             let expect = vector["expect"] as! [String: Any]
             if event["type"] as! String == "Enqueue" { unreduced += 1; continue }
             reduced += 1
-            let transition = UploadStateMachine.reduce(makeJob(given), makeEvent(event), now: Date(timeIntervalSince1970: 10))
-            let expected = UploadState(rawValue: (expect["state"] as! String).camelcased())!
-            precondition(transition.job.state == expected, "\(id): expected \(expected), got \(transition.job.state)")
-            if let value = expect["serverOffset"] as? Int { precondition(transition.job.serverOffset == value, "\(id): offset") }
-            if let value = expect["bytesTransferred"] as? Int { precondition(transition.job.bytesTransferred == value, "\(id): bytes") }
-            if let value = expect["attemptCount"] as? Int { precondition(transition.job.attemptCount == value, "\(id): attempts") }
-            if expect["terminateRemote"] as? Bool == true { precondition(transition.effects.contains { if case .terminateRemote = $0 { return true }; return false }, "\(id): terminate") }
-            if (expect["requiredEffects"] as? [String])?.contains("HEAD_BEFORE_RESUME") == true { precondition(transition.effects.contains(.headBeforeResume), "\(id): HEAD") }
+            let before = makeJob(given)
+            let transition = UploadStateMachine.reduce(before, makeEvent(event), now: vectorNow)
+            precondition(expect["state"] != nil && expect["effects"] != nil, "\(id) must state both `state` and `effects`")
+            for key in expect.keys.sorted() { assertExpectation(id, key, expect[key]!, before, transition) }
+            for effect in expect["effects"] as! [String] { seen.insert(String(effect.split(separator: ":")[0])) }
         }
 
         precondition(unreduced == expectedUnreducedCount, "expected \(expectedUnreducedCount) non-reducing (Enqueue) vector, got \(unreduced) — a growing count means rows stopped being exercised")
         precondition(reduced == expectedVectorCount - expectedUnreducedCount, "expected \(expectedVectorCount - expectedUnreducedCount) vectors put through UploadStateMachine.reduce, got \(reduced) — 'ran 0 vectors' is a failure, not a pass")
-            return reduced
+        precondition(seen == emittedEffects, "effects covered by at least one row: \(seen.sorted()), expected \(emittedEffects.sorted())")
+        return reduced
     }
 
+    private static let vectorNow = Date(timeIntervalSince1970: 0.010)
+
+    /// Every effect the machine can emit. `reserveSpace` is declared but no transition produces it.
+    private static let emittedEffects: Set<String> = [
+        "ACQUIRE_LEASE", "RELEASE_LEASE", "RELEASE_RESERVATION", "DELETE_STAGED_FILE", "HEAD_BEFORE_RESUME",
+        "TERMINATE_REMOTE", "START_TRANSFER", "CANCEL_TRANSFER", "SCHEDULE_RETRY", "EMIT",
+    ]
+
+    /// An unknown key fails: a fixture may not state something this port quietly ignores.
+    private static func assertExpectation(
+        _ id: String, _ key: String, _ value: Any, _ before: UploadJob, _ transition: Transition
+    ) {
+        let job = transition.job
+        func equal<T: Equatable>(_ actual: T, _ expected: T) {
+            precondition(actual == expected, "\(id): \(key) was \(actual), expected \(expected)")
+        }
+        let string = value as? String           // JSON null arrives as NSNull, which is nil here
+        switch key {
+        case "state": equal(job.state, UploadState(rawValue: string!.camelcased())!)
+        case "effects": equal(transition.effects.map { describe($0, job) }, value as! [String])
+        case "serverOffset": equal(job.serverOffset, Int64(value as! Int))
+        case "bytesTransferred": equal(job.bytesTransferred, Int64(value as! Int))
+        case "attemptCount": equal(job.attemptCount, value as! Int)
+        case "sizeBytes": equal(job.sizeBytes, Int64(value as! Int))
+        case "fingerprint": equal(job.fingerprint, string!)
+        case "uploadUrl": equal(job.uploadUrl, string)
+        case "stagedPath": equal(job.stagedPath, string)
+        case "uploadExpiresAt": equal(job.uploadExpiresAt, date(value as? Int))
+        case "blockReason": equal(job.blockReason, string.map { BlockReason(rawValue: $0.camelcased())! })
+        case "pauseReason": equal(job.pauseReason, string.map { PauseReason(rawValue: $0.camelcased())! })
+        case "errorClass": equal(job.errorClass, string.map(errorClass))
+        case "remoteTerminated": equal(job.remoteTerminated, value as! Bool)
+        case "noOp": equal(job == before && transition.effects.isEmpty, value as! Bool)
+        case "terminateRemote":
+            equal(transition.effects.contains { if case .terminateRemote = $0 { return true }; return false }, value as! Bool)
+        case "requiredEffects":
+            let effects = transition.effects.map { describe($0, job) }
+            for required in value as! [String] { precondition(effects.contains(required), "\(id): \(key) \(required)") }
+        default: preconditionFailure("\(id): expect key `\(key)` is not asserted by this port")
+        }
+    }
+
+    /// The fixture's name for an effect. A job id that is not the vector's own is part of the name, so it fails.
+    private static func describe(_ effect: Effect, _ job: UploadJob) -> String {
+        func foreign(_ jobId: String) -> String { jobId == job.id ? "" : "@\(jobId)" }
+        switch effect {
+        case .acquireLease: return "ACQUIRE_LEASE"
+        case .releaseLease: return "RELEASE_LEASE"
+        case let .reserveSpace(bytes): return "RESERVE_SPACE:\(bytes)"
+        case .releaseReservation: return "RELEASE_RESERVATION"
+        case let .deleteStagedFile(path): return "DELETE_STAGED_FILE:\(path)"
+        case .headBeforeResume: return "HEAD_BEFORE_RESUME"
+        case let .terminateRemote(url): return "TERMINATE_REMOTE:\(url)"
+        case let .startTransfer(jobId): return "START_TRANSFER" + foreign(jobId)
+        case let .cancelTransfer(jobId): return "CANCEL_TRANSFER" + foreign(jobId)
+        case let .scheduleRetry(at):
+            precondition(at == job.nextAttemptAt, "the scheduled retry and the stored deadline differ")
+            return "SCHEDULE_RETRY:+\(Int((at.timeIntervalSince(vectorNow) * 1000).rounded()))"
+        case let .emit(jobId, state): return "EMIT:\(state.rawValue.screamingSnake())" + foreign(jobId)
+        }
+    }
+
+    private static func date(_ milliseconds: Int?) -> Date? {
+        milliseconds.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+    }
+
+    /// The fixture says PROTOCOL where this port says `protocolError`, `protocol` being a keyword.
+    private static func errorClass(_ name: String) -> ErrorClass {
+        name == "PROTOCOL" ? .protocolError : ErrorClass(rawValue: name.camelcased())!
+    }
+
+    private static let givenKeys: Set<String> = [
+        "state", "sizeBytes", "uploadUrl", "stagedPath", "blockReason", "pauseReason", "serverOffset",
+        "attemptCount", "nextAttemptAt", "remoteTerminated", "errorClass",
+    ]
+
+    private static let eventKeys: [String: Set<String>] = [
+        "SourceResolved": ["sizeBytes", "fingerprint", "stagedPath"],
+        "SpaceDenied": ["needed"],
+        "RemoteCreated": ["uploadUrl", "expiresAt"],
+        "OffsetAdvanced": ["serverOffset"],
+        "OffsetDiverged": ["serverOffset"],
+        "TransportError": ["errorClass", "detail"],
+        "Blocked": ["blockReason"],
+        "Gone": ["status"],
+    ]
+
     private static func makeJob(_ given: [String: Any]) -> UploadJob {
-        let now = Date(timeIntervalSince1970: 1)
+        let unknown = Set(given.keys).subtracting(givenKeys)
+        precondition(unknown.isEmpty, "given keys not read by this port: \(unknown.sorted())")
+        let now = Date(timeIntervalSince1970: 0)
         let state = UploadState(rawValue: (given["state"] as? String ?? "PENDING").camelcased())!
-        return UploadJob(id: "vector", groupId: nil, sourceKind: .file, sourceUri: "vector", stagedPath: nil,
+        return UploadJob(id: "vector", groupId: nil, sourceKind: .file, sourceUri: "vector", stagedPath: given["stagedPath"] as? String,
             sizeBytes: Int64(given["sizeBytes"] as? Int ?? 1000), contentType: "application/octet-stream", fingerprint: "vector", endpoint: "https://example.test",
-            uploadUrl: given["uploadUrl"] as? String, uploadExpiresAt: nil, metadata: [:], state: state, pauseReason: nil,
-            blockReason: (given["blockReason"] as? String).flatMap { BlockReason(rawValue: $0.camelcased()) }, errorClass: nil, errorDetail: nil,
+            uploadUrl: given["uploadUrl"] as? String, uploadExpiresAt: nil, metadata: [:], state: state,
+            pauseReason: (given["pauseReason"] as? String).flatMap { PauseReason(rawValue: $0.camelcased()) },
+            blockReason: (given["blockReason"] as? String).flatMap { BlockReason(rawValue: $0.camelcased()) }, errorClass: (given["errorClass"] as? String).map(errorClass), errorDetail: nil,
             bytesTransferred: 0, serverOffset: Int64(given["serverOffset"] as? Int ?? 0), serverOffsetAt: nil,
-            attemptCount: given["attemptCount"] as? Int ?? 0, nextAttemptAt: nil, reservedBytes: 0, ownerToken: nil, leaseExpiresAt: nil,
+            attemptCount: given["attemptCount"] as? Int ?? 0, nextAttemptAt: date(given["nextAttemptAt"] as? Int), reservedBytes: 0, ownerToken: nil, leaseExpiresAt: nil,
             taskIdentifier: nil, sessionIdentifier: nil, policy: UploadPolicy(), remoteTerminated: given["remoteTerminated"] as? Bool ?? true,
             createdAt: now, updatedAt: now, completedAt: nil, schemaVersion: UploadJob.schemaVersion)
     }
 
     private static func makeEvent(_ value: [String: Any]) -> UploadEvent {
-        switch value["type"] as! String {
+        let type = value["type"] as! String
+        let unknown = Set(value.keys).subtracting(eventKeys[type] ?? []).subtracting(["type"])
+        precondition(unknown.isEmpty, "\(type): event keys not read by this port: \(unknown.sorted())")
+        switch type {
         case "Schedule": return .schedule
         case "SourceResolved": return .sourceResolved(sizeBytes: Int64(value["sizeBytes"] as! Int), fingerprint: value["fingerprint"] as! String, stagedPath: value["stagedPath"] as? String)
         case "SourceMissing": return .sourceMissing
         case "SpaceDenied": return .spaceDenied(needed: Int64(value["needed"] as! Int))
-        case "RemoteCreated": return .remoteCreated(uploadUrl: value["uploadUrl"] as! String, expiresAt: nil)
+        case "RemoteCreated": return .remoteCreated(uploadUrl: value["uploadUrl"] as! String, expiresAt: date(value["expiresAt"] as? Int))
         case "OffsetAdvanced": return .offsetAdvanced(serverOffset: Int64(value["serverOffset"] as! Int))
         case "TransportComplete": return .transportComplete
         case "ServerAck": return .serverAck
-        case "TransportError": return .transportError(ErrorClass(rawValue: (value["errorClass"] as! String).camelcased())!, detail: value["detail"] as? String)
+        case "TransportError": return .transportError(errorClass(value["errorClass"] as! String), detail: value["detail"] as? String)
         case "Blocked": return .blocked(BlockReason(rawValue: (value["blockReason"] as! String).camelcased())!)
         case "Pause": return .pause
         case "Gone": return .gone
@@ -180,6 +272,8 @@ extension UploadPathTests {
 
 private extension String {
     func camelcased() -> String { split(separator: "_").enumerated().map { $0.offset == 0 ? $0.element.lowercased() : $0.element.capitalized }.joined() }
+
+    func screamingSnake() -> String { reduce(into: "") { $0 += $1.isUppercase ? "_\($1)" : $1.uppercased() } }
 }
 
 // MARK: - I6, the commitment that is not a state transition

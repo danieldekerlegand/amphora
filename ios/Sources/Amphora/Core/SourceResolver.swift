@@ -17,6 +17,7 @@ public actor SourceResolver {
         self.photos = photos
     }
 
+    /// Throws when the source is missing or its size cannot be read: a guess of 0 "uploads" nothing.
     public func probe(_ uri: String) throws -> Probe {
         if uri.hasPrefix("ph://") {
             let localId = String(uri.dropFirst("ph://".count))
@@ -29,9 +30,12 @@ public actor SourceResolver {
             )
         }
 
-        let url = URL(fileURLWithPath: uri.replacingOccurrences(of: "file://", with: ""))
-        let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let size = Int64(values.fileSize ?? 0)
+        let url = UploadJob.fileURL(uri)
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .contentModificationDateKey])
+        guard values.isRegularFile == true, let fileSize = values.fileSize else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: url.path])
+        }
+        let size = Int64(fileSize)
         return Probe(
             kind: .file,
             sizeBytes: size,
@@ -50,8 +54,10 @@ public actor SourceResolver {
     public func isIntact(_ job: UploadJob) async -> Bool {
         // A staged copy that still exists is authoritative — the original may legitimately be gone
         // (a Photos asset deleted after we exported it) and the upload should still finish.
-        if let staged = job.stagedPath, FileManager.default.fileExists(atPath: staged) { return true }
+        if let staged = job.stagedPath { return FileManager.default.fileExists(atPath: staged) }
         guard let probe = try? probe(job.sourceUri) else { return false }
+        // A host that supplied its own fingerprint answers for edits; ours still catches a new size.
+        if job.fingerprintIsHostSupplied == true { return probe.sizeBytes == job.sizeBytes }
         return probe.fingerprint == job.fingerprint
     }
 

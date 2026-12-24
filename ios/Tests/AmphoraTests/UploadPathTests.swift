@@ -4,7 +4,7 @@ import Amphora
 @main
 struct UploadPathTests {
     /// The upload-path cases below, counted so the summary line is derived rather than typed.
-    static let pathCases = 5
+    static let pathCases = 5 + lifecycleCases.count
 
     static func main() async throws {
         // The shared fixture runs FIRST, and deliberately. Every `precondition` here traps the
@@ -12,6 +12,9 @@ struct UploadPathTests {
         // port drifts, the message worth seeing is the shared row's id, not a port-local case that
         // happens to trip over the same defect one line earlier. A fixture the runner cannot find
         // must fail this suite loudly rather than trap or, worse, be skipped into a green run.
+        #if canImport(Darwin)
+        try await ResumeProbe.run()
+        #endif
         let vectors: Int
         let i6Vectors: Int
         let stagingVectors: Int
@@ -29,6 +32,12 @@ struct UploadPathTests {
         try await cancelDeletesStagedFile()
         try await remainderStreamsFromOffset()
         try await remainderAbortsAndCleansUpWhenPressureRises()
+        for (name, run) in lifecycleCases {
+            // Named before it runs: a `precondition` ends the process, and its message may not say where.
+            print("- \(name)")
+            fflush(stdout)
+            try await run()
+        }
         // Counted, not asserted from memory. A summary line whose number is a literal cannot tell
         // "the vectors ran" from "the vectors were skipped", which is the failure mode this whole
         // fixture exists to rule out.
@@ -170,15 +179,15 @@ struct UploadPathTests {
     /// any of these cases means to depend on, and the two that do care pass their own governor.
     static func makeEngine(
         store: any UploadStore,
-        transport: RecordingTransport,
+        transport: any UploadTransport,
         storage: StorageGovernor = StorageGovernor(capacityProvider: { .max }),
-        photos: any PhotosAssetSource = SystemPhotosAssetSource()
+        photos: any PhotosAssetSource = SystemPhotosAssetSource(),
+        emitter: any EventEmitter = NoopEventEmitter()
     ) -> DefaultUploadEngine {
         let network = NetworkGovernor(initialStatus: .unrestricted)
         let sources = SourceResolver(storage: storage, photos: photos)
         let session = BackgroundSessionManager(
-            events: SilentSink(),
-            progress: ProgressCoalescer { _, _, _ in }
+            events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral
         )
         return DefaultUploadEngine(
             store: store,
@@ -187,7 +196,7 @@ struct UploadPathTests {
             storage: storage,
             network: network,
             sources: sources,
-            emitter: NoopEventEmitter()
+            emitter: emitter
         )
     }
 
@@ -275,7 +284,7 @@ struct FakePhotosAssetSource: PhotosAssetSource {
     }
 }
 
-private struct SilentSink: UploadEventSink {
+struct SilentSink: UploadEventSink {
     func send(jobId: String, event: UploadEvent) {}
     func storeResumeData(jobId: String, data: Data) {}
     func noteNativeResumeSupported(jobId: String) {}

@@ -56,7 +56,7 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func get(id: String) async throws -> UploadJob? {
-        try load("SELECT payload FROM upload_jobs WHERE id = ?", bindings: [id]).first
+        try read(id)
     }
 
     public func all() async throws -> [UploadJob] {
@@ -69,16 +69,6 @@ public actor SQLiteUploadStore: UploadStore {
 
     public func pendingTerminations() async throws -> [UploadJob] {
         try load("SELECT payload FROM upload_jobs WHERE state = 'canceled' AND remote_terminated = 0 ORDER BY rowid")
-    }
-
-    public func liveStagedPaths() async throws -> [String] {
-        let statement = try prepare("SELECT staged_path FROM upload_jobs WHERE staged_path IS NOT NULL AND state NOT IN ('completed', 'failed', 'canceled')")
-        defer { sqlite3_finalize(statement) }
-        var paths: [String] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            if let value = sqlite3_column_text(statement, 0) { paths.append(String(cString: value)) }
-        }
-        return paths
     }
 
     public func insert(_ job: UploadJob) async throws {
@@ -97,8 +87,24 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func update(id: String, _ mutate: @Sendable (inout UploadJob) -> Void) async throws {
-        guard var job = try await get(id: id) else { throw StoreError.notFound(id) }
+        guard var job = try read(id) else { throw StoreError.notFound(id) }
         mutate(&job)
+        try write(job)
+    }
+
+    // No `await` in here or below it: suspending would let another event in between the two halves.
+    public func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition? {
+        guard let job = try read(id) else { return nil }
+        let transition = reduce(job)
+        if transition.job != job { try write(transition.job) }
+        return transition
+    }
+
+    private func read(_ id: String) throws -> UploadJob? {
+        try load("SELECT payload FROM upload_jobs WHERE id = ?", bindings: [id]).first
+    }
+
+    private func write(_ job: UploadJob) throws {
         let payload = try encoder.encode(job)
         let statement = try prepare("UPDATE upload_jobs SET payload = ?, state = ?, remote_terminated = ?, staged_path = ?, owner_token = ?, lease_expires_at = ?, completed_at = ? WHERE id = ?")
         defer { sqlite3_finalize(statement) }
@@ -109,7 +115,7 @@ public actor SQLiteUploadStore: UploadStore {
         try bind(job.ownerToken, at: 5, in: statement)
         try bind(job.leaseExpiresAt?.timeIntervalSince1970, at: 6, in: statement)
         try bind(job.completedAt?.timeIntervalSince1970, at: 7, in: statement)
-        try bind(id, at: 8, in: statement)
+        try bind(job.id, at: 8, in: statement)
         try step(statement)
     }
 
