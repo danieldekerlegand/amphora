@@ -170,7 +170,7 @@ event enum — where they can disagree, and would force every new gate to touch 
 | Class | Examples | Policy |
 |---|---|---|
 | `TRANSIENT` | connection reset, timeout, network switch, 5xx, 429, 423 | retry with backoff; **does not** count toward the fatal threshold if the offset advanced |
-| `AUTH` | 401, 403, expired signature | retried once, asking the token provider again; a second one with no progress between is `FAILED(AUTH)`. Other failures before it do not use that retry up |
+| `AUTH` | 401, 403, expired signature | retried once, asking the token provider again; a second one with no progress between is `FAILED(AUTH)`, whatever else failed in between; until then the row keeps saying `AUTH`. Other failures before it do not use that retry up |
 | `PROTOCOL` | 409 offset conflict, 460 checksum mismatch | re-`HEAD`, resume from server truth, count as an attempt |
 | `PROTOCOL_VERSION` | 412 — an unpinned or unsupported `Tus-Resumable` / interop version | `FAILED`. Never an implicit fallback to a non-resumable upload; see `wire-protocol.md` |
 | `FATAL` | 413 too large, 400 malformed | `FAILED` immediately, no retry |

@@ -70,11 +70,12 @@ Two conventions, both consequences of how this repository treats evidence
   to replace it, and a pre-iOS-17 remainder is deleted as soon as its request ends. A retry whose
   deadline passed while the app was suspended now runs.
 - **`maxAttempts` now does something**, on both ports. It was stored and never read; every job got 12.
-- **A 401 or 403 is always retried once**, on both ports. Any earlier failure used to use that retry up.
+- **A 401 or 403 is always retried once**, on both ports. Any earlier failure used to use that retry up. Two refusals with no progress between
+  fail the job, whatever else went wrong in between.
 - **Android: a provider that misstates its file's size.** The upload is now created with the size of the
   copy that is sent.
 - **A copy that was already made survives a relaunch**, on both ports. It was deleted and made again, so an
-  upload failed if the original had gone in the meantime.
+  upload failed if the original had gone in the meantime. A copy of the wrong length is not used.
 - **Android: a resume racing a pause** could have its worker canceled, leaving the job with nothing queued.
 - **iOS: a resume issued right behind a pause.** It could find the paused task still alive and start
   nothing, leaving the job in UPLOADING until a relaunch. A backoff that a pause ended no longer cuts the

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T22:07:01+00:00",
+  "updated": "2026-12-24T22:14:02+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -750,6 +750,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 9 at 5e969b8: M1: a relaunch drops a finished staged copy, both ports"
+        },
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: a kept copy is trusted on existence alone"
         }
       ]
     },
@@ -1007,6 +1014,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 9 at 5e969b8: clean"
+        },
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
         }
       ]
     },
@@ -1023,10 +1037,10 @@
       "wave": 2,
       "id": "fix-android-stale-snapshot",
       "title": "Android: a pause issued during launch recovery can be overridden, and full-row writes can race lease updates",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main",
-      "note": "Half done: recovery re-reads each row, with a test. Still open: engine full-row writes can overwrite a lease update made between their read and write.",
+      "note": "Recovery re-reads each row, and a full-row write keeps the lease columns. Both tested; rounds 9 and 10 clean.",
       "rounds": [
         {
           "at": "2026-12-24T21:53:52+00:00",
@@ -1034,8 +1048,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 9 at 5e969b8: clean"
+        },
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T22:14:02+00:00"
     },
     {
       "wave": 2,
@@ -1484,7 +1506,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 4, amphora-main",
-      "note": "Done when: on both ports an auth failure is retried once however many transient failures came before it, a second one with no progress between fails with AUTH, and shared rows say so."
+      "note": "Done when: on both ports an auth failure is retried once however many transient failures came before it, a second one with no progress between fails with AUTH, and shared rows say so.",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 10 at c76b0fd: 401, 503, 401 never trips the rule"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1493,7 +1524,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 4, amphora-main",
-      "note": "Done when: a job fails after the host's maxAttempts consecutive failures on both ports, by a shared row, with 12 as the default."
+      "note": "Done when: a job fails after the host's maxAttempts consecutive failures on both ports, by a shared row, with 12 as the default.",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1574,6 +1614,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 9 at 5e969b8: a remainder survives a failed confirmation, and a crash during pause"
+        },
+        {
+          "at": "2026-12-24T22:14:02+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: a dead process's remainder stays through the backoff"
         }
       ]
     },
@@ -1584,7 +1631,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 6",
-      "note": "Done when: when a copied source holds a different number of bytes than its provider stated, the remote is created with the copy's size and the upload completes; a retry of such a job is not mistaken for an edited source, with or without a host fingerprint."
+      "note": "Done when: when a copied source holds a different number of bytes than its provider stated, the remote is created with the copy's size and the upload completes; a retry of such a job is not mistaken for an edited source, with or without a host fingerprint.",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: a provider that corrects itself, and an empty copy"
+        }
+      ]
     },
     {
       "wave": 1,
@@ -1610,7 +1666,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 9, M2",
-      "note": "Done when: a resume that commits between a pause's row write and its work cancellation still ends with a worker queued, by a deterministic test."
+      "note": "Done when: a resume that commits between a pause's row write and its work cancellation still ends with a worker queued, by a deterministic test.",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
+        }
+      ]
     },
     {
       "wave": 2,

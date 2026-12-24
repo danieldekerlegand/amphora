@@ -97,7 +97,7 @@ class InvariantsTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         goOnline(context)
         database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
-        storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> }, available = { Long.MAX_VALUE })
         engine = engineOver(database.uploads())
     }
 
@@ -400,6 +400,59 @@ class InvariantsTest {
             assertEquals(content.size.toLong(), database.uploads().get(id)!!.sizeBytes)
             assertEquals(List(2) { content.size.toLong() }, server.createdSizes.toList())
             assertArrayEquals(content, server.bytes)
+        }
+    }
+
+    @Test
+    fun aProviderThatLearnsTheRealSizeIsNotAnEdit() = runBlocking {
+        for (fingerprint in listOf(null, "host")) {
+            statedSize = content.size + 5L
+            val id = engine.enqueue(UploadRequest("content://test/$fingerprint", server.endpoint, "a/b", fingerprint = fingerprint))
+            server.failPatchesWith += 400
+            slice(id)
+            assertEquals(UploadState.FAILED, state(id))
+            statedSize = content.size.toLong()
+            engine.retry(id)
+            slice(id)
+            assertEquals("$fingerprint", UploadState.COMPLETED, state(id))
+
+            server.failPatchesWith += 400
+            val edited = engine.enqueue(UploadRequest("content://test/$fingerprint", server.endpoint, "a/b", fingerprint = fingerprint))
+            slice(edited)
+            statedSize = 7
+            engine.retry(edited)
+            slice(edited)
+            assertEquals("a size nobody has seen is an edit", ErrorClass.SOURCE_GONE, database.uploads().get(edited)!!.errorClass)
+        }
+    }
+
+    @Test
+    fun aPipeThatEndsBeforeItsFirstByteIsAFailedAttempt() = runBlocking {
+        insertStaged()
+        openStream = { ByteArrayInputStream(ByteArray(0)) }
+        slice()
+        assertEquals(UploadState.RETRY_WAIT, state())
+        assertEquals(emptyList<String>(), server.requests.toList())
+    }
+
+    /** Cut short, by a power cut say, or gone. The original can still stand in until the remote exists. */
+    @Test
+    fun aDamagedCopyIsMadeAgainOrNotUsed() = runBlocking {
+        for (left in listOf(1_000L, null)) for (created in listOf(false, true)) {
+            val id = "$left$created"
+            insertStaged(id)
+            val copy = storage.reserve(id, 1).file
+            if (left == null) copy.delete() else copy.writeBytes(content.copyOf(left.toInt()))
+            val dao = database.uploads()
+            dao.update(dao.get(id)!!.copy(
+                sourceKind = SourceKind.STAGED_COPY, stagedPath = copy.path,
+                state = if (created) UploadState.UPLOADING else UploadState.PREPARING,
+                uploadUrl = if (created) server.endpoint + "one" else null,
+            ))
+            server.reset()
+            slice(id)
+            assertEquals(id, if (created) UploadState.FAILED else UploadState.COMPLETED, state(id))
+            if (!created) assertArrayEquals(content, server.bytes)
         }
     }
 

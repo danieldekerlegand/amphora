@@ -245,7 +245,9 @@ public enum UploadStateMachine {
         j.state = .retryWait
         j.attemptCount = attempts
         j.nextAttemptAt = at
-        j.errorClass = cls
+        // A refusal stands until something moves. Overwritten by a 503 in between, a second refusal would
+        // look like a first one every time.
+        if job.attemptCount == 0 || job.errorClass != .auth { j.errorClass = cls }
         j.errorDetail = detail
         j.updatedAt = now
         return t(j, .scheduleRetry(at: at), .emit(jobId: job.id, state: .retryWait))

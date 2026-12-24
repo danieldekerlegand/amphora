@@ -347,6 +347,14 @@
         "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:FAILED"] }
     },
     {
+      "id": "auth-remembered",
+      "spec": "§3 AUTH: another failure between two refusals does not hide the first",
+      "given": { "state": "UPLOADING", "attemptCount": 1, "errorClass": "AUTH" },
+      "event": { "type": "TransportError", "errorClass": "TRANSIENT", "detail": "503" },
+      "expect": { "state": "RETRY_WAIT", "attemptCount": 2, "errorClass": "AUTH",
+        "effects": ["SCHEDULE_RETRY:+4000", "EMIT:RETRY_WAIT"] }
+    },
+    {
       "id": "attempts-spent",
       "spec": "§3: the host's own maxAttempts, not a constant",
       "given": { "state": "UPLOADING", "attemptCount": 2, "maxAttempts": 3 },

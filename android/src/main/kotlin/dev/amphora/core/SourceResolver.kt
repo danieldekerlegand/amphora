@@ -9,6 +9,7 @@ import dev.amphora.model.UploadJob
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
@@ -37,14 +38,17 @@ class SourceResolver(
             null, "file" -> {
                 val file = File(parsed.path!!)
                 if (!file.isFile) throw FileNotFoundException("no such file: $uri")
-                Probe(SourceKind.FILE, file.length(), fingerprint(uri, file.length(), file.lastModified()))
+                probe(uri, SourceKind.FILE, file.length(), file.lastModified())
             }
             else -> {
                 val (size, name) = content.describe(uri)
-                Probe(SourceKind.CONTENT_URI, size, fingerprint(uri, size, name.hashCode().toLong()))
+                probe(uri, SourceKind.CONTENT_URI, size, name.hashCode().toLong())
             }
         }
     }
+
+    private fun probe(uri: String, kind: SourceKind, size: Long, stamp: Long) =
+        Probe(kind, size, fingerprint(uri, size, stamp), stamp)
 
     /** Cheap: (uri, size, mtime). Hashing 4 GB every launch costs minutes and battery for a check
      *  this already answers. See persistence-and-recovery.md §6. */
@@ -55,12 +59,18 @@ class SourceResolver(
             .take(32)
 
     fun isIntact(job: UploadJob): Boolean = runCatching {
-        if (job.stagedPath != null) return File(job.stagedPath).exists()
+        if (stagedCopy(job) != null) return true
+        // A damaged or lost copy can be made again, but not once the server holds bytes from it.
+        if (job.stagedPath != null && job.uploadUrl != null) return false
         val probe = probe(job.sourceUri)
-        // A host that supplied its own fingerprint answers for edits; ours still catches a new size.
         val policy = decodePolicy(job)
-        if (policy.hostFingerprint) probe.sizeBytes == (policy.statedSize ?: job.sizeBytes)
-        else probe.fingerprint == job.fingerprint
+        // A provider that misstated its size may since have learned the real one, which a copy told us.
+        val stated = policy.statedSize ?: job.sizeBytes
+        val corrected = probe.sizeBytes == job.sizeBytes
+        // A host that supplied its own fingerprint answers for edits; ours still catches a new size.
+        if (policy.hostFingerprint) probe.sizeBytes == stated || corrected
+        else probe.fingerprint == job.fingerprint ||
+            corrected && fingerprint(job.sourceUri, stated, probe.stamp) == job.fingerprint
     }.getOrDefault(false)
 
     /**
@@ -79,13 +89,17 @@ class SourceResolver(
         return content.openSeekable(job.sourceUri)
     }
 
+    /** The recorded copy, if it is all there. It was not flushed to disk, so a power cut can have shortened it. */
+    private fun stagedCopy(job: UploadJob): File? =
+        job.stagedPath?.let(::File)?.takeIf { it.isFile && it.length() == job.sizeBytes }
+
     /** Returns a staged file only when the source genuinely cannot be seeked. */
     suspend fun stageIfRequired(job: UploadJob, storage: StorageGovernor): File? {
-        if (job.stagedPath != null) return File(job.stagedPath)
+        stagedCopy(job)?.let { return it }
         if (job.sourceKind == SourceKind.FILE) return null
 
         return try {
-            open(job).use { null }
+            open(job.copy(stagedPath = null)).use { null }
         } catch (_: NonSeekableSourceException) {
             val reservation = storage.reserve(job.id, job.sizeBytes)
             try {
@@ -93,6 +107,8 @@ class SourceResolver(
                     RandomAccessFile(reservation.file, "rw").use { target ->
                         target.seek(0)
                         val copied = copy(source, Channels.newOutputStream(target.channel))
+                        // What a pipe whose writer died looks like.
+                        if (copied == 0L && job.sizeBytes > 0) throw IOException("the source is empty: ${job.sourceUri}")
                         target.setLength(copied)
                     }
                 }
@@ -120,7 +136,7 @@ class SourceResolver(
         }
     }
 
-    data class Probe(val kind: SourceKind, val sizeBytes: Long, val fingerprint: String)
+    data class Probe(val kind: SourceKind, val sizeBytes: Long, val fingerprint: String, val stamp: Long)
 }
 
 /** A seekable source whose channel can serve byte ranges without creating a copy. */

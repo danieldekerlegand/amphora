@@ -18,11 +18,11 @@ Where the vectors run, and the counterfactual that proves they bite, is in
 
 | Section | Rows | What a row is |
 |---|---|---|
-| `vectors` | 66 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
+| `vectors` | 67 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
 | `transportInvariants.i6NoChunkTempFiles` | 3 | A file size and a resume offset → what the transport may do to disk. |
 | `sourceStaging.rows` | 3 | Whether a source can be seeked, and whether the reservation is granted → whether a copy is made, and what reaches the wire. |
 
-The counts (`66`, `1` non-reducing, `65` reduced, `3` I6, `3` staging) live in the two test files,
+The counts (`67`, `1` non-reducing, `66` reduced, `3` I6, `3` staging) live in the two test files,
 not in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
 alongside it. Adding a vector means touching both ports; that friction is the point.
 
@@ -30,7 +30,7 @@ alongside it. Adding a vector means touching both ports; that friction is the po
 
 ## 2. What the vectors DO cover
 
-**Every transition row asserts `state`.** All 66 rows carry an expected state, and both ports check
+**Every transition row asserts `state`.** All 67 rows carry an expected state, and both ports check
 it. That is the bulk of the value: the §2 transition table, the §5 recovery algorithm, and the §6
 cancel-an-orphan path are each exercised end to end through `reduce`.
 
@@ -51,7 +51,7 @@ bytes came straight out of the source at that offset. The observation is necessa
 - **Kotlin** — `RangeRequestBody` must stream exactly `source[resumeFrom, sizeBytes)` to its sink,
   declare that window as `Content-Length`, and leave the source file untouched.
 
-This one earns its keep because a port that stages "just the remainder" satisfies all 66 transition
+This one earns its keep because a port that stages "just the remainder" satisfies all 67 transition
 rows while taking peak extra storage from about zero to the size of the file — and reintroduces the
 class of bug (the OS reclaiming a cache file mid-transfer) that the whole design exists to retire.
 
@@ -211,7 +211,7 @@ place** —
 
 ## Corrections
 
-**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 66. The new ones cover transitions that had
+**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 67. The new ones cover transitions that had
 been fixed on Kotlin and could not be shared until Swift had them: gates and pauses before the remote
 exists, a resume with no remote, the retry budget, a late `RemoteCreated`, and recovery of an uncreated
 job. Swift now asserts every key and the ordered effects, so the tables of what it ignored are gone. The

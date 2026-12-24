@@ -207,9 +207,12 @@ object UploadStateMachine {
         if (attempts >= decodePolicy(job).maxAttempts) return fail(job, e.errorClass, e.detail, now)
         val backoff = min(2.0.pow(attempts.coerceAtMost(8)).toLong() * 1_000L, MAX_BACKOFF_MS)
         val at = now + backoff
+        // A refusal stands until something moves. Overwritten by a 503 in between, a second refusal would
+        // look like a first one every time.
+        val refused = job.attemptCount > 0 && job.errorClass == ErrorClass.AUTH
         return t(
             job.copy(state = UploadState.RETRY_WAIT, attemptCount = attempts, nextAttemptAt = at,
-                     errorClass = e.errorClass, errorDetail = e.detail, updatedAt = now),
+                     errorClass = if (refused) ErrorClass.AUTH else e.errorClass, errorDetail = e.detail, updatedAt = now),
             Effect.ScheduleRetry(at), emit(job.id, UploadState.RETRY_WAIT),
         )
     }

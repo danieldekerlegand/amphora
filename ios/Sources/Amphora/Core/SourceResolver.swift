@@ -54,7 +54,9 @@ public actor SourceResolver {
     public func isIntact(_ job: UploadJob) async -> Bool {
         // A staged copy that still exists is authoritative — the original may legitimately be gone
         // (a Photos asset deleted after we exported it) and the upload should still finish.
-        if let staged = job.stagedPath { return FileManager.default.fileExists(atPath: staged) }
+        if Self.stagedCopy(job) != nil { return true }
+        // A damaged or lost copy can be made again, but not once the server holds bytes from it.
+        if job.stagedPath != nil, job.uploadUrl != nil { return false }
         guard let probe = try? probe(job.sourceUri) else { return false }
         // A host that supplied its own fingerprint answers for edits; ours still catches a new size. Not
         // for Photos, whose size is an estimate: the job may already hold the measured one.
@@ -64,11 +66,20 @@ public actor SourceResolver {
         return probe.fingerprint == job.fingerprint
     }
 
+    /// The recorded copy, if it is all there. It was not flushed to disk, so a power cut can have
+    /// shortened it.
+    private static func stagedCopy(_ job: UploadJob) -> URL? {
+        guard let path = job.stagedPath,
+              let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
+              size.int64Value == job.sizeBytes else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
     /// Returns a staged file only when the source genuinely cannot be handed to the session
     /// directly. For `.file` this is always nil, which is the common and cheap path.
     public func stageIfRequired(_ job: UploadJob) async throws -> URL? {
-        if let staged = job.stagedPath { return URL(fileURLWithPath: staged) }
-        guard job.sourceKind == .photosAsset else { return nil }
+        if let staged = Self.stagedCopy(job) { return staged }
+        guard job.sourceKind == .photosAsset || job.sourceKind == .stagedCopy else { return nil }
 
         guard try await storage.reserveRemainder(jobId: job.id, bytes: job.sizeBytes, as: .copy) != nil else {
             throw TransportError.remainderStagingDenied(needed: job.sizeBytes)

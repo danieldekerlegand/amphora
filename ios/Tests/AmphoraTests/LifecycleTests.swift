@@ -19,7 +19,8 @@ extension UploadPathTests {
         ("retry runs a failed job again", retryRuns),
         ("completion waits for the server's own count", completionIsConfirmed),
         ("launch: a finished copy is uploaded, not made again", finishedCopySurvivesRelaunch),
-        ("launch: a paused job's remainder is deleted", pausedRemainderIsDeleted),
+        ("launch: a damaged copy is made again, or not used", damagedCopyIsNotSent),
+        ("launch: a dead process's remainder is deleted", leftoverRemainderIsDeleted),
         ("iOS 16: a refused confirmation keeps no remainder", refusedConfirmationKeepsNoRemainder),
         ("launch: killed before the remote existed", recoverUncreated),
         ("launch: the last byte had landed", recoverComplete),
@@ -450,9 +451,34 @@ extension UploadPathTests {
         await f.storage.release(jobId: id)
     }
 
-    private static func pausedRemainderIsDeleted() async throws {
+    private static func damagedCopyIsNotSent() async throws {
+        for (left, created) in [("012", false), ("012", true), (nil, false), (nil, true)] {
+            let f = try Fixture()
+            let id = try await f.engine.enqueue(f.request("ph://asset"))
+            let copy = URL(fileURLWithPath: try await f.job(id).stagedPath!)
+            if let left { try Data(left.utf8).write(to: copy) } else { try FileManager.default.removeItem(at: copy) }
+            if !created {
+                try await f.store.update(id: id) { ($0.state, $0.uploadUrl, $0.remoteTerminated) = (.creating, nil, true) }
+            }
+            _ = await f.reconcile()
+            let job = try await f.job(id)
+            if created {
+                precondition(job.state == .failed && job.errorClass == .sourceGone, "\(job.state)")
+            } else {
+                let whole = try job.stagedPath.map { try Data(contentsOf: URL(fileURLWithPath: $0)) }
+                precondition(job.state == .uploading && whole == f.content, "\(job.state) \(String(describing: whole))")
+            }
+            await f.storage.release(jobId: id)
+        }
+    }
+
+    private static func leftoverRemainderIsDeleted() async throws {
+        for state in [UploadState.paused, .uploading] { try await leftoverRemainderIsDeleted(state) }
+    }
+
+    private static func leftoverRemainderIsDeleted(_ state: UploadState) async throws {
         let f = try Fixture()
-        let id = try await f.insert(.paused)
+        let id = try await f.insert(state)
         let left = try await f.storage.stagingDirectory().appendingPathComponent("\(id).remainder")
         try f.content.write(to: left)
         _ = await f.reconcile()
