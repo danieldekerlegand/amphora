@@ -41,20 +41,33 @@ Two conventions, both consequences of how this repository treats evidence
   creation that failed once orphaned the remote its retry made; a server that accepts no bytes was
   retried forever; a job interrupted by process death could not be resumed until its old lease expired;
   and `enqueue` during a cold start could be mistaken for an orphan. The retry budget now counts
-  consecutive failures without progress, so an upload that keeps advancing is never given up. Swift shares the second and third
-  and is not fixed yet.
+  consecutive failures without progress, so an upload that keeps advancing is never given up. Swift shares the second and third;
+  see the iOS entry below.
 - **The Android reconciler can adopt a running upload.** It queried the WorkManager tag `amphora-job`,
   which nothing writes, so every live job was treated as an orphan and driven down the recover path.
 - **The Android manifest declares what the code uses:** `INTERNET`, `ACCESS_NETWORK_STATE`, and the
   `dataSync` type on WorkManager's foreground service. Without them a host app would have crashed or
   been refused the network. Found by lint, which had never been run; CI now runs it. Not yet observed
   on a device.
+- **The iOS engine has the Android recovery fixes, and can finish an upload.** Nothing ever moved an iOS
+  job out of `FINALIZING`; it now asks the server for its count and completes. Also fixed: a retried or
+  uncreated job that never started again, a pause and resume that could put two writers on one URL, a
+  cancelled caller that orphaned a remote, a Photos job sized by its estimate rather than its copy,
+  launch cleanup that deleted a copy still being made, and a recovery that read a server error as being
+  offline. `LifecycleTests` drives each through the real engine. So far these have run on Swift 6.1 on
+  Linux, with stand-ins for Apple's frameworks, and **not** on macOS or a device.
+- **Known broken: iOS 17+ resume.** An interrupted upload sends the whole file again at a mid-file
+  offset, the server answers `413`, and the job fails for good. The last path test shows it, so the
+  Swift suite is red until it is fixed. No released tusd accepts the pinned draft revision either.
+  Tracked as `fix-ios-native-wire`.
+- **Android launch recovery survives one bad row,** leaves alone a job the user resumes while it runs,
+  and treats a request that fails while online as a retry rather than as "offline".
 - **CI runs again.** Three outside dependencies had been withdrawn: the SDK package `tools`, the
   `macos-14` runner, and anonymous pulls of MinIO from quay.io.
 
 - **A failed Android upload from an unseekable source can be retried.** Failure deleted the staged copy
-  but the job kept pointing at it, so every retry ended in `SOURCE_GONE`. Swift has the same transition
-  and is not fixed yet.
+  but the job kept pointing at it, so every retry ended in `SOURCE_GONE`. Swift had the same transition;
+  see the iOS entry below.
 - **Two more ways an Android upload could stick.** A source deleted between attempts left the job in
   `UPLOADING` with nothing running; it now fails with `SOURCE_GONE`, unless every byte had already
   landed. A slice cut off by its deadline without landing a byte restarted at once and forever; it now

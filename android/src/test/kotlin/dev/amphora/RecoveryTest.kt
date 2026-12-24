@@ -229,6 +229,20 @@ class RecoveryTest {
         assertEquals("one HEAD, for the other job", 1, server.requests.count { it == "HEAD" })
     }
 
+    /** A resume writes the row first and queues the worker second, and recovery can land in between. */
+    @Test
+    fun aJobBeingResumedIsLeftAloneBeforeItsWorkerIsQueued() = runBlocking {
+        insert("slow", UploadState.UPLOADING)
+        insert("job", UploadState.PAUSED)
+        server.onRequest = {
+            runBlocking { database.uploads().get("job")!!.let { database.uploads().update(it.copy(state = UploadState.UPLOADING)) } }
+        }
+
+        reconcile()
+
+        assertEquals("one HEAD, for the other job", 1, server.requests.count { it == "HEAD" })
+    }
+
     /** The same, for a job that ends in the state it was listed in. */
     @Test
     fun aJobPausedAndResumedWhileOthersAreRecoveredKeepsItsWorker() = runBlocking {

@@ -2,8 +2,8 @@
   "schemaVersion": "chief.readme-tracker/v0",
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
-  "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T20:15:25+00:00",
+  "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 60 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
+  "updated": "2026-12-24T20:42:50+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -575,7 +575,7 @@
       "wave": 2,
       "id": "fix-android-slice-successor",
       "title": "An Android slice that ends early returns success and enqueues no successor, so the upload stops",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached",
       "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
@@ -615,13 +615,14 @@
           "majors": 0,
           "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T20:42:49+00:00"
     },
     {
       "wave": 2,
       "id": "fix-android-retry-deadline",
       "title": "Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; DefaultUploadEngine.kt runSlice",
       "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
@@ -661,7 +662,8 @@
           "majors": 0,
           "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T20:42:49+00:00"
     },
     {
       "wave": 2,
@@ -784,9 +786,10 @@
       "wave": 2,
       "id": "fix-swift-retry-pending",
       "title": "Swift retry() runs startTransfer in .pending, where sourceResolved and remoteCreated are no-ops (Kotlin half fixed)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; Swift startTransfer"
+      "source": "found by amphora-main; Swift startTransfer",
+      "note": "Done when: both ports pass the shared rows and LifecycleTests drives the case through the real engine, green on the macOS ios job. Code and tests written; Linux run passes, macOS run pending."
     },
     {
       "wave": 2,
@@ -836,10 +839,10 @@
       "wave": 2,
       "id": "fix-swift-retry-parity",
       "title": "Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main, critic round 1",
-      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) resets attemptCount to 0 when offsetAdvanced grows the offset (UPLOADING and RECOVERING) and retryWait always adds one, with madeProgress removed, (3) Retry clears stagedPath and restores the original sourceKind (rows 22, 23, 26 and 27 already state what must be cleared), (4) sourceMissing fails the job in CREATING and UPLOADING, raised only while bytes are still owed, (5) PREPARING accepts blocked and pause, (6) a remoteCreated outside CREATING is kept (paused, blocked), or terminated (canceled, all others), (7) RECOVERING accepts retry when uploadUrl is nil, (8) HTTP 423 is transient; and new shared vectors cover 1, 2 and 4 to 7 on both ports."
+      "note": "Done when: both ports pass the shared rows and LifecycleTests drives the case through the real engine, green on the macOS ios job. Code and tests written; Linux run passes, macOS run pending."
     },
     {
       "wave": 5,
@@ -925,9 +928,10 @@
       "wave": 2,
       "id": "fix-swift-orphan-cleanup",
       "title": "Swift: check that launch cleanup cannot delete a staged copy still being made",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 2; Android had it"
+      "source": "critic round 2; Android had it",
+      "note": "Done when: both ports pass the shared rows and LifecycleTests drives the case through the real engine, green on the macOS ios job. Code and tests written; Linux run passes, macOS run pending."
     },
     {
       "wave": 2,
@@ -1106,6 +1110,31 @@
       "status": "todo",
       "category": "fix",
       "source": "critic round 4, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-ios-native-wire",
+      "title": "iOS 17+ cannot upload to any released tusd: pin 8 is refused, its create is malformed, and a resume sends the whole file",
+      "status": "todo",
+      "category": "fix",
+      "source": "Measured 2026-12-24 with curl against tusd v2.4.0 (pinned here) and v2.10.4, and by LifecycleTests",
+      "note": "tusd v2.4.0 accepts draft 3 to 5 and v2.10.4 accepts 3 to 6, only with -enable-experimental-protocol, which integration/tusd does not pass; pin 8 gets 412. With a supported version, create (Upload-Complete ?1, no body) gets 400. A PATCH at offset N carries the whole file and gets 413, which fails the job for good. Blocks publish-0x. Done when: an interrupted upload completes byte for byte through the production iOS 17+ transport against a real tusd, in CI, with no staged file."
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-early-retry",
+      "title": "Android: a worker that comes back after losing the lease can cut a backoff short",
+      "status": "todo",
+      "category": "fix",
+      "source": "Critic round 5"
+    },
+    {
+      "wave": 3,
+      "id": "fix-stray-remote-delete",
+      "title": "A stray remote is deleted once; if that DELETE fails no row records its URL",
+      "status": "todo",
+      "category": "fix",
+      "source": "Critic round 5"
     }
   ],
   "loops": [
@@ -1117,8 +1146,8 @@
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 5,
-      "updatedAt": "2026-12-24T18:47:07+00:00",
-      "summary": "Eight fixes done today; sixteen recovery and stuck-upload bugs fixed on Kotlin. Critic round 5 and CI running. Swift halves wait for a Mac lane."
+      "updatedAt": "2026-12-24T20:42:50+00:00",
+      "summary": "Swift recovery port written, macOS run pending; iOS 17+ resume shown broken (fix-ios-native-wire)"
     }
   ]
 }

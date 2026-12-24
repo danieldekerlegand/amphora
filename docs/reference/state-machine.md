@@ -103,7 +103,7 @@ Formally, as `(state, event) → state'`:
 | `PREPARING` | `SourceResolved` | `CREATING` | persist `fingerprint`, `sizeBytes`, `stagedPath?` |
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
 | `PREPARING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
-| `PREPARING` | `Blocked(reason)`, `Pause` | `BLOCKED(reason)`, `PAUSED` | abort attempt, keep record |
+| `PENDING`, `PREPARING` | `Blocked(reason)`, `Pause` | `BLOCKED(reason)`, `PAUSED` | abort attempt, keep record |
 | `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2) |
 | `CREATING`, `UPLOADING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation. Raised only while bytes are still owed |
 | `CREATING` | `TransportError(retryable)` | `RETRY_WAIT` | `attemptCount++` |
@@ -300,11 +300,9 @@ caught by reading in this direction.
 - **§2 let `SourceMissing` act only in `PREPARING` and `RECOVERING`.** A source deleted between two
   attempts was ignored, and the job sat in `UPLOADING` with nothing running.
 
-- **§2 had no row for a gate or a pause in `PREPARING`, for a `RemoteCreated` that arrives after the job
+- **§2 had no row for a gate or a pause in `PENDING` or `PREPARING`, for a `RemoteCreated` that arrives after the job
   moved on, or for `Retry` in `RECOVERING`**, although persistence-and-recovery.md §5 step 4b sends the
   last. Each was ignored, and each stranded a job or orphaned a remote. 423 joins `TRANSIENT` in §3:
   tusd answers it while the lock of an aborted `PATCH` lapses.
 
-**The Kotlin port implements all of these. Swift implements only the second**, and no
-shared vector covers them, because such rows would turn the Swift suite red until it does. Tracked as
-`fix-swift-retry-parity`. This pass did not re-read §§1, 3, 5 or 6.
+Both ports implement all of these, and the shared vectors cover them on both. This pass did not re-read §§1, 3, 5 or 6.

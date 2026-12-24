@@ -126,10 +126,27 @@ extension UploadPathTests {
 
     private static func callerGoesAway() async throws {
         let f = try Fixture()
+        await f.transport.onCreate {
+            while !(await f.transport.log.calls.contains("gone")) { await Task.yield() }
+            await f.noteCancellation()
+        }
         let caller = Task { try await f.engine.enqueue(f.request()) }
-        await f.transport.onCreate { caller.cancel(); try? await Task.sleep(nanoseconds: 1); await f.noteCancellation() }
+        while !(await f.transport.log.calls.contains("create")) { await Task.yield() }
+        caller.cancel()
+        await f.transport.log.record("gone")
         let id = try await caller.value
-        try await f.expect(id, .uploading, calls: ["create", "head", "append:0"])
+        try await f.expect(id, .uploading, calls: ["create", "gone", "head", "append:0"])
+
+        // The same for a cancel: a canceled DELETE would leave the remote behind.
+        let canceler = Task {
+            while !Task.isCancelled { await Task.yield() }
+            await f.engine.cancel(id: id)
+        }
+        canceler.cancel()
+        await canceler.value
+        try await f.expect(id, .canceled, calls: ["create", "gone", "head", "append:0", "terminate"])
+        let deleted = try await f.job(id).remoteTerminated
+        precondition(deleted, "the remote was left behind")
     }
 
     private static func oneTransferAtATime() async throws {
@@ -415,7 +432,10 @@ private actor ScriptedTransport: UploadTransport {
         return TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil)
     }
 
-    func terminate(uploadUrl: String) async throws { await call("terminate") }
+    func terminate(uploadUrl: String) async throws {
+        await call("terminate")
+        try Task.checkCancellation()
+    }
 }
 
 private struct ScriptedPhotos: PhotosAssetSource {

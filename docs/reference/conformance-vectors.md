@@ -18,11 +18,11 @@ Where the vectors run, and the counterfactual that proves they bite, is in
 
 | Section | Rows | What a row is |
 |---|---|---|
-| `vectors` | 40 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
+| `vectors` | 60 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
 | `transportInvariants.i6NoChunkTempFiles` | 3 | A file size and a resume offset → what the transport may do to disk. |
 | `sourceStaging.rows` | 3 | Whether a source can be seeked, and whether the reservation is granted → whether a copy is made, and what reaches the wire. |
 
-The counts (`40`, `1` non-reducing, `39` reduced, `3` I6, `3` staging) live in the two test files,
+The counts (`60`, `1` non-reducing, `59` reduced, `3` I6, `3` staging) live in the two test files,
 not in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
 alongside it. Adding a vector means touching both ports; that friction is the point.
 
@@ -30,22 +30,14 @@ alongside it. Adding a vector means touching both ports; that friction is the po
 
 ## 2. What the vectors DO cover
 
-**Every transition row asserts `state`.** All 40 rows carry an expected state, and both ports check
+**Every transition row asserts `state`.** All 60 rows carry an expected state, and both ports check
 it. That is the bulk of the value: the §2 transition table, the §5 recovery algorithm, and the §6
 cancel-an-orphan path are each exercised end to end through `reduce`.
 
-**Four job fields beyond state**, where a row declares them:
-
-| Field | Rows carrying it | Checked by both ports |
-|---|---|---|
-| `serverOffset` | 6 | yes |
-| `attemptCount` | 6 | yes |
-| `bytesTransferred` | 2 | yes |
-| `terminateRemote` (as an emitted effect) | 2 | yes |
-
-**One effect by name:** `HEAD_BEFORE_RESUME`, on `invariant-i1-resume-head`. That is the only
-`requiredEffects` entry any row carries and the only effect either port looks for besides
-`terminateRemote`.
+**Every reduced row also states its complete effect list**, in order and with arguments, and both ports
+compare it exactly. All ten effects either machine emits must appear in at least one row. Beyond those
+two, a row states whichever job fields its transition is about, and a port fails on any key it does not
+know: a fixture may not state something a port quietly ignores.
 
 **I6 — no chunk temp file outlives a transport attempt.** The three transport rows are the only
 part of the fixture that is not a state transition. Each one writes a source file of a stated size
@@ -59,7 +51,7 @@ bytes came straight out of the source at that offset. The observation is necessa
 - **Kotlin** — `RangeRequestBody` must stream exactly `source[resumeFrom, sizeBytes)` to its sink,
   declare that window as `Content-Length`, and leave the source file untouched.
 
-This one earns its keep because a port that stages "just the remainder" satisfies all 40 transition
+This one earns its keep because a port that stages "just the remainder" satisfies all 60 transition
 rows while taking peak extra storage from about zero to the size of the file — and reintroduces the
 class of bug (the OS reclaiming a cache file mid-transfer) that the whole design exists to retire.
 
@@ -89,30 +81,13 @@ through `enqueue` and reads the row it wrote back. One consequence of that split
 
 ## 3. What the vectors do NOT cover
 
-### 3.1 Fields the fixture states and one port does not read
+### 3.1 Keys
 
-**Kotlin reads all of them, and an `expect` or `given` key it does not know fails the suite.** The
-same holds for the I6 and staging rows. **Swift still ignores these**, and a Swift port that got one
-wrong would be green. Tracked on the roadmap as `vectors-expect-keys`.
-
-| Key | What Swift does not check |
-|---|---|
-| `effects` | the whole ordered effect list; see §3.2 |
-| `blockReason`, `pauseReason`, `errorClass` | *why* a job stopped |
-| `remoteTerminated` | the cancel flag that survives a restart |
-| `uploadUrl`, `uploadExpiresAt` | whether they were stored |
-| `noOp` | that a terminal state emits nothing and changes nothing (I4) |
-| `fingerprint`, `sizeBytes`, `stagedPath` | whether they carry through |
-
-`persistBeforeTransfer` and `cleanupPending` are gone. Neither named anything on the job, so neither
-could be asserted; the rows now state the `uploadUrl` and `remoteTerminated` values they meant.
-`row-01-enqueue` has no job to reduce, so Kotlin runs it through the engine in `InvariantsTest`.
+Both ports read every `given`, `event` and `expect` key of the transition rows. Kotlin also rejects an
+unknown key in the I6 and staging rows; Swift does not. `row-01-enqueue` has no job to reduce, so Kotlin
+runs it through the engine in `InvariantsTest`; Swift only counts it.
 
 ### 3.2 Effects
-
-Every reduced row states its complete effect list, in order, with arguments. Kotlin compares it
-exactly and requires all ten effects either machine emits to appear in at least one row. Swift asserts
-only `terminateRemote` and `headBeforeResume`; its half is `vectors-effects-order`.
 
 `ReserveSpace` is the eleventh declared effect and **no transition in either port emits it**: the
 preparation step reserves inline.
@@ -121,10 +96,10 @@ preparation step reserves inline.
 
 | Invariant | Kotlin | Swift |
 |---|---|---|
-| I1 — server offset is the only authority | `invariant-i1-resume-head` and every row that resumes | that row only |
+| I1 — server offset is the only authority | `invariant-i1-resume-head` and every row that resumes | same |
 | I2 — persist before you act | `InvariantsTest`: the row is read as each request reaches the server | nothing |
 | I3 — no bytes in flight without a durable record | the same test | nothing |
-| I4 — terminal states absorb | `noOp` rows | resulting state only |
+| I4 — terminal states absorb | `noOp` rows | same |
 | I5 — reservation held `PREPARING`→`FINALIZING` | `InvariantsTest`: held at every request, released on completion, failure and cancellation | `stage-01` and `stage-03` only |
 | I6 — no chunk temp file | §2 above | §2 above |
 | I7 — offsets are monotonic | `invariant-i7-offset-monotonic` | same |
@@ -235,6 +210,15 @@ place** —
 ---
 
 ## Corrections
+
+**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 60. The new ones cover transitions that had
+been fixed on Kotlin and could not be shared until Swift had them: gates and pauses before the remote
+exists, a resume with no remote, the retry budget, a late `RemoteCreated`, and recovery of an uncreated
+job. Swift now asserts every key and the ordered effects, so the tables of what it ignored are gone. The
+suite checks more than it did, but it is still a suite over `reduce`: it was green on both ports while the
+iOS 17+ transport could not upload to any released tusd
+([ios-background-transfer.md](ios-background-transfer.md#corrections)). **What this pass did not check:**
+§3.4, §4 and §5.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** Every count in §1, §2 and §3.1 was
 re-derived from `Tests/Conformance/vectors.json` and from the two test files, and all of them held:

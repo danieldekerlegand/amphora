@@ -132,17 +132,21 @@ reconcile():
        live task found      → ADOPT: re-attach delegate, state = UPLOADING, do not restart
        no live task, state was UPLOADING/CREATING/FINALIZING → state = RECOVERING
        everything else      → leave as persisted (PAUSED stays PAUSED, BLOCKED re-evaluates)
+     skip any job this process has moved or started since step 1: it is not a leftover
   4. for each RECOVERING job:
-       a. source still present and fingerprint matches?   no → FAILED(SOURCE_GONE)
-       b. uploadUrl is null?                              yes → PENDING (restart from creation)
-       c. uploadExpiresAt elapsed?                        yes → EXPIRED
-       d. HEAD uploadUrl:
-            200/204 + Upload-Offset == sizeBytes  → FINALIZING
-            200/204 + Upload-Offset  < sizeBytes  → resumable; serverOffset := header
+       a. uploadUrl is null?      source intact → PENDING (restart from creation), else FAILED(SOURCE_GONE)
+       b. uploadExpiresAt elapsed?                        yes → EXPIRED
+       c. HEAD uploadUrl:
+            200/204 + Upload-Offset == sizeBytes  → FINALIZING → COMPLETED; the offset is the ack
+            200/204 + Upload-Offset  < sizeBytes  → d
             200/204 + Upload-Offset  < serverOffset → EXPIRED   (I7: never resume downward)
             404 | 410                              → EXPIRED
             401 | 403                              → refresh token once, else FAILED(AUTH)
-            network unreachable                    → BLOCKED(NETWORK_UNAVAILABLE), stay recoverable
+            device offline                         → BLOCKED(NETWORK_UNAVAILABLE), stay recoverable
+            any other failure                      → RETRY_WAIT or FAILED, as in state-machine.md §3
+       d. source still present and fingerprint matches?   no → FAILED(SOURCE_GONE)
+            yes → serverOffset := header. Asked last: a source deleted after its last byte
+            landed has done its work
        e. re-evaluate gates → UPLOADING | BLOCKED | PAUSED
   5. garbage collect
        staged files with no owning row         → delete
@@ -155,7 +159,7 @@ Step 3's *adopt* branch is the one that is easy to get wrong and expensive to ge
 blindly restart a job whose iOS background task is still alive, you get two writers on one
 upload URL and silent corruption. Hence the lease (I8) *and* the adopt check.
 
-Step 4d is deliberately tolerant of an offline launch. A user who opens the app in airplane
+Step 4c is deliberately tolerant of an offline launch. A user who opens the app in airplane
 mode must still **see** their pending uploads and be able to **cancel** them; only resumption
 needs the network.
 
@@ -190,14 +194,15 @@ already described and the code now makes. **What this pass did not check:** step
 up a second defect, tracked as `fix-recover-uncreated`: neither state machine accepts the `Retry` that
 step 4b dispatches.
 
-**2026-12-24, gauntlet loop.** Step 4 was read against `Reconciler.kt`, and `RecoveryTest` now runs each
-branch of it through the real engine. The Kotlin code departed from it in four places, all fixed: 4b's
-restart was ignored, a 404 in 4d was recorded as `NETWORK_UNAVAILABLE`, a complete upload was left in
-`FINALIZING` with nothing to finish it, and step 5 recorded a refused `DELETE` as done. Two things the
-algorithm leaves out: `EXPIRED` jobs are left alone until the user retries, and a server error in 4d is
-retried like any other. §6's host-supplied fingerprint had never worked; Android now compares only the
-size when the host supplies one. **What this pass did not check:** `Reconciler.swift`, and 4d's "refresh
-token once".
+**2026-12-24, gauntlet loop.** Step 4 was read against `Reconciler.kt` and `Reconciler.swift`, and both
+suites now run each branch of it through the real engine. Both ports departed from it: 4b's restart was
+ignored, a 404 was recorded as `NETWORK_UNAVAILABLE`, a complete upload was left in `FINALIZING` with
+nothing to finish it, and `EXPIRED` jobs were recovered into a state where `retry()` is ignored. Android
+also recorded a refused `DELETE` as done. The steps are reordered here, and the code with them: the source
+is checked only while bytes are owed, "offline" is asked of the device rather than read off a failed
+request, and a job the user touches during recovery is skipped. §6's host-supplied fingerprint had never
+worked on either port; both now compare only the size when the host supplies one. **What this pass did
+not check:** 4c's "refresh token once".
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §2 was read field-by-field against
 `android/src/main/kotlin/dev/amphora/model/UploadJob.kt`,
