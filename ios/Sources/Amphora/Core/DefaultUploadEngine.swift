@@ -143,10 +143,13 @@ public actor DefaultUploadEngine: UploadEngine {
 
         case .cancelTransfer:
             await sessionManager.cancel(jobId: job.id)
-            // Not if a resume overtook this: the remainder there now is its own.
+            // Not while a run is making a task: the remainder is that run's, and it clears up itself.
             if starting[job.id] == nil, await !sessionManager.isTransferring(jobId: job.id) {
                 await storage.releaseRemainder(jobId: job.id)
             }
+            // A resume that landed before the line above took effect found the old task alive and
+            // started none, or had its new one canceled. Asked again; it does nothing if one is running.
+            if (try? await store.get(id: job.id))?.state == .uploading { await startTransfer(job.id) }
 
         case let .scheduleRetry(at):
             // No WorkManager equivalent. Background sessions already retry at increasing
@@ -155,7 +158,7 @@ public actor DefaultUploadEngine: UploadEngine {
             let delay = max(0, at.timeIntervalSince(now()))
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                await self?.dispatch(jobId: job.id, event: .deadlineReached)
+                await self?.deadlineReached(jobId: job.id, at: at)
             }
 
         case .reserveSpace:
@@ -183,6 +186,13 @@ public actor DefaultUploadEngine: UploadEngine {
                 emitter.stateChanged(fresh)
             }
         }
+    }
+
+    /// The timer of a backoff that a pause and resume ended may ring during a later, longer one.
+    private func deadlineReached(jobId: String, at deadline: Date) async {
+        guard let next = (try? await store.get(id: jobId))?.nextAttemptAt,
+              abs(next.timeIntervalSince(deadline)) < 0.001 else { return }
+        await dispatch(jobId: jobId, event: .deadlineReached)
     }
 
     // MARK: - Transfer
@@ -283,6 +293,7 @@ public actor DefaultUploadEngine: UploadEngine {
             // A pause that landed while the task was being made found nothing to cancel.
             if let row = try? await store.get(id: jobId), row.state != .uploading, row.state != .finalizing {
                 await sessionManager.cancel(jobId: jobId)
+                await storage.releaseRemainder(jobId: jobId)
             }
         } catch let TransportError.remainderStagingDenied(needed) {
             // Pre-iOS-17 only. Wait for space rather than corrupting.

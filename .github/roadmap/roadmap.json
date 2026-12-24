@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T21:19:44+00:00",
+  "updated": "2026-12-24T21:42:00+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -736,6 +736,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 7 at 462d55e: Kotlin 9, Swift 7, M3: a half-made export counts against its own restart"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -860,6 +867,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -900,6 +914,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 7 at 462d55e: M1: a failed renewal crashes the host app"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -942,7 +963,7 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main, critic round 1",
-      "note": "Done when: both ports pass the shared rows and LifecycleTests drives the case through the real engine, green on the macOS ios job. Code and tests written; Linux run passes, macOS run pending.",
+      "note": "Round 8's two minors (resume racing a pause; stale backoff timer) are fixed with tests. Done when: the shared rows pass on both ports, the ios job is green, and two clean rounds.",
       "rounds": [
         {
           "at": "2026-12-24T20:59:59+00:00",
@@ -957,6 +978,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: two narrow windows, m3 and m4"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: done-when met; a resume racing a pause can strand, and old retry timers fire into newer backoffs"
         }
       ]
     },
@@ -1015,6 +1043,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -1105,6 +1140,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -1222,6 +1264,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: holds up; a lease test had gone vacuous"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -1229,7 +1278,7 @@
       "wave": 2,
       "id": "fix-cancel-during-create",
       "title": "Android: cancelling during the creation POST orphans the remote",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 3, amphora-main",
       "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; the remote is deleted after a cancel and kept after a pause. Swift is fix-swift-retry-parity (6).",
@@ -1254,8 +1303,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T21:39:34+00:00"
     },
     {
       "wave": 2,
@@ -1319,6 +1376,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -1414,6 +1478,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 7 at 462d55e: re-enqueue redundant and untested"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
         }
       ]
     },
@@ -1440,6 +1511,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 7 at 462d55e: M2: the old remainder blocks the next one on a tight disk"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: a pause while the remainder is staged leaves it; one guard untested"
         }
       ]
     },

@@ -69,6 +69,9 @@ Two conventions, both consequences of how this repository treats evidence
 - **iOS on a nearly full device.** A leftover staged file no longer counts against the job that is about
   to replace it, and a pre-iOS-17 remainder is deleted as soon as its request ends. A retry whose
   deadline passed while the app was suspended now runs.
+- **iOS: a resume issued right behind a pause.** It could find the paused task still alive and start
+  nothing, leaving the job in UPLOADING until a relaunch. A backoff that a pause ended no longer cuts the
+  next one short, which could use up a job's retries early.
 - **Android: a lease renewal that fails, on a full disk for example, no longer crashes the host app.**
 - **Android launch recovery survives one bad row,** leaves alone a job the user resumes while it runs,
   and treats a request that fails while online as a retry rather than as "offline".
