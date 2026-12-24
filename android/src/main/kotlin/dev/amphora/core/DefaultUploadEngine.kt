@@ -77,7 +77,7 @@ class DefaultUploadEngine(
             endpoint = request.endpoint,
             metadataJson = encodeMetadata(request.metadata),
             groupId = request.groupId,
-            policyJson = encodePolicy(request),
+            policyJson = encodePolicy(request, probe.sizeBytes),
             createdAt = now(),
             updatedAt = now(),
         )

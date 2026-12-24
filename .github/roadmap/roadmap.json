@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T21:42:00+00:00",
+  "updated": "2026-12-24T21:47:54+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -1442,17 +1442,19 @@
       "wave": 2,
       "id": "fix-auth-after-transient",
       "title": "A 401 after any transient failure fails at once, though the spec promises one refresh",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 4, amphora-main"
+      "source": "critic round 4, amphora-main",
+      "note": "Done when: on both ports an auth failure is retried once however many transient failures came before it, a second one with no progress between fails with AUTH, and shared rows say so."
     },
     {
       "wave": 2,
       "id": "fix-max-attempts-ignored",
       "title": "UploadRequest.maxAttempts has no effect",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 4, amphora-main"
+      "source": "critic round 4, amphora-main",
+      "note": "Done when: a job fails after the host's maxAttempts consecutive failures on both ports, by a shared row, with 12 as the default."
     },
     {
       "wave": 2,
@@ -1525,9 +1527,10 @@
       "wave": 3,
       "id": "fix-android-staged-size",
       "title": "Android trusts a provider's stated size even after copying a different number of bytes",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Critic round 6"
+      "source": "Critic round 6",
+      "note": "Done when: when a copied source holds a different number of bytes than its provider stated, the remote is created with the copy's size and the upload completes; a retry of such a job is not mistaken for an edited source, with or without a host fingerprint."
     },
     {
       "wave": 1,
@@ -1537,6 +1540,14 @@
       "category": "unblock",
       "source": "Measured on macOS CI, run 51667323592",
       "note": "Evidence: ios-background-transfer.md §3. A (recommended): URLSession creates the upload. Resumes by itself, no staging. Needs tusd with draft 6 (v2.10.4 works, v2.4.0 does not) and -enable-experimental-protocol; the URL is known from the 104, so I2 becomes 'persist the URL as soon as the server gives it'; tus Upload-Metadata does not apply. B: keep creating it ourselves, and stream the remainder in the foreground. Any tusd, I2 unchanged, but an interrupted upload waits until the app is open. Staging a remainder is ruled out by I6."
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-token-provider",
+      "title": "Android hosts cannot supply a token provider, so no request carries credentials",
+      "status": "todo",
+      "category": "fix",
+      "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default"
     }
   ],
   "loops": [

@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**24 of 71 items done** — 15 todo · 13 in-progress · 3 review · 5 decision owed · 9 blocked · 2 parked · 24 done. *Updated 2026-12-24 21:42.*
+**24 of 72 items done** — 13 todo · 16 in-progress · 3 review · 5 decision owed · 9 blocked · 2 parked · 24 done. *Updated 2026-12-24 21:47.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="24 of 71 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="24 of 72 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -28,7 +28,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 |---|---|---|---|
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="0 of 5"> 0 / 5 |
-| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="19 of 41"> 19 / 41 |
+| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="19 of 42"> 19 / 42 |
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="0 of 5"> 0 / 5 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 7"> 0 / 7 |
@@ -85,16 +85,17 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-423-fatal` | HTTP 423 is classified FATAL, though tusd answers it while an aborted PATCH holds its lock<br>*Done when: 423 is TRANSIENT on both ports with a test. Kotlin half done; Swift is fix-swift-retry-parity (8).* · rounds 9 → 8 → 9 → 9 | in-progress | fix | critic round 3, amphora-main |
 | 2 | `fix-block-never-emitted` | Android: a block raised inside a worker cancels the worker before the host hears about it<br>*Done when: a test through the real engine and Room is red without the fix and green with it; a listener hears BLOCKED from a worker that blocks itself.* · rounds 9 → 9 | done | fix | critic round 4, amphora-main |
 | 2 | `fix-refused-delete` | Android: a DELETE the server refuses at launch is recorded as done<br>*Done when: a test through the real engine and Room is red without the fix and green with it; a refused DELETE is asked again next launch.* · rounds 9 → 9 | done | fix | critic round 4, amphora-main |
-| 2 | `fix-auth-after-transient` | A 401 after any transient failure fails at once, though the spec promises one refresh | todo | fix | critic round 4, amphora-main |
-| 2 | `fix-max-attempts-ignored` | UploadRequest.maxAttempts has no effect | todo | fix | critic round 4, amphora-main |
+| 2 | `fix-auth-after-transient` | A 401 after any transient failure fails at once, though the spec promises one refresh<br>*Done when: on both ports an auth failure is retried once however many transient failures came before it, a second one with no progress between fails with AUTH, and shared rows say so.* | in-progress | fix | critic round 4, amphora-main |
+| 2 | `fix-max-attempts-ignored` | UploadRequest.maxAttempts has no effect<br>*Done when: a job fails after the host's maxAttempts consecutive failures on both ports, by a shared row, with 12 as the default.* | in-progress | fix | critic round 4, amphora-main |
 | 2 | `fix-ios-native-wire` | iOS 17+ cannot upload to any released tusd: pin 8 is refused, its create is malformed, and a resume sends the whole file<br>*Waits on decide-ios-upload-path. Confirmed on macOS CI (arm64 and Intel): pin 8 gets 412 from tusd v2.4.0 and v2.10.4, and a resumed PATCH carries the whole file and gets 413. Done when: an interrupted upload completes byte for byte through the production iOS 17+ transport against a real tusd, in CI, with no staged file.* | blocked | fix | Measured 2026-12-24 with curl against tusd v2.4.0 (pinned here) and v2.10.4, and by LifecycleTests |
 | 2 | `fix-android-early-retry` | Android: a worker that comes back after losing the lease can cut a backoff short<br>*Done when: a worker that reaches a job in RETRY_WAIT before nextAttemptAt sends nothing and comes back when it is due. Built after round 6.* · rounds 8 → 9 | in-progress | fix | Critic round 5 |
 | 2 | `fix-ios16-second-resume` | iOS 15/16: an upload interrupted twice sends wrong bytes and fails<br>*Done when: two interruptions through TUSKitTransport end COMPLETED with the source's bytes and nothing left in staging, on the macOS ios job. Built after round 6; passes on Linux.* · rounds 6 → 8 | in-progress | fix | Critic round 6 (M8) |
+| 2 | `fix-android-token-provider` | Android hosts cannot supply a token provider, so no request carries credentials | todo | fix | Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default |
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each<br>*Five rounds; round 7 clean on both ports after Swift learned to reject unknown keys. Remaining gap: one more clean round and a green ios job, which fix-ios-native-wire holds red.* · rounds 9 → 9 → 9 → 5 → 9 | review | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two<br>*Five rounds, all clean on both ports. Remaining gap: a green ios job, which fix-ios-native-wire holds red.* · rounds 9 → 9 → 9 → 9 → 9 | review | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite<br>*Five rounds; no majors left. Round 7's gap, three Swift guards no test covered, has tests now. Remaining: two clean rounds and a green ios job, which fix-ios-native-wire holds red.* · rounds 7 → 8 → 9 → 4 → 8 | review | unblock | conformance-vectors §3.3 |
 | 3 | `fix-stray-remote-delete` | A stray remote is deleted once; if that DELETE fails no row records its URL | todo | fix | Critic round 5 |
-| 3 | `fix-android-staged-size` | Android trusts a provider's stated size even after copying a different number of bytes | todo | fix | Critic round 6 |
+| 3 | `fix-android-staged-size` | Android trusts a provider's stated size even after copying a different number of bytes<br>*Done when: when a copied source holds a different number of bytes than its provider stated, the remote is created with the copy's size and the upload completes; a retry of such a job is not mistaken for an edited source, with or without a host fingerprint.* | in-progress | fix | Critic round 6 |
 | 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |
 | 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving | todo | unblock | ROADMAP Phase 3 |
 | 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll | todo | feature | StorageGovernor.kt:97 |
@@ -257,7 +258,7 @@ typechecks, builds, and is wired to no bytes. That is
 [roadmap phase 6](ROADMAP.md#phase-6--host-adoption-via-the-react-native-turbomodule).
 
 **The conformance vectors exist and both ports run them.** `Tests/Conformance/vectors.json` is one
-file — 63 transition rows, 3 transport rows and 3 source-staging rows — read by Swift and Kotlin alike, and both suites
+file — 66 transition rows, 3 transport rows and 3 source-staging rows — read by Swift and Kotlin alike, and both suites
 run in CI. `Tests/Conformance/drift-control.sh` is the negative control that proves the suite would
 catch a divergence rather than merely report agreement. Scope, including what the vectors do *not*
 cover, is in [Conformance vectors](docs/reference/conformance-vectors.md).

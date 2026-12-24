@@ -67,14 +67,16 @@ object SourcePreparation {
             return false
         }
 
-        dispatch(UploadEvent.SourceResolved(job.sizeBytes, job.fingerprint, staged?.path))
+        // A provider's stated size can be wrong. The copy is what will be sent, so it is what is measured.
+        val sizeBytes = staged?.length() ?: job.sizeBytes
+        dispatch(UploadEvent.SourceResolved(sizeBytes, job.fingerprint, staged?.path))
         if (!withContext(NonCancellable) { stillWanted() }) return false
 
         // Once the request is out, only its answer says what the server made. A worker stopped here
         // waits for it (bounded by the HTTP timeouts) rather than abandon a remote nobody can name.
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            val created = create(job)
+            val created = create(job.copy(sizeBytes = sizeBytes))
             dispatch(UploadEvent.RemoteCreated(created.uploadUrl, created.expiresAt))
         }
         return true

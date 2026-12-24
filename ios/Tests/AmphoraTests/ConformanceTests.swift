@@ -95,7 +95,7 @@ extension UploadPathTests {
     /// in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
     /// along with it. `ConformanceVectorsTest.kt` carries the identical three.
     static let expectedSchemaVersion = 3
-    static let expectedVectorCount = 63
+    static let expectedVectorCount = 66
 
     /// `Enqueue` is the one event that creates a job rather than reducing one, so it has no
     /// `reduce` call to exercise and is counted instead of run. Asserting how many were skipped
@@ -216,7 +216,7 @@ extension UploadPathTests {
 
     private static let givenKeys: Set<String> = [
         "state", "sizeBytes", "uploadUrl", "stagedPath", "blockReason", "pauseReason", "serverOffset",
-        "attemptCount", "nextAttemptAt", "remoteTerminated", "errorClass",
+        "attemptCount", "maxAttempts", "nextAttemptAt", "remoteTerminated", "errorClass",
     ]
 
     private static let eventKeys: [String: Set<String>] = [
@@ -242,7 +242,7 @@ extension UploadPathTests {
             blockReason: (given["blockReason"] as? String).flatMap { BlockReason(rawValue: $0.camelcased()) }, errorClass: (given["errorClass"] as? String).map(errorClass), errorDetail: nil,
             bytesTransferred: 0, serverOffset: Int64(given["serverOffset"] as? Int ?? 0), serverOffsetAt: nil,
             attemptCount: given["attemptCount"] as? Int ?? 0, nextAttemptAt: date(given["nextAttemptAt"] as? Int), reservedBytes: 0, ownerToken: nil, leaseExpiresAt: nil,
-            taskIdentifier: nil, sessionIdentifier: nil, policy: UploadPolicy(), remoteTerminated: given["remoteTerminated"] as? Bool ?? true,
+            taskIdentifier: nil, sessionIdentifier: nil, policy: UploadPolicy(maxAttempts: given["maxAttempts"] as? Int ?? 12), remoteTerminated: given["remoteTerminated"] as? Bool ?? true,
             createdAt: now, updatedAt: now, completedAt: nil, schemaVersion: UploadJob.schemaVersion)
     }
 

@@ -331,6 +331,30 @@
         "effects": ["SCHEDULE_RETRY:+4000", "EMIT:RETRY_WAIT"] }
     },
     {
+      "id": "auth-after-transient",
+      "spec": "§3 AUTH: one refresh, whatever failed before it",
+      "given": { "state": "UPLOADING", "attemptCount": 3, "errorClass": "TRANSIENT" },
+      "event": { "type": "TransportError", "errorClass": "AUTH", "detail": "401" },
+      "expect": { "state": "RETRY_WAIT", "attemptCount": 4, "errorClass": "AUTH",
+        "effects": ["SCHEDULE_RETRY:+16000", "EMIT:RETRY_WAIT"] }
+    },
+    {
+      "id": "auth-after-auth",
+      "spec": "§3 AUTH: refused again with no progress between",
+      "given": { "state": "UPLOADING", "attemptCount": 1, "errorClass": "AUTH" },
+      "event": { "type": "TransportError", "errorClass": "AUTH", "detail": "401" },
+      "expect": { "state": "FAILED", "errorClass": "AUTH",
+        "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:FAILED"] }
+    },
+    {
+      "id": "attempts-spent",
+      "spec": "§3: the host's own maxAttempts, not a constant",
+      "given": { "state": "UPLOADING", "attemptCount": 2, "maxAttempts": 3 },
+      "event": { "type": "TransportError", "errorClass": "TRANSIENT", "detail": "reset" },
+      "expect": { "state": "FAILED", "errorClass": "TRANSIENT",
+        "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:FAILED"] }
+    },
+    {
       "id": "cancel-never-seen-running",
       "spec": "§6 cancelation of a job the app has never seen running; §4 I2",
       "given": { "state": "PREPARING", "uploadUrl": "https://example.test/uploads/orphaned", "remoteTerminated": false, "stagedPath": "/staged/vector" },

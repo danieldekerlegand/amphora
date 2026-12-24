@@ -115,7 +115,7 @@ class ConformanceVectorsTest {
 
         val GIVEN_KEYS = setOf(
             "state", "sizeBytes", "uploadUrl", "stagedPath", "blockReason", "pauseReason", "serverOffset",
-            "attemptCount", "nextAttemptAt", "remoteTerminated", "errorClass",
+            "attemptCount", "maxAttempts", "nextAttemptAt", "remoteTerminated", "errorClass",
         )
 
         val EVENT_KEYS = mapOf(
@@ -130,7 +130,7 @@ class ConformanceVectorsTest {
         )
 
         const val EXPECTED_SCHEMA_VERSION = 3
-        const val EXPECTED_VECTOR_COUNT = 63
+        const val EXPECTED_VECTOR_COUNT = 66
 
         /**
          * `Enqueue` is the one event that creates a job rather than reducing one, so it has no
@@ -568,6 +568,7 @@ class ConformanceVectorsTest {
             errorClass = given.optString("errorClass", null)?.let { ErrorClass.valueOf(it) },
             nextAttemptAt = if (given.has("nextAttemptAt")) given.getLong("nextAttemptAt") else null,
             serverOffset = given.optLong("serverOffset", 0), attemptCount = given.optInt("attemptCount", 0),
+            policyJson = if (given.has("maxAttempts")) """{"maxAttempts":${given.getInt("maxAttempts")}}""" else "{}",
             remoteTerminated = given.optBoolean("remoteTerminated", true), createdAt = 1, updatedAt = 1,
         )
     }

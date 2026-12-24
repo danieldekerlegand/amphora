@@ -9,7 +9,6 @@ import Foundation
 /// See docs/reference/state-machine.md §2.
 public enum UploadStateMachine {
 
-    public static let maxAttempts = 12
     private static let leaseDuration: TimeInterval = 120
 
     public static func reduce(_ job: UploadJob, _ event: UploadEvent, now: Date) -> Transition {
@@ -222,7 +221,9 @@ public enum UploadStateMachine {
         case .fatal, .protocolVersion:
             return fail(job, cls, detail, now)
         case .auth:
-            return job.attemptCount == 0
+            // Once more, in case the host has refreshed its credentials meanwhile. A transient failure
+            // before this one says nothing about them, so it does not use that chance up.
+            return job.attemptCount == 0 || job.errorClass != .auth
                 ? retryWait(job, now, cls, detail)
                 : fail(job, .auth, detail, now)
         case .local:
@@ -236,7 +237,7 @@ public enum UploadStateMachine {
         _ job: UploadJob, _ now: Date, _ cls: ErrorClass, _ detail: String?
     ) -> Transition {
         let attempts = job.attemptCount + 1
-        guard attempts < maxAttempts else { return fail(job, cls, detail, now) }
+        guard attempts < job.policy.maxAttempts else { return fail(job, cls, detail, now) }
 
         let backoff = min(pow(2.0, Double(min(attempts, 8))), 300)
         let at = now.addingTimeInterval(backoff)

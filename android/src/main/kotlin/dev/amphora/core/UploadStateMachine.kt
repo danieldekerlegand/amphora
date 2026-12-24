@@ -15,7 +15,6 @@ import kotlin.math.pow
  */
 object UploadStateMachine {
 
-    const val MAX_ATTEMPTS = 12
     const val MAX_BACKOFF_MS = 300_000L
     private const val LEASE_DURATION_MS = 120_000L
 
@@ -196,14 +195,16 @@ object UploadStateMachine {
 
     private fun classify(job: UploadJob, e: UploadEvent.TransportError, now: Long): Transition = when (e.errorClass) {
         ErrorClass.FATAL, ErrorClass.PROTOCOL_VERSION -> fail(job, e.errorClass, e.detail, now)
-        ErrorClass.AUTH -> if (job.attemptCount == 0) retryWait(job, now, e) else fail(job, ErrorClass.AUTH, e.detail, now)
+        // Once more, in case the host has refreshed its credentials meanwhile. A transient failure before
+        // this one says nothing about them, so it does not use that chance up.
+        ErrorClass.AUTH -> if (job.attemptCount == 0 || job.errorClass != ErrorClass.AUTH) retryWait(job, now, e) else fail(job, ErrorClass.AUTH, e.detail, now)
         ErrorClass.LOCAL -> block(job, BlockReason.STORAGE_LOW, now)
         else -> retryWait(job, now, e)
     }
 
     private fun retryWait(job: UploadJob, now: Long, e: UploadEvent.TransportError): Transition {
         val attempts = job.attemptCount + 1
-        if (attempts >= MAX_ATTEMPTS) return fail(job, e.errorClass, e.detail, now)
+        if (attempts >= decodePolicy(job).maxAttempts) return fail(job, e.errorClass, e.detail, now)
         val backoff = min(2.0.pow(attempts.coerceAtMost(8)).toLong() * 1_000L, MAX_BACKOFF_MS)
         val at = now + backoff
         return t(

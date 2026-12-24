@@ -15,6 +15,9 @@ class FakeTusServer : AutoCloseable {
     private val web = MockWebServer()
     private val stored = ByteArrayOutputStream()
 
+    /** `Upload-Length` of each creation. */
+    val createdSizes = CopyOnWriteArrayList<Long>()
+
     /** Method names in arrival order. */
     val requests = CopyOnWriteArrayList<String>()
 
@@ -56,6 +59,7 @@ class FakeTusServer : AutoCloseable {
 
     private fun handle(request: RecordedRequest): MockResponse = when (request.method) {
         "POST" -> failCreatesWith.removeFirstOrNull()?.let { MockResponse().setResponseCode(it) } ?: run {
+            request.getHeader("Upload-Length")?.let { createdSizes += it.toLong() }
             stored.reset()
             MockResponse().setResponseCode(201).setHeader("Location", "/files/one")
         }
@@ -81,6 +85,8 @@ class FakeTusServer : AutoCloseable {
 
     /** Bytes that reached storage although the PATCH carrying them was never answered. */
     fun storeUnanswered(bytes: ByteArray) = synchronized(stored) { stored.write(bytes) }
+
+    fun reset() = synchronized(stored) { stored.reset(); requests.clear(); createdSizes.clear() }
 
     override fun close() = web.shutdown()
 }

@@ -69,6 +69,10 @@ Two conventions, both consequences of how this repository treats evidence
 - **iOS on a nearly full device.** A leftover staged file no longer counts against the job that is about
   to replace it, and a pre-iOS-17 remainder is deleted as soon as its request ends. A retry whose
   deadline passed while the app was suspended now runs.
+- **`maxAttempts` now does something**, on both ports. It was stored and never read; every job got 12.
+- **A 401 or 403 is always retried once**, on both ports. Any earlier failure used to use that retry up.
+- **Android: a provider that misstates its file's size.** The upload is now created with the size of the
+  copy that is sent.
 - **iOS: a resume issued right behind a pause.** It could find the paused task still alive and start
   nothing, leaving the job in UPLOADING until a relaunch. A backoff that a pause ended no longer cuts the
   next one short, which could use up a job's retries early.

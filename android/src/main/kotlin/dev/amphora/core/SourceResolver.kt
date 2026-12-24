@@ -58,7 +58,8 @@ class SourceResolver(
         if (job.stagedPath != null) return File(job.stagedPath).exists()
         val probe = probe(job.sourceUri)
         // A host that supplied its own fingerprint answers for edits; ours still catches a new size.
-        if (decodePolicy(job).hostFingerprint) probe.sizeBytes == job.sizeBytes
+        val policy = decodePolicy(job)
+        if (policy.hostFingerprint) probe.sizeBytes == (policy.statedSize ?: job.sizeBytes)
         else probe.fingerprint == job.fingerprint
     }.getOrDefault(false)
 

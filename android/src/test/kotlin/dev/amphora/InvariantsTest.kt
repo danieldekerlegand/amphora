@@ -76,6 +76,8 @@ class InvariantsTest {
         { throw SourceResolver.NonSeekableSourceException(it, IOException("ESPIPE")) }
     private var openStream: () -> InputStream = { ByteArrayInputStream(content) }
 
+    private var statedSize = content.size.toLong()
+
     private val recorder = object : EventEmitter {
         override fun stateChanged(job: UploadJob) { events += job.state.name }
         override fun progress(jobId: String, bytesTransferred: Long, total: Long) { events += "$bytesTransferred" }
@@ -86,7 +88,7 @@ class InvariantsTest {
     private val provider = object : ContentSource {
         override fun openSeekable(uri: String): SeekableSource = this@InvariantsTest.openSeekable(uri)
         override fun openStream(uri: String): InputStream = this@InvariantsTest.openStream()
-        override fun describe(uri: String) = ContentSource.Description(content.size.toLong(), uri)
+        override fun describe(uri: String) = ContentSource.Description(statedSize, uri)
     }
 
     @Before
@@ -378,6 +380,27 @@ class InvariantsTest {
         engine.resume("job")
         slice()
         assertEquals(UploadState.COMPLETED, state())
+    }
+
+    /** A provider's `SIZE` column is a claim. Announcing it would leave the upload short of, or past, its end. */
+    @Test
+    fun aCopyOfAnotherSizeThanStatedIsUploadedWhole() = runBlocking {
+        for (stated in listOf(content.size + 5L, content.size - 5L)) for (fingerprint in listOf(null, "host")) {
+            statedSize = stated
+            server.reset()
+            val id = engine.enqueue(UploadRequest("content://test/$stated$fingerprint", server.endpoint, "a/b", fingerprint = fingerprint))
+            server.failPatchesWith += 400
+            slice(id)
+            assertEquals(UploadState.FAILED, state(id))
+
+            engine.retry(id)
+            slice(id)
+
+            assertEquals("$stated, $fingerprint", UploadState.COMPLETED, state(id))
+            assertEquals(content.size.toLong(), database.uploads().get(id)!!.sizeBytes)
+            assertEquals(List(2) { content.size.toLong() }, server.createdSizes.toList())
+            assertArrayEquals(content, server.bytes)
+        }
     }
 
     @Test
