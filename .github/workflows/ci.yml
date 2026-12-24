@@ -50,7 +50,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      # v4, not v3: v3's default package list asks sdkmanager for `tools`, which Google stopped
+      # serving ("Failed to find package 'tools'"), so the job died here before compiling anything.
+      # `packages` is empty because the next step is the one list of SDK packages this job installs.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
       - name: Install Android SDK platform
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       # gradle-wrapper.jar is a committed binary. This checks it against Gradle's published

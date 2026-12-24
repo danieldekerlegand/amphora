@@ -8,15 +8,17 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 34 items done** — 17 todo · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-23 23:30.*
+**5 of 35 items done** — 17 todo · 1 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:18.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="5 of 34 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="5 of 35 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
 ### Where things stand
 
-*No loop is running on this repo.* Next up: fix the android CI setup step, then the WorkManager adopt tag and resume_data.
+| Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
+|---|---|---|---|---|---|---|
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-ci-setup` | 1 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 09:18 |  |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing
 
@@ -26,7 +28,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 |---|---|---|---|
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="0 of 4"> 0 / 4 |
-| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 8"> 0 / 8 |
+| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 9"> 0 / 9 |
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 6"> 0 / 6 |
@@ -46,7 +48,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 1 | `decide-ios-min-target` | iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 | decision | unblock | ROADMAP §4 |
 | 1 | `decide-device-automation` | Device evidence: device farm, tethered runner, or by hand per OS major | decision | unblock | ROADMAP §4 |
 | 1 | `decide-ci-billing` | Keep the repo public so Actions run, or fix billing<br>*One account-level call covers every private repo: GitHub refuses to start Actions jobs (billing / spending limit).* | decision | unblock | ROADMAP §4 |
-| 2 | `fix-android-ci-setup` | android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift) | todo | fix | run 35023420846 |
+| 2 | `fix-android-ci-setup` | android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)<br>*Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.* | in-progress | fix | run 35023420846 |
 | 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires | todo | fix | dead-code-undecidable §1.5 |
 | 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing | todo | fix | dead-code-removal §2.1 |
 | 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150) | todo | fix | docs/reference/tasklist-ledger.md |
@@ -54,6 +56,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients | todo | fix | docs/README.md |
 | 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model | todo | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
+| 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner | todo | fix | found by amphora-main; run 51552963176 |
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each | todo | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two | todo | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite | todo | unblock | conformance-vectors §3.3 |

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-23T23:30:00-06:00",
+  "updated": "2026-12-24T09:18:30+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -127,9 +127,10 @@
       "wave": 2,
       "id": "fix-android-ci-setup",
       "title": "android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "run 35023420846"
+      "source": "run 35023420846",
+      "note": "Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause."
     },
     {
       "wave": 2,
@@ -331,7 +332,26 @@
       "status": "parked",
       "category": "replace",
       "source": "dead-code-removal §2.4"
+    },
+    {
+      "wave": 2,
+      "id": "fix-ios-ci-runner",
+      "title": "ios CI job never starts: GitHub no longer offers the macos-14 runner",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; run 51552963176"
     }
   ],
-  "loops": []
+  "loops": [
+    {
+      "id": "amphora-main",
+      "status": "active",
+      "item": "fix-android-ci-setup",
+      "harness": "claude-code",
+      "machine": "Linux cloud container (no Swift, no Mac)",
+      "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
+      "round": 1,
+      "updatedAt": "2026-12-24T09:18:30+00:00"
+    }
+  ]
 }
