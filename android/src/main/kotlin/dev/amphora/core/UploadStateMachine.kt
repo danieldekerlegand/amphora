@@ -63,6 +63,7 @@ object UploadStateMachine {
             UploadState.CREATING -> when (event) {
                 // Prepared again after a process death. The copy may have been remade, at another size.
                 is UploadEvent.SourceResolved -> t(resolved(job, event, now))
+                is UploadEvent.SpaceDenied -> block(job, BlockReason.STORAGE_LOW, now)
                 is UploadEvent.RemoteCreated -> t(
                     job.copy(
                         state = UploadState.UPLOADING,
@@ -93,7 +94,9 @@ object UploadStateMachine {
                         updatedAt = now,
                     ))
                 is UploadEvent.TransportComplete ->
-                    t(job.copy(state = UploadState.FINALIZING, updatedAt = now), emit(job.id, UploadState.FINALIZING))
+                    // The server took the request, so an earlier refusal no longer stands.
+                    t(job.copy(state = UploadState.FINALIZING, errorClass = null, errorDetail = null, updatedAt = now),
+                      emit(job.id, UploadState.FINALIZING))
                 is UploadEvent.OffsetDiverged, is UploadEvent.Gone -> expire(job, now)
                 is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.TransportError -> classify(job, event, now)

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T22:31:02+00:00",
+  "updated": "2026-12-24T22:38:21+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -711,10 +711,10 @@
       "wave": 2,
       "id": "fix-recover-uncreated",
       "title": "RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck",
-      "status": "in-progress",
+      "status": "review",
       "category": "fix",
       "source": "found by amphora-main; Reconciler step 4b, both ports",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job killed before RemoteCreated uploads after relaunch. Swift is fix-swift-retry-parity (7).",
+      "note": "Over the five-round cap. Round 12's major (SpaceDenied ignored in CREATING) is fixed with a shared row. Remaining: two clean rounds and a green ios job.",
       "rounds": [
         {
           "at": "2026-12-24T20:15:24+00:00",
@@ -764,6 +764,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 11 at 2464510: Kotlin: an unflushed copy can be full-length zeros after a power cut"
+        },
+        {
+          "at": "2026-12-24T22:38:20+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 12 at 67dd64d: Kotlin: SpaceDenied ignored in CREATING"
         }
       ]
     },
@@ -989,10 +996,10 @@
       "wave": 2,
       "id": "fix-swift-retry-parity",
       "title": "Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget",
-      "status": "in-progress",
+      "status": "review",
       "category": "fix",
       "source": "found by amphora-main, critic round 1",
-      "note": "Round 8's two minors (resume racing a pause; stale backoff timer) are fixed with tests. Done when: the shared rows pass on both ports, the ios job is green, and two clean rounds.",
+      "note": "Rounds 9 and 10 clean. Remaining gap: a green ios job, which fix-ios-native-wire holds red; its own cases pass on macOS.",
       "rounds": [
         {
           "at": "2026-12-24T20:59:59+00:00",
@@ -1528,6 +1535,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 11 at 2464510: clean; no row for a refusal after progress"
+        },
+        {
+          "at": "2026-12-24T22:38:20+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 12 at 67dd64d: Swift: a 2xx on the PATCH does not clear an earlier refusal"
         }
       ]
     },
@@ -1610,10 +1624,10 @@
       "wave": 2,
       "id": "fix-ios16-second-resume",
       "title": "iOS 15/16: an upload interrupted twice sends wrong bytes and fails",
-      "status": "in-progress",
+      "status": "review",
       "category": "fix",
       "source": "Critic round 6 (M8)",
-      "note": "Done when: two interruptions through TUSKitTransport end COMPLETED with the source's bytes and nothing left in staging, on the macOS ios job. Built after round 6; passes on Linux.",
+      "note": "Rounds 11 and 12 clean. Remaining gap: a green ios job, which fix-ios-native-wire holds red; its own cases pass on macOS.",
       "rounds": [
         {
           "at": "2026-12-24T21:19:14+00:00",
@@ -1649,6 +1663,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 11 at 2464510: clean"
+        },
+        {
+          "at": "2026-12-24T22:38:21+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 12 at 67dd64d: clean"
         }
       ]
     },
@@ -1674,6 +1695,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 11 at 2464510: a copy remade in CREATING at a new size fails the job"
+        },
+        {
+          "at": "2026-12-24T22:38:21+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 12 at 67dd64d: clean"
         }
       ]
     },

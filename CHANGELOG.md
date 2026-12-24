@@ -71,7 +71,7 @@ Two conventions, both consequences of how this repository treats evidence
   deadline passed while the app was suspended now runs.
 - **`maxAttempts` now does something**, on both ports. It was stored and never read; every job got 12.
 - **A 401 or 403 is always retried once**, on both ports. Any earlier failure used to use that retry up. Two refusals with no progress between
-  fail the job, whatever else went wrong in between.
+  fail the job, whatever else went wrong in between. A request the server accepts clears the first.
 - **Android: a provider that misstates its file's size.** The upload is now created with the size of the
   copy that is sent.
 - **A copy that was already made survives a relaunch**, on both ports. It was deleted and made again, so an

@@ -469,6 +469,16 @@ class InvariantsTest {
         assertEquals(listOf(content.size.toLong()), server.createdSizes.toList())
     }
 
+    @Test
+    fun aJobRefusedRoomForItsCopyWhileCreatingIsBlocked() = runBlocking {
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> throw IOException("ENOSPC") }, available = { Long.MAX_VALUE })
+        engine = engineOver(database.uploads())
+        insertStaged()
+        database.uploads().let { it.update(it.get("job")!!.copy(state = UploadState.CREATING)) }
+        slice()
+        assertEquals(UploadState.BLOCKED, state())
+    }
+
     /** Cut short, by a power cut say, or gone. The original can still stand in until the remote exists. */
     @Test
     fun aDamagedCopyIsMadeAgainOrNotUsed() = runBlocking {

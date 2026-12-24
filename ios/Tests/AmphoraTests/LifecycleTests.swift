@@ -20,6 +20,8 @@ extension UploadPathTests {
         ("completion waits for the server's own count", completionIsConfirmed),
         ("launch: a finished copy is uploaded, not made again", finishedCopySurvivesRelaunch),
         ("a copy is on disk before the row names it", copyIsFlushedFirst),
+        ("a refusal after the whole file was accepted is retried", refusalAfterAcceptanceIsRetried),
+        ("launch: a photo's estimate may change", photoEstimateMayChange),
         ("launch: a damaged copy is made again, or not used", damagedCopyIsNotSent),
         ("launch: a dead process's remainder is deleted", leftoverRemainderIsDeleted),
         ("iOS 16: a refused confirmation keeps no remainder", refusedConfirmationKeepsNoRemainder),
@@ -459,6 +461,31 @@ extension UploadPathTests {
         await f.storage.release(jobId: id)
     }
 
+    private static func refusalAfterAcceptanceIsRetried() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.uploading)
+        await f.engine.dispatch(jobId: id, event: .transportError(.auth, detail: nil))
+        await f.engine.dispatch(jobId: id, event: .deadlineReached)
+        await f.transport.setOffset(.failure(TransportError.http(401)))
+        f.engine.send(jobId: id, event: .transportComplete)
+        for _ in 0..<500 where try await f.job(id).attemptCount < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+        let job = try await f.job(id)
+        precondition(job.state == .retryWait && job.errorClass == .auth, "\(job.state) \(job.attemptCount)")
+    }
+
+    private static func photoEstimateMayChange() async throws {
+        let f = try Fixture(photoEstimate: 0)
+        await f.photos.hook.set { await f.engine.pause(id: await f.onlyJob()) }
+        let id = try await f.engine.enqueue(f.request("ph://asset"))
+        try await f.store.update(id: id) { $0.state = .preparing }
+        await f.photos.hook.set {}
+        f.photos.estimate.value = 12
+        _ = await f.reconcile()
+        let state = try await f.job(id).state
+        precondition(state == .uploading, "\(state)")
+        await f.storage.release(jobId: id)
+    }
+
     private static func damagedCopyIsNotSent() async throws {
         for (left, created) in [("012", false), ("012", true), (nil, false), (nil, true)] {
             let f = try Fixture()
@@ -819,11 +846,14 @@ private struct Fixture: Sendable {
     ) throws {
         store = try UploadPathTests.temporaryStore()
         source = try UploadPathTests.temporaryFile(contents: content)
-        photos = ScriptedPhotos(estimate: photoEstimate, bytes: content, log: transport.log)
+        photos = ScriptedPhotos(estimate: Estimate(photoEstimate), bytes: content, log: transport.log)
         storage = UploadPathTests.governor(spare: spare, photos: photos)
-        engine = UploadPathTests.makeEngine(store: store, transport: transport, storage: storage, photos: photos, emitter: emitted, now: now) { [transport] copy in
-            if logsFlush { await transport.log.record("flush \(try Data(contentsOf: copy).count)") }
+        let log = transport.log
+        let logged: @Sendable (URL) async throws -> Void = { copy in
+            await log.record("flush \(try Data(contentsOf: copy).count)")
         }
+        engine = UploadPathTests.makeEngine(store: store, transport: transport, storage: storage, photos: photos, emitter: emitted, now: now,
+            flush: logsFlush ? logged : nil)
     }
 
     func request(_ uri: String? = nil) -> UploadRequest {
@@ -1025,15 +1055,21 @@ private actor ScriptedTransport: UploadTransport {
     }
 }
 
+/// What Photos says an asset's size is, which a test may change between launches.
+private final class Estimate: @unchecked Sendable {
+    var value: Int64
+    init(_ value: Int64) { self.value = value }
+}
+
 private struct ScriptedPhotos: PhotosAssetSource {
-    let estimate: Int64
+    let estimate: Estimate
     let bytes: Data
     let log: CallLog
     let before = Hook()
     let hook = Hook()
 
     func metadata(forLocalIdentifier localIdentifier: String) throws -> PhotosAssetMetadata {
-        PhotosAssetMetadata(estimatedSizeBytes: estimate, modificationDate: Date(timeIntervalSince1970: 1_700_000_000))
+        PhotosAssetMetadata(estimatedSizeBytes: estimate.value, modificationDate: Date(timeIntervalSince1970: 1_700_000_000))
     }
 
     func export(localIdentifier: String, to destination: URL) async throws {

@@ -41,7 +41,8 @@ public actor SourceResolver {
             return Probe(
                 kind: .photosAsset,
                 sizeBytes: size,
-                fingerprint: Self.fingerprint(uri, size, asset.modificationDate ?? .distantPast)
+                // Without the size, which Photos only estimates and may estimate differently next time.
+                fingerprint: Self.fingerprint(uri, 0, asset.modificationDate ?? .distantPast)
             )
         }
 

@@ -74,6 +74,8 @@ public enum UploadStateMachine {
             // Prepared again after a process death. The copy may have been remade, at another size.
             case let .sourceResolved(size, fingerprint, stagedPath):
                 return t(resolved(job, size, fingerprint, stagedPath, now))
+            case .spaceDenied:
+                return block(job, .storageLow, now)
             case let .remoteCreated(url, expiresAt):
                 var j = job
                 j.state = .uploading
@@ -105,6 +107,9 @@ public enum UploadStateMachine {
             case .transportComplete:
                 var j = job
                 j.state = .finalizing
+                // The server took the request, so an earlier refusal no longer stands.
+                j.errorClass = nil
+                j.errorDetail = nil
                 j.updatedAt = now
                 return t(j, .emit(jobId: job.id, state: .finalizing))
             case .offsetDiverged, .gone:

@@ -103,7 +103,7 @@ Formally, as `(state, event) → state'`:
 | `PREPARING` | `SourceResolved` | `CREATING` | persist `fingerprint`, `sizeBytes`, `stagedPath?` |
 | `CREATING` | `SourceResolved` | `CREATING` | persist them again: a process death can mean a second copy, of another size |
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
-| `PREPARING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
+| `PREPARING`, `CREATING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
 | `PENDING`, `PREPARING` | `Blocked(reason)`, `Pause` | `BLOCKED(reason)`, `PAUSED` | abort attempt, keep record |
 | `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2) |
 | `CREATING`, `UPLOADING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation. Raised only while bytes are still owed |
@@ -171,7 +171,7 @@ event enum — where they can disagree, and would force every new gate to touch 
 | Class | Examples | Policy |
 |---|---|---|
 | `TRANSIENT` | connection reset, timeout, network switch, 5xx, 429, 423 | retry with backoff; **does not** count toward the fatal threshold if the offset advanced |
-| `AUTH` | 401, 403, expired signature | retried once, asking the token provider again; a second one with no progress between is `FAILED(AUTH)`, whatever else failed in between; until then the row keeps saying `AUTH`. Other failures before it do not use that retry up |
+| `AUTH` | 401, 403, expired signature | retried once, asking the token provider again; a second one with no progress between is `FAILED(AUTH)`, whatever else failed in between; until then the row keeps saying `AUTH`. A request the server accepts in full also clears it. Every failure counts toward `maxAttempts`, so the last attempt gets no retry of any kind. Other failures before it do not use that retry up |
 | `PROTOCOL` | 409 offset conflict, 460 checksum mismatch | re-`HEAD`, resume from server truth, count as an attempt |
 | `PROTOCOL_VERSION` | 412 — an unpinned or unsupported `Tus-Resumable` / interop version | `FAILED`. Never an implicit fallback to a non-resumable upload; see `wire-protocol.md` |
 | `FATAL` | 413 too large, 400 malformed | `FAILED` immediately, no retry |
