@@ -3,12 +3,16 @@ package dev.amphora.work
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import androidx.work.*
 import dev.amphora.AmphoraGraph
 import dev.amphora.model.*
 import dev.amphora.core.decodePolicy
 import dev.amphora.governor.NetworkPolicy
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -41,8 +45,25 @@ class UploadWorker(
             id = jobId, process = PROCESS, token = runnerToken,
             expiresAt = deps.clock.now() + LEASE_MS, now = deps.clock.now(),
         )
-        if (acquired == 0) return Result.success()
+        if (acquired == 0) {
+            // Whoever holds it may be a stopped worker still winding down, which will queue nothing.
+            // Come back; if the job finished meanwhile, that run finds nothing to do.
+            enqueue(applicationContext, job, LEASE_RECHECK_MS)
+            return Result.success()
+        }
 
+        return coroutineScope {
+            val renewal = launch {
+                while (true) {
+                    delay(leaseRenewalMs)
+                    deps.dao.renewLease(jobId, runnerToken, deps.clock.now() + LEASE_MS)
+                }
+            }
+            try { runLeased(deps, job) } finally { renewal.cancel() }
+        }
+    }
+
+    private suspend fun runLeased(deps: AmphoraGraph, job: UploadJob): Result {
         return try {
             setForeground(deps.notifications.foregroundInfo(job))
             val outcome = deps.engine.runSlice(
@@ -84,6 +105,10 @@ class UploadWorker(
         /** Identifies this process among lease holders. See [dev.amphora.store.UploadDao.tryAcquireLease]. */
         private val PROCESS = UUID.randomUUID().toString()
         private const val LEASE_MS = 120_000L
+        private const val LEASE_RECHECK_MS = 30_000L
+
+        /** Several renewals per lease, so one slow write does not let it lapse mid-transfer (I8). */
+        @VisibleForTesting internal var leaseRenewalMs = LEASE_MS / 4
         private const val SLICE_BYTE_CEILING = 2L * 1024 * 1024 * 1024
         private const val SLICE_DURATION_MS = 8L * 60 * 1000
 

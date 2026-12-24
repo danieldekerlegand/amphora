@@ -103,7 +103,8 @@ class ReconcilerAdoptTest {
             context, database.uploads(), TusTransport(OkHttpClient()), storage, NetworkGovernor(context),
             SourceResolver(context), SilentEmitter,
         )
-        val id = async(Dispatchers.IO) { real.enqueue(UploadRequest("file:///x", "http://127.0.0.1/", "a/b")) }
+        val source = java.io.File(context.filesDir, "source.bin").apply { writeText("x") }
+        val id = async(Dispatchers.IO) { real.enqueue(UploadRequest(source.toURI().toString(), "http://127.0.0.1/", "a/b")) }
 
         delay(200)
         assertEquals(emptyList<UploadJob>(), database.uploads().unfinished())

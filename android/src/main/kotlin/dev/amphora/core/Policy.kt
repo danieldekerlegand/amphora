@@ -17,6 +17,8 @@ data class JobPolicy(
     val requiresCharging: Boolean = false,
     val maxAttempts: Int = 12,
     val priority: Int = 0,
+    /** The fingerprint came from the host, so ours cannot be compared with it. */
+    val hostFingerprint: Boolean = false,
 )
 
 fun encodePolicy(request: UploadRequest): String = JSONObject().apply {
@@ -24,6 +26,7 @@ fun encodePolicy(request: UploadRequest): String = JSONObject().apply {
     put("requiresCharging", request.requiresCharging)
     put("maxAttempts", request.maxAttempts)
     put("priority", request.priority)
+    put("hostFingerprint", request.fingerprint != null)
 }.toString()
 
 fun decodePolicy(job: UploadJob): JobPolicy = runCatching {
@@ -33,6 +36,7 @@ fun decodePolicy(job: UploadJob): JobPolicy = runCatching {
         requiresCharging = o.optBoolean("requiresCharging", false),
         maxAttempts = o.optInt("maxAttempts", 12),
         priority = o.optInt("priority", 0),
+        hostFingerprint = o.optBoolean("hostFingerprint", false),
     )
 }.getOrDefault(JobPolicy())   // a malformed blob must not strand a job; defaults are safe
 

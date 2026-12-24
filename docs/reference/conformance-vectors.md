@@ -128,7 +128,7 @@ preparation step reserves inline.
 | I5 — reservation held `PREPARING`→`FINALIZING` | `InvariantsTest`: held at every request, released on completion, failure and cancellation | `stage-01` and `stage-03` only |
 | I6 — no chunk temp file | §2 above | §2 above |
 | I7 — offsets are monotonic | `invariant-i7-offset-monotonic` | same |
-| I8 — one runner per job, durable lease | `InvariantsTest`: a second worker during a PATCH sends nothing. **Renewal is not implemented** (`fix-android-lease-renewal`), so a slice longer than the lease is not defended | nothing |
+| I8 — one runner per job, durable lease | `InvariantsTest`: a second worker during a PATCH sends nothing and comes back later, and a running slice renews its lease | nothing |
 | I9 — progress coalesced at the boundary | `InvariantsTest`, over `CoalescingEmitter` and through the graph a worker runs in | nothing |
 
 `InvariantsTest` runs on the JVM under Robolectric against an in-memory tus server. It shows ordering

@@ -26,6 +26,7 @@ object UploadStateMachine {
             is UploadEvent.ProcessStart -> if (!job.isTerminal && job.state != UploadState.RECOVERING) {
                 return t(job.copy(state = UploadState.RECOVERING, ownerToken = null, updatedAt = now))
             }
+            is UploadEvent.RemoteCreated -> if (job.state != UploadState.CREATING) return lateRemote(job, event, now)
             else -> Unit
         }
 
@@ -54,6 +55,8 @@ object UploadStateMachine {
                 is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.SpaceDenied -> block(job, BlockReason.STORAGE_LOW, now)
                 is UploadEvent.TransportError -> classify(job, event, now)
+                is UploadEvent.Blocked -> block(job, event.reason, now)
+                is UploadEvent.Pause -> pause(job, now)
                 else -> noop(job)
             }
 
@@ -141,6 +144,8 @@ object UploadStateMachine {
 
             // The reconciler drives this one; it feeds results back as ordinary events.
             UploadState.RECOVERING -> when (event) {
+                // Killed before its remote existed, so there is nothing to HEAD and nothing to lose.
+                is UploadEvent.Retry -> if (job.uploadUrl == null) restart(job, now) else noop(job)
                 is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.OffsetAdvanced ->
                     if (event.serverOffset < job.serverOffset) expire(job, now)
@@ -160,17 +165,7 @@ object UploadStateMachine {
             }
 
             UploadState.EXPIRED, UploadState.FAILED -> when (event) {
-                is UploadEvent.Retry -> t(
-                    // Entering either state released the reservation, and with it the staged copy.
-                    // Go back to the original source, or the retry looks for a file that is gone.
-                    job.copy(state = UploadState.PENDING, uploadUrl = null, uploadExpiresAt = null,
-                             stagedPath = null,
-                             sourceKind = if (job.sourceKind == SourceKind.STAGED_COPY) SourceKind.CONTENT_URI
-                                          else job.sourceKind,
-                             serverOffset = 0, bytesTransferred = 0, attemptCount = 0,
-                             errorClass = null, errorDetail = null, blockReason = null, updatedAt = now),
-                    Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PENDING),
-                )
+                is UploadEvent.Retry -> restart(job, now)
                 else -> noop(job)
             }
 
@@ -208,6 +203,35 @@ object UploadStateMachine {
                      errorClass = e.errorClass, errorDetail = e.detail, updatedAt = now),
             Effect.ScheduleRetry(at), emit(job.id, UploadState.RETRY_WAIT),
         )
+    }
+
+    private fun restart(job: UploadJob, now: Long) = t(
+        // Entering FAILED or EXPIRED released the reservation, and with it the staged copy; a killed
+        // process may have left half of one. Go back to the original source either way.
+        job.copy(state = UploadState.PENDING, uploadUrl = null, uploadExpiresAt = null,
+                 stagedPath = null,
+                 sourceKind = if (job.sourceKind == SourceKind.STAGED_COPY) SourceKind.CONTENT_URI
+                              else job.sourceKind,
+                 serverOffset = 0, bytesTransferred = 0, attemptCount = 0,
+                 errorClass = null, errorDetail = null, blockReason = null, updatedAt = now),
+        Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PENDING),
+    )
+
+    /**
+     * The server answered a creation after the job had moved on. The remote exists either way, and this
+     * event is the only record of its URL, so it is kept where it can still be used and deleted where it
+     * cannot (I2, §6).
+     */
+    private fun lateRemote(job: UploadJob, event: UploadEvent.RemoteCreated, now: Long): Transition {
+        if (event.uploadUrl == job.uploadUrl) return noop(job)
+        val adopted = job.copy(uploadUrl = event.uploadUrl, uploadExpiresAt = event.expiresAt,
+                               remoteTerminated = false, updatedAt = now)
+        return when {
+            job.uploadUrl != null -> t(job, Effect.TerminateRemote(event.uploadUrl))
+            job.state == UploadState.PAUSED || job.state == UploadState.BLOCKED -> t(adopted)
+            job.state == UploadState.CANCELED -> t(adopted, Effect.TerminateRemote(event.uploadUrl))
+            else -> t(job, Effect.TerminateRemote(event.uploadUrl))
+        }
     }
 
     private fun resume(job: UploadJob, now: Long): Transition {

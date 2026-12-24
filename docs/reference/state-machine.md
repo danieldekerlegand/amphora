@@ -103,6 +103,7 @@ Formally, as `(state, event) → state'`:
 | `PREPARING` | `SourceResolved` | `CREATING` | persist `fingerprint`, `sizeBytes`, `stagedPath?` |
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
 | `PREPARING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
+| `PREPARING` | `Blocked(reason)`, `Pause` | `BLOCKED(reason)`, `PAUSED` | abort attempt, keep record |
 | `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2) |
 | `CREATING`, `UPLOADING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation. Raised only while bytes are still owed |
 | `CREATING` | `TransportError(retryable)` | `RETRY_WAIT` | `attemptCount++` |
@@ -120,6 +121,10 @@ Formally, as `(state, event) → state'`:
 | `RETRY_WAIT` | `AttemptsExhausted` | `FAILED` | release reservation |
 | `BLOCKED` | `GateCleared` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
 | `PAUSED` | `Resume` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
+| `PAUSED`, `BLOCKED` | `RemoteCreated(url, expiresAt)` | unchanged | persist `uploadUrl`: the answer to a creation that was already on the wire |
+| `CANCELED` | `RemoteCreated(url, expiresAt)` | unchanged | persist `uploadUrl`, then `DELETE` it (§6) |
+| any other but `CREATING` | `RemoteCreated(url, expiresAt)` | unchanged | `DELETE url`; nothing will use it |
+| `RECOVERING`, no `uploadUrl` | `Retry` | `PENDING` | start a runner |
 | any non-terminal | `Cancel` | `CANCELED` | `DELETE uploadUrl` (best-effort, §6), release reservation |
 | any non-terminal | `ProcessStart` | `RECOVERING` | §5 |
 | `EXPIRED` | `Retry` | `PENDING` | clear offsets, restart from zero |
@@ -164,7 +169,7 @@ event enum — where they can disagree, and would force every new gate to touch 
 
 | Class | Examples | Policy |
 |---|---|---|
-| `TRANSIENT` | connection reset, timeout, network switch, 5xx, 429 | retry with backoff; **does not** count toward the fatal threshold if the offset advanced |
+| `TRANSIENT` | connection reset, timeout, network switch, 5xx, 429, 423 | retry with backoff; **does not** count toward the fatal threshold if the offset advanced |
 | `AUTH` | 401, 403, expired signature | one silent refresh attempt via the token provider, then `FAILED(AUTH)` |
 | `PROTOCOL` | 409 offset conflict, 460 checksum mismatch | re-`HEAD`, resume from server truth, count as an attempt |
 | `PROTOCOL_VERSION` | 412 — an unpinned or unsupported `Tus-Resumable` / interop version | `FAILED`. Never an implicit fallback to a non-resumable upload; see `wire-protocol.md` |
@@ -295,6 +300,11 @@ caught by reading in this direction.
 - **§2 let `SourceMissing` act only in `PREPARING` and `RECOVERING`.** A source deleted between two
   attempts was ignored, and the job sat in `UPLOADING` with nothing running.
 
-**The Kotlin port implements all four. Swift implements only the second**, and no
+- **§2 had no row for a gate or a pause in `PREPARING`, for a `RemoteCreated` that arrives after the job
+  moved on, or for `Retry` in `RECOVERING`**, although persistence-and-recovery.md §5 step 4b sends the
+  last. Each was ignored, and each stranded a job or orphaned a remote. 423 joins `TRANSIENT` in §3:
+  tusd answers it while the lock of an aborted `PATCH` lapses.
+
+**The Kotlin port implements all of these. Swift implements only the second**, and no
 shared vector covers them, because such rows would turn the Swift suite red until it does. Tracked as
 `fix-swift-retry-parity`. This pass did not re-read §§1, 3, 5 or 6.

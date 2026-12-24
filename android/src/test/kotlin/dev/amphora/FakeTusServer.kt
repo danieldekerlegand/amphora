@@ -24,6 +24,10 @@ class FakeTusServer : AutoCloseable {
     /** The same, one per POST. */
     val failCreatesWith = ArrayDeque<Int>()
 
+    /** Answer every HEAD, or every DELETE, with this, for as long as it is set. */
+    @Volatile var failHeadsWith: Int? = null
+    @Volatile var failDeletesWith: Int? = null
+
     /** Answer every PATCH with this, for as long as it is set. */
     @Volatile var alwaysFailPatchesWith: Int? = null
 
@@ -55,7 +59,7 @@ class FakeTusServer : AutoCloseable {
             stored.reset()
             MockResponse().setResponseCode(201).setHeader("Location", "/files/one")
         }
-        "HEAD" -> MockResponse().setResponseCode(200).setHeader("Upload-Offset", stored.size())
+        "HEAD" -> failHeadsWith?.let { MockResponse().setResponseCode(it) } ?: MockResponse().setResponseCode(200).setHeader("Upload-Offset", stored.size())
         "PATCH" -> {
             val failure = failPatchesWith.removeFirstOrNull() ?: alwaysFailPatchesWith
             when {
@@ -72,7 +76,7 @@ class FakeTusServer : AutoCloseable {
                 }
             }
         }
-        else -> MockResponse().setResponseCode(204)
+        else -> MockResponse().setResponseCode(failDeletesWith ?: 204)
     }
 
     /** Bytes that reached storage although the PATCH carrying them was never answered. */

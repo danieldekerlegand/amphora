@@ -6,6 +6,10 @@ import dev.amphora.model.UploadEvent
 import dev.amphora.model.UploadJob
 import dev.amphora.transport.TusTransport
 import java.io.File
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /**
  * The engine's preparation step, extracted whole so something can drive it.
@@ -61,8 +65,13 @@ object SourcePreparation {
 
         dispatch(UploadEvent.SourceResolved(job.sizeBytes, job.fingerprint, staged?.path))
 
-        val created = create(job)
-        dispatch(UploadEvent.RemoteCreated(created.uploadUrl, created.expiresAt))
+        // Once the request is out, only its answer says what the server made. A worker stopped here
+        // waits for it (bounded by the HTTP timeouts) rather than abandon a remote nobody can name.
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            val created = create(job)
+            dispatch(UploadEvent.RemoteCreated(created.uploadUrl, created.expiresAt))
+        }
         return true
     }
 }

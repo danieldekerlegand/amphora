@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T18:14:43+00:00",
+  "updated": "2026-12-24T18:47:07+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -160,7 +160,7 @@
       "wave": 2,
       "id": "fix-android-adopt-tag",
       "title": "The Android reconciler queries a WorkManager tag nothing writes; adopt never fires",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "dead-code-undecidable §1.5",
       "note": "Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.",
@@ -185,8 +185,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:32:47+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:32:48+00:00"
     },
     {
       "wave": 2,
@@ -227,7 +235,7 @@
       "wave": 2,
       "id": "fix-readme-status",
       "title": "README Status still says the CI gate is red (2026-08-27)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "README.md",
       "note": "Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.",
@@ -245,8 +253,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:32:48+00:00"
     },
     {
       "wave": 2,
@@ -287,6 +303,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
         }
       ]
     },
@@ -301,6 +324,13 @@
       "rounds": [
         {
           "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
           "score": 9,
           "blockers": 0,
           "majors": 0,
@@ -323,6 +353,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Kotlin half only: I9 is tested apart from the graph that wires it"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only: a BLOCKED raised inside a worker never reaches the listener"
         }
       ]
     },
@@ -542,6 +579,13 @@
           "blockers": 1,
           "majors": 1,
           "note": "a source that vanishes after creation strands the job; a deadline with no progress continues forever"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "minor: the source check before creation is untested"
         }
       ]
     },
@@ -574,6 +618,13 @@
           "blockers": 1,
           "majors": 0,
           "note": "same stranded job, reached through a retry"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -581,9 +632,10 @@
       "wave": 2,
       "id": "fix-recover-uncreated",
       "title": "RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; Reconciler step 4b, both ports"
+      "source": "found by amphora-main; Reconciler step 4b, both ports",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job killed before RemoteCreated uploads after relaunch. Swift is fix-swift-retry-parity (7)."
     },
     {
       "wave": 2,
@@ -704,17 +756,19 @@
       "wave": 2,
       "id": "fix-android-lease-renewal",
       "title": "The 120 s lease is never renewed during an 8-minute slice, so I8 lapses mid-transfer",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; UploadWorker LEASE_MS"
+      "source": "found by amphora-main; UploadWorker LEASE_MS",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a running slice extends its lease before it lapses."
     },
     {
       "wave": 2,
       "id": "fix-preparing-blocked",
       "title": "PREPARING ignores Blocked and Pause on both ports, so a gate refused before creation strands the job",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; PREPARING + Blocked, both ports"
+      "source": "found by amphora-main; PREPARING + Blocked, both ports",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a gate or pause in PREPARING takes effect. Swift is fix-swift-retry-parity (5)."
     },
     {
       "wave": 2,
@@ -723,7 +777,7 @@
       "status": "todo",
       "category": "fix",
       "source": "found by amphora-main, critic round 1",
-      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) resets attemptCount to 0 when offsetAdvanced grows the offset (UPLOADING and RECOVERING) and retryWait always adds one, with madeProgress removed, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), (4) sourceMissing fails the job in CREATING and UPLOADING, raised only while bytes are still owed, and new shared vectors cover 1, 2 and 4 on both ports."
+      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) resets attemptCount to 0 when offsetAdvanced grows the offset (UPLOADING and RECOVERING) and retryWait always adds one, with madeProgress removed, (3) Retry clears stagedPath and restores the original sourceKind (rows 22, 23, 26 and 27 already state what must be cleared), (4) sourceMissing fails the job in CREATING and UPLOADING, raised only while bytes are still owed, (5) PREPARING accepts blocked and pause, (6) a remoteCreated outside CREATING is kept (paused, blocked), or terminated (canceled, all others), (7) RECOVERING accepts retry when uploadUrl is nil, (8) HTTP 423 is transient; and new shared vectors cover 1, 2 and 4 to 7 on both ports."
     },
     {
       "wave": 5,
@@ -738,9 +792,10 @@
       "wave": 2,
       "id": "fix-android-stale-snapshot",
       "title": "Android: a pause issued during launch recovery can be overridden, and full-row writes can race lease updates",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main"
+      "source": "found by amphora-main",
+      "note": "Half done: recovery re-reads each row, with a test. Still open: engine full-row writes can overwrite a lease update made between their read and write."
     },
     {
       "wave": 2,
@@ -754,25 +809,28 @@
       "wave": 2,
       "id": "fix-recovered-finalizing",
       "title": "A job recovered with every byte uploaded stays in FINALIZING: nothing sends ServerAck (both ports)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 2, amphora-main"
+      "source": "critic round 2, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job recovered with every byte uploaded completes. Swift half for a Mac lane."
     },
     {
       "wave": 2,
       "id": "fix-expired-recovered",
       "title": "EXPIRED jobs re-enter RECOVERING at each launch, where Retry is ignored",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 2, amphora-main"
+      "source": "critic round 2, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an EXPIRED job is left alone at launch and retry() works."
     },
     {
       "wave": 2,
       "id": "fix-reconcile-throws",
       "title": "An exception inside reconcile() means ready() never completes (Android)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 2, amphora-main"
+      "source": "critic round 2, amphora-main",
+      "note": "Done when: one job's error does not stop the others, and a failed reconcile makes ready() throw instead of hang."
     },
     {
       "wave": 2,
@@ -786,57 +844,98 @@
       "wave": 2,
       "id": "fix-missing-source-completes",
       "title": "Android: enqueuing a missing file, or a provider that reports no size, uploads 0 bytes and reports COMPLETED",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 3, amphora-main"
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an unmeasurable source is refused at enqueue."
     },
     {
       "wave": 2,
       "id": "fix-host-fingerprint",
       "title": "Android: a fingerprint supplied by the host always ends in FAILED(SOURCE_GONE)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 3, amphora-main"
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an upload with a host fingerprint completes."
     },
     {
       "wave": 2,
       "id": "fix-android-caller-cancel",
       "title": "Android: cancelling the caller between the row write and the worker enqueue strands the job",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 3, amphora-main"
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a caller cancelled mid-enqueue leaves a job with a worker."
     },
     {
       "wave": 2,
       "id": "fix-android-staging-stop",
       "title": "Android: a worker stopped while staging keeps the lease, and its re-run gives up",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 3, amphora-main"
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a stopped copy ends at once, frees its lease, and a worker that loses the lease comes back."
     },
     {
       "wave": 2,
       "id": "fix-cancel-during-create",
       "title": "Android: cancelling during the creation POST orphans the remote",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 3, amphora-main"
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; the remote is deleted after a cancel and kept after a pause. Swift is fix-swift-retry-parity (6)."
     },
     {
       "wave": 2,
       "id": "fix-recovery-gone",
       "title": "Android: a 404 at recovery is recorded as BLOCKED(NETWORK_UNAVAILABLE), not EXPIRED",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 3, amphora-main"
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; 404 becomes EXPIRED, a server error RETRY_WAIT, only no network BLOCKED."
     },
     {
       "wave": 2,
       "id": "fix-423-fatal",
       "title": "HTTP 423 is classified FATAL, though tusd answers it while an aborted PATCH holds its lock",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: 423 is TRANSIENT on both ports with a test. Kotlin half done; Swift is fix-swift-retry-parity (8)."
+    },
+    {
+      "wave": 2,
+      "id": "fix-block-never-emitted",
+      "title": "Android: a block raised inside a worker cancels the worker before the host hears about it",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "critic round 4, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a listener hears BLOCKED from a worker that blocks itself."
+    },
+    {
+      "wave": 2,
+      "id": "fix-refused-delete",
+      "title": "Android: a DELETE the server refuses at launch is recorded as done",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "critic round 4, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a refused DELETE is asked again next launch."
+    },
+    {
+      "wave": 2,
+      "id": "fix-auth-after-transient",
+      "title": "A 401 after any transient failure fails at once, though the spec promises one refresh",
       "status": "todo",
       "category": "fix",
-      "source": "critic round 3, amphora-main"
+      "source": "critic round 4, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-max-attempts-ignored",
+      "title": "UploadRequest.maxAttempts has no effect",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 4, amphora-main"
     }
   ],
   "loops": [
@@ -847,9 +946,9 @@
       "harness": "claude-code",
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
-      "round": 4,
-      "updatedAt": "2026-12-24T18:14:43+00:00",
-      "summary": "Six fixes done. Round 3 findings fixed; critic round 4 and CI running. Swift halves wait for a Mac lane."
+      "round": 5,
+      "updatedAt": "2026-12-24T18:47:07+00:00",
+      "summary": "Eight fixes done today; sixteen recovery and stuck-upload bugs fixed on Kotlin. Critic round 5 and CI running. Swift halves wait for a Mac lane."
     }
   ]
 }

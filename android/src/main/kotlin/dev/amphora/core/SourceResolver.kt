@@ -3,15 +3,19 @@ package dev.amphora.core
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.provider.OpenableColumns
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.SourceKind
 import dev.amphora.model.UploadJob
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.channels.Channels
 import java.security.MessageDigest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Turns a caller-supplied URI into something seekable, copying only when it must.
@@ -26,15 +30,17 @@ class SourceResolver(
     private val content: ContentSource = AndroidContentSource(context),
 ) {
 
+    /** Throws when the source is missing or its size cannot be learned: a guess of 0 "uploads" nothing. */
     fun probe(uri: String): Probe {
         val parsed = Uri.parse(uri)
         return when (parsed.scheme) {
             null, "file" -> {
                 val file = File(parsed.path!!)
+                if (!file.isFile) throw FileNotFoundException("no such file: $uri")
                 Probe(SourceKind.FILE, file.length(), fingerprint(uri, file.length(), file.lastModified()))
             }
             else -> {
-                val (size, name) = queryContent(parsed)
+                val (size, name) = content.describe(uri)
                 Probe(SourceKind.CONTENT_URI, size, fingerprint(uri, size, name.hashCode().toLong()))
             }
         }
@@ -49,8 +55,11 @@ class SourceResolver(
             .take(32)
 
     fun isIntact(job: UploadJob): Boolean = runCatching {
-        probe(job.stagedPath?.let { "file://$it" } ?: job.sourceUri).fingerprint == job.fingerprint ||
-            job.stagedPath?.let { File(it).exists() } == true
+        if (job.stagedPath != null) return File(job.stagedPath).exists()
+        val probe = probe(job.sourceUri)
+        // A host that supplied its own fingerprint answers for edits; ours still catches a new size.
+        if (decodePolicy(job).hostFingerprint) probe.sizeBytes == job.sizeBytes
+        else probe.fingerprint == job.fingerprint
     }.getOrDefault(false)
 
     /**
@@ -70,7 +79,7 @@ class SourceResolver(
     }
 
     /** Returns a staged file only when the source genuinely cannot be seeked. */
-    fun stageIfRequired(job: UploadJob, storage: StorageGovernor): File? {
+    suspend fun stageIfRequired(job: UploadJob, storage: StorageGovernor): File? {
         if (job.stagedPath != null) return File(job.stagedPath)
         if (job.sourceKind == SourceKind.FILE) return null
 
@@ -82,7 +91,7 @@ class SourceResolver(
                 content.openStream(job.sourceUri).use { source ->
                     RandomAccessFile(reservation.file, "rw").use { target ->
                         target.seek(0)
-                        val copied = source.copyTo(Channels.newOutputStream(target.channel))
+                        val copied = copy(source, Channels.newOutputStream(target.channel))
                         target.setLength(copied)
                     }
                 }
@@ -97,16 +106,17 @@ class SourceResolver(
     class NonSeekableSourceException(uri: String, cause: Throwable) :
         java.io.IOException("content provider is not seekable: $uri", cause)
 
-    private fun queryContent(uri: Uri): Pair<Long, String> {
-        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-            val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
-            val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (c.moveToFirst()) {
-                return (if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L) to
-                    (if (nameIdx >= 0) c.getString(nameIdx) else uri.toString())
-            }
+    /** Stops when the worker does. A copy that ran on would hold the job's lease with nobody to finish it. */
+    private suspend fun copy(source: InputStream, target: OutputStream): Long {
+        val buffer = ByteArray(256 * 1024)
+        var copied = 0L
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val read = source.read(buffer)
+            if (read < 0) return copied
+            target.write(buffer, 0, read)
+            copied += read
         }
-        return 0L to uri.toString()
     }
 
     data class Probe(val kind: SourceKind, val sizeBytes: Long, val fingerprint: String)

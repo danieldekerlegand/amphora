@@ -171,7 +171,8 @@ class TusTransport(
             401, 403 -> ErrorClass.AUTH
             412 -> ErrorClass.PROTOCOL_VERSION     // interop version mismatch
             400, 413 -> ErrorClass.FATAL
-            429, in 500..599 -> ErrorClass.TRANSIENT
+            // 423: tusd's lock on an upload whose last PATCH was just cut off has not lapsed yet.
+            423, 429, in 500..599 -> ErrorClass.TRANSIENT
             else -> ErrorClass.FATAL
         }
         else -> ErrorClass.FATAL

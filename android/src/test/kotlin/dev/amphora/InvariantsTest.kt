@@ -3,6 +3,8 @@ package dev.amphora
 import android.content.Context
 import androidx.room.Room
 import androidx.work.ListenableWorker
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
@@ -17,18 +19,26 @@ import dev.amphora.governor.NetworkGovernor
 import dev.amphora.governor.SpaceAllocator
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.*
+import dev.amphora.store.UploadDao
 import dev.amphora.store.UploadDatabase
 import dev.amphora.transport.TusTransport
 import dev.amphora.work.UploadWorker
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -62,7 +72,7 @@ class InvariantsTest {
 
     private var openSeekable: (String) -> SeekableSource =
         { throw SourceResolver.NonSeekableSourceException(it, IOException("ESPIPE")) }
-    private var onOpenStream: () -> Unit = {}
+    private var openStream: () -> InputStream = { ByteArrayInputStream(content) }
 
     private val recorder = object : EventEmitter {
         override fun stateChanged(job: UploadJob) { events += job.state.name }
@@ -73,7 +83,8 @@ class InvariantsTest {
     /** A provider that, unless a test says otherwise, hands out a stream and refuses to seek, so the engine has to stage a copy. */
     private val provider = object : ContentSource {
         override fun openSeekable(uri: String): SeekableSource = this@InvariantsTest.openSeekable(uri)
-        override fun openStream(uri: String) = ByteArrayInputStream(content).also { onOpenStream() }
+        override fun openStream(uri: String): InputStream = this@InvariantsTest.openStream()
+        override fun describe(uri: String) = ContentSource.Description(content.size.toLong(), uri)
     }
 
     @Before
@@ -83,15 +94,18 @@ class InvariantsTest {
         goOnline(context)
         database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
         storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
-        engine = DefaultUploadEngine(
-            context, database.uploads(), TusTransport(OkHttpClient()), storage,
-            NetworkGovernor(context).also { it.start() }, SourceResolver(context, provider), recorder,
-        ).also { it.openForCommands() }
+        engine = engineOver(database.uploads())
     }
+
+    private fun engineOver(dao: UploadDao) = DefaultUploadEngine(
+        context, dao, TusTransport(OkHttpClient()), storage,
+        NetworkGovernor(context).also { it.start() }, SourceResolver(context, provider), recorder,
+    ).also { it.openForCommands() }
 
     @After
     fun tearDown() {
         server.onRequest = {}
+        UploadWorker.leaseRenewalMs = 30_000
         AmphoraGraph.reset()
         database.close()
         server.close()
@@ -160,11 +174,12 @@ class InvariantsTest {
     fun i5LaunchCleanupSparesACopyInProgressAndTakesTheRest() = runBlocking {
         insertStaged()
         val leftover = File(storage.stagingDir(), "gone.part").apply { writeText("x") }
-        onOpenStream = {
+        openStream = {
             val report = runBlocking {
                 Reconciler(context, database.uploads(), TusTransport(OkHttpClient()), engine, storage).reconcile()
             }
             assertEquals(1, report.orphanedFilesRemoved)
+            ByteArrayInputStream(content)
         }
         UploadWorker.enqueue(context, database.uploads().get("job")!!)
 
@@ -173,6 +188,113 @@ class InvariantsTest {
         assertFalse("a file no job owns is reclaimed", leftover.exists())
         assertEquals(UploadState.COMPLETED, state())
         assertArrayEquals(content, server.bytes)
+    }
+
+    @Test
+    fun i5LaunchCleanupSparesACopyBegunWhileItWasReading() = runBlocking {
+        val real = database.uploads()
+        var reads = 0
+        // The second read is the cleanup's. A job that appears just after it must not lose its file.
+        val dao = object : UploadDao by real {
+            override suspend fun unfinished() = real.unfinished().also {
+                if (++reads == 2) { insertStaged("late"); storage.reserve("late", 1) }
+            }
+        }
+
+        Reconciler(context, dao, TusTransport(OkHttpClient()), engine, storage).reconcile()
+
+        assertEquals(2, reads)
+        assertEquals(listOf("late.part"), staged().map(File::getName))
+    }
+
+    /** A copy that outlived its worker would hold the lease with nobody left to finish the job. */
+    @Test
+    fun aStoppedWorkerStopsCopying() = runBlocking {
+        insertStaged()
+        var reads = 0
+        val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { slice() }
+        openStream = {
+            object : InputStream() {
+                override fun read() = error("read in bulk")
+                override fun read(into: ByteArray, at: Int, length: Int): Int {
+                    if (++reads == 1) running.cancel()
+                    return if (reads > 1_000) -1 else 1
+                }
+            }
+        }
+
+        running.join()
+
+        assertEquals("reads after the stop", 1, reads)
+        assertEquals("a half-made copy is not kept", emptyList<File>(), staged())
+        assertEquals("stopping is not a failure", UploadState.PREPARING, state())
+    }
+
+    @Test
+    fun aRemoteCreatedWhileTheUserCancelsIsDeleted() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { slice() }
+        server.onRequest = { if (it == "POST") { runBlocking { engine.cancel("job") }; running.cancel() } }
+
+        running.join()
+
+        assertEquals(listOf("POST", "DELETE"), server.requests.toList())
+        assertEquals(UploadState.CANCELED, state())
+        assertTrue(database.uploads().get("job")!!.remoteTerminated)
+    }
+
+    @Test
+    fun aRemoteCreatedWhileTheUserPausesIsKept() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { slice() }
+        server.onRequest = { if (it == "POST") { runBlocking { engine.pause("job") }; running.cancel() } }
+        running.join()
+        server.onRequest = {}
+        assertEquals(UploadState.PAUSED, state())
+
+        engine.resume("job")
+        slice()
+
+        assertEquals(UploadState.COMPLETED, state())
+        assertEquals("one remote, used", listOf("POST", "HEAD", "PATCH"), server.requests.toList())
+    }
+
+    /** The worker is not stopped at once. Until it is, it must not send bytes for a job on hold. */
+    @Test
+    fun aWorkerWhoseJobWasPausedDuringCreationSendsNoBytes() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        server.onRequest = { if (it == "POST") runBlocking { engine.pause("job") } }
+
+        slice()
+
+        assertEquals(listOf("POST"), server.requests.toList())
+        assertEquals(UploadState.PAUSED, state())
+    }
+
+    /** The host's scope ends just as the row lands, before anything has been queued for it. */
+    @Test
+    fun anEnqueueWhoseCallerGoesAwayStillStarts() = runBlocking {
+        lateinit var caller: kotlinx.coroutines.Job
+        val real = database.uploads()
+        val engine = engineOver(object : UploadDao by real {
+            override suspend fun insert(job: UploadJob) { real.insert(job); caller.cancel(); yield() }
+        })
+        caller = launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            engine.enqueue(UploadRequest(sourceFile().toURI().toString(), server.endpoint, "a/b"))
+        }
+        caller.join()
+
+        val job = database.uploads().unfinished().single()
+        assertEquals(UploadState.PREPARING, job.state)
+        assertEquals(1, WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(job.id)).get().size)
+    }
+
+    @Test
+    fun aMissingSourceIsRefusedAtEnqueue() = runBlocking {
+        val outcome = runCatching { engine.enqueue(UploadRequest("file:///nope/missing.bin", server.endpoint, "a/b")) }
+
+        assertTrue("$outcome", outcome.exceptionOrNull() is FileNotFoundException)
+        assertEquals(emptyList<UploadJob>(), database.uploads().unfinished())
     }
 
     /** A source that cannot be opened is a failed attempt. Left as an exception it strands the job. */
@@ -219,6 +341,9 @@ class InvariantsTest {
 
         assertEquals(ListenableWorker.Result.success(), worker().doWork())
         assertEquals("the second worker sent something", before, server.requests.toList())
+        // The holder may be a stopped worker that will queue nothing, so the loser has to come back.
+        val queued = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag("job")).get()
+        assertEquals(listOf(WorkInfo.State.ENQUEUED), queued.map { it.state })
 
         finish.countDown()
         first.await()
@@ -247,6 +372,28 @@ class InvariantsTest {
     }
 
     @Test
+    fun i8ALongSliceKeepsItsLeaseAlive() = runBlocking {
+        UploadWorker.leaseRenewalMs = 20
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        graph.dao.insert(job("job", SourceKind.FILE, sourceFile().toURI().toString()))
+        val patching = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        server.onRequest = { if (it == "PATCH") { patching.countDown(); finish.await(10, TimeUnit.SECONDS) } }
+        val running = async(Dispatchers.IO) { worker().doWork() }
+        assertTrue(patching.await(10, TimeUnit.SECONDS))
+
+        val first = graph.dao.get("job")!!.leaseExpiresAt!!
+        val renewed = withTimeoutOrNull(5_000) {
+            while (graph.dao.get("job")!!.leaseExpiresAt!! <= first) delay(5)
+        }
+
+        finish.countDown()
+        running.await()
+        assertTrue("the lease was never extended", renewed != null)
+    }
+
+    @Test
     fun aStoppedWorkerGivesUpItsLease() = runBlocking {
         val graph = AmphoraGraph.of(context)
         graph.uploader.ready()
@@ -262,7 +409,9 @@ class InvariantsTest {
         finish.countDown()
         running.join()
 
-        assertEquals(null, graph.dao.get("job")!!.ownerToken)
+        val job = graph.dao.get("job")!!
+        assertEquals(null, job.ownerToken)
+        assertEquals("being stopped is not a failure of the upload", UploadState.UPLOADING to null, job.state to job.errorClass)
     }
 
     @Test
@@ -290,7 +439,7 @@ class InvariantsTest {
         val emitter = CoalescingEmitter(recorder, now = { 0L })
         emitter.progress("job", 1, 100)
         emitter.progress("job", 100, 100)
-        emitter.stateChanged(job("job", SourceKind.FILE, "x").copy(state = UploadState.FINALIZING))
+        emitter.stateChanged(job("job", SourceKind.FILE, sourceFile().toURI().toString()).copy(state = UploadState.FINALIZING))
 
         assertEquals(listOf("1", "100", "FINALIZING"), events.toList())
     }
@@ -304,7 +453,7 @@ class InvariantsTest {
 
     private fun job(id: String, kind: SourceKind, uri: String) = UploadJob(
         id = id, sourceKind = kind, sourceUri = uri, sizeBytes = content.size.toLong(),
-        contentType = "application/octet-stream", fingerprint = SourceResolver(context).probe(uri).fingerprint, endpoint = server.endpoint,
+        contentType = "application/octet-stream", fingerprint = SourceResolver(context, provider).probe(uri).fingerprint, endpoint = server.endpoint,
         createdAt = 1, updatedAt = 1,
     )
 

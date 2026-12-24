@@ -175,7 +175,7 @@
       "spec": "§2 transition table: BLOCKED + GateCleared; §1 BLOCKED",
       "given": { "state": "BLOCKED", "blockReason": "NETWORK_UNAVAILABLE", "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "GateCleared" },
-      "expect": { "state": "UPLOADING",
+      "expect": { "state": "UPLOADING", "blockReason": null,
         "effects": ["HEAD_BEFORE_RESUME", "START_TRANSFER", "EMIT:UPLOADING"] }
     },
     {
@@ -183,7 +183,7 @@
       "spec": "§2 transition table: PAUSED + Resume; §4 I1",
       "given": { "state": "PAUSED", "pauseReason": "USER", "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "Resume" },
-      "expect": { "state": "UPLOADING",
+      "expect": { "state": "UPLOADING", "pauseReason": null,
         "effects": ["HEAD_BEFORE_RESUME", "START_TRANSFER", "EMIT:UPLOADING"] }
     },
     {
@@ -213,9 +213,9 @@
     {
       "id": "row-27-failed-retry",
       "spec": "§2 transition table: FAILED + Retry",
-      "given": { "state": "FAILED", "attemptCount": 12, "stagedPath": "/staged/vector" },
+      "given": { "state": "FAILED", "errorClass": "TRANSIENT", "attemptCount": 12, "stagedPath": "/staged/vector" },
       "event": { "type": "Retry" },
-      "expect": { "state": "PENDING", "attemptCount": 0, "stagedPath": null,
+      "expect": { "state": "PENDING", "errorClass": null, "attemptCount": 0, "stagedPath": null,
         "effects": ["START_TRANSFER", "EMIT:PENDING"] }
     },
     {

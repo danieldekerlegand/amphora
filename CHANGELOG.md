@@ -59,6 +59,15 @@ Two conventions, both consequences of how this repository treats evidence
   `UPLOADING` with nothing running; it now fails with `SOURCE_GONE`, unless every byte had already
   landed. A slice cut off by its deadline without landing a byte restarted at once and forever; it now
   counts as a failed attempt.
+- **Android refuses a source it cannot measure.** Enqueuing a missing file, or a provider that would not
+  state a size, uploaded 0 bytes and reported `COMPLETED`. `enqueue` now throws.
+- **Android launch recovery finishes what it starts.** Jobs killed before their remote existed, jobs whose
+  last byte had landed, and jobs the server had forgotten were each left stuck; a pause during recovery
+  could be undone; a refused `DELETE` was recorded as done; and an error meant `ready()` never returned.
+- **Android commands survive their caller, and workers survive being stopped.** A host scope ending during
+  `enqueue`, a worker stopped while staging or creating, and a cancel during creation each stranded a job
+  or a remote. A slice now renews its lease, and a block raised inside a worker reaches the host.
+- **A fingerprint supplied by the host works on Android.** It failed every upload that used one.
 - **Launch cleanup no longer deletes a copy that is still being made.** On Android the reconciler
   removed any staged file whose path was not yet in the registry, which is every file being copied.
 - **Android byte progress is coalesced** to one event per second per job plus a final flush (I9).

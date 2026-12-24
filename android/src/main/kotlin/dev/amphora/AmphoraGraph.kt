@@ -71,7 +71,11 @@ class AmphoraGraph private constructor(context: Context) {
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            engine.completeReady(reconciler.reconcile())
+            try {
+                engine.completeReady(reconciler.reconcile())
+            } catch (error: Exception) {
+                engine.failReady(error)
+            }
         }
     }
 

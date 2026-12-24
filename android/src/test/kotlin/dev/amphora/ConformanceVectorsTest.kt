@@ -115,7 +115,7 @@ class ConformanceVectorsTest {
 
         val GIVEN_KEYS = setOf(
             "state", "sizeBytes", "uploadUrl", "stagedPath", "blockReason", "pauseReason", "serverOffset",
-            "attemptCount", "nextAttemptAt", "remoteTerminated",
+            "attemptCount", "nextAttemptAt", "remoteTerminated", "errorClass",
         )
 
         val EVENT_KEYS = mapOf(
@@ -547,6 +547,8 @@ class ConformanceVectorsTest {
         }
 
         override fun openStream(uri: String): InputStream = ByteArrayInputStream(bytes)
+
+        override fun describe(uri: String) = ContentSource.Description(bytes.size.toLong(), uri)
     }
 
     /** The same shape [StorageGovernorTest] uses: a real ContextWrapper with a real files dir. */
@@ -563,6 +565,7 @@ class ConformanceVectorsTest {
             state = UploadState.valueOf(given.optString("state", "PENDING")),
             blockReason = given.optString("blockReason", null)?.let { BlockReason.valueOf(it) },
             pauseReason = given.optString("pauseReason", null)?.let { PauseReason.valueOf(it) },
+            errorClass = given.optString("errorClass", null)?.let { ErrorClass.valueOf(it) },
             nextAttemptAt = if (given.has("nextAttemptAt")) given.getLong("nextAttemptAt") else null,
             serverOffset = given.optLong("serverOffset", 0), attemptCount = given.optInt("attemptCount", 0),
             remoteTerminated = given.optBoolean("remoteTerminated", true), createdAt = 1, updatedAt = 1,

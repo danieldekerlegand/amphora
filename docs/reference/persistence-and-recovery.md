@@ -190,6 +190,15 @@ already described and the code now makes. **What this pass did not check:** step
 up a second defect, tracked as `fix-recover-uncreated`: neither state machine accepts the `Retry` that
 step 4b dispatches.
 
+**2026-12-24, gauntlet loop.** Step 4 was read against `Reconciler.kt`, and `RecoveryTest` now runs each
+branch of it through the real engine. The Kotlin code departed from it in four places, all fixed: 4b's
+restart was ignored, a 404 in 4d was recorded as `NETWORK_UNAVAILABLE`, a complete upload was left in
+`FINALIZING` with nothing to finish it, and step 5 recorded a refused `DELETE` as done. Two things the
+algorithm leaves out: `EXPIRED` jobs are left alone until the user retries, and a server error in 4d is
+retried like any other. §6's host-supplied fingerprint had never worked; Android now compares only the
+size when the host supplies one. **What this pass did not check:** `Reconciler.swift`, and 4d's "refresh
+token once".
+
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §2 was read field-by-field against
 `android/src/main/kotlin/dev/amphora/model/UploadJob.kt`,
 `ios/Sources/Amphora/Model/UploadJob.swift`, and the `CREATE TABLE` in

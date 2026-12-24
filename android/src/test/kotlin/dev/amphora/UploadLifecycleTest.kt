@@ -6,12 +6,14 @@ import android.net.NetworkCapabilities
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.amphora.core.EventEmitter
 import dev.amphora.model.ErrorClass
 import dev.amphora.model.UploadJob
 import dev.amphora.model.UploadState
 import dev.amphora.work.SliceOutcome
 import dev.amphora.work.UploadWorker
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
@@ -159,6 +162,51 @@ class UploadLifecycleTest {
 
         assertEquals(UploadState.FAILED, job.state)
         assertEquals(ErrorClass.SOURCE_GONE, job.errorClass)
+    }
+
+    /** Before the remote exists, a missing source must not cost the server one. */
+    @Test
+    fun aSourceDeletedBeforeTheFirstSliceSendsNothing() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        source().delete()
+
+        val job = runWorkersUntil(id) { it.state == UploadState.FAILED }
+
+        assertEquals(ErrorClass.SOURCE_GONE, job.errorClass)
+        assertEquals(emptyList<String>(), server.requests.toList())
+    }
+
+    @Test
+    fun aFingerprintSuppliedByTheHostIsAccepted() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val id = uploader.enqueue(request().copy(fingerprint = "etag-from-the-host"))
+
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state.isTerminal }.state)
+    }
+
+    /** Blocking stops the very worker that reports it, and the host has to hear about it all the same. */
+    @Test
+    fun aBlockRaisedInsideAWorkerReachesTheHost() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val heard = CopyOnWriteArrayList<UploadState>()
+        AmphoraGraph.of(context).listener = object : EventEmitter {
+            override fun stateChanged(job: UploadJob) { heard += job.state }
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+            override fun flush(jobId: String) = Unit
+        }
+        val id = uploader.enqueue(request())
+        val connectivity = shadowOf(context.getSystemService(ConnectivityManager::class.java))
+        connectivity.networkCallbacks.forEach { it.onLost(ShadowNetwork.newInstance(1)) }
+
+        assertEquals(UploadState.BLOCKED, runWorkersUntil(id) { it.state == UploadState.BLOCKED }.state)
+
+        withTimeoutOrNull(5_000) { while (UploadState.BLOCKED !in heard) delay(5) }
+        assertEquals(UploadState.BLOCKED, heard.last())
     }
 
     /** Once the server has every byte the source has done its work, and losing it must not lose the upload. */

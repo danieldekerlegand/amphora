@@ -1,11 +1,15 @@
 package dev.amphora.core
 
 import android.content.Context
+import android.util.Log
 import androidx.work.WorkManager
 import dev.amphora.model.*
 import dev.amphora.store.UploadDao
 import dev.amphora.transport.TusTransport
 import dev.amphora.work.UploadWorker
+import dev.amphora.transport.UploadGone
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 /**
  * The join between the two registries.
@@ -52,15 +56,26 @@ class Reconciler(
                 adopted++
                 continue
             }
-            when (job.state) {
-                UploadState.PAUSED -> Unit                       // sticky by design
-                UploadState.BLOCKED -> engine.reevaluateGates(job)
-                else -> { recoverOne(job).let { r -> when (r) {
-                    Recovery.EXPIRED -> expired++
-                    Recovery.FAILED -> failed++
-                    Recovery.RESUMABLE -> recovered++
-                    Recovery.DEFERRED -> Unit
-                } } }
+            // Read again: recovery is slow, and the host may have paused or canceled this one since.
+            val current = dao.get(job.id) ?: continue
+            if (current.isTerminal) continue
+            try {
+                when (current.state) {
+                    // Both wait for the user: PAUSED for resume(), EXPIRED for retry().
+                    UploadState.PAUSED, UploadState.EXPIRED -> Unit
+                    UploadState.BLOCKED -> engine.reevaluateGates(current)
+                    else -> when (recoverOne(current)) {
+                        Recovery.EXPIRED -> expired++
+                        Recovery.FAILED -> failed++
+                        Recovery.RESUMABLE -> recovered++
+                        Recovery.DEFERRED -> Unit
+                    }
+                }
+            } catch (stopped: CancellationException) {
+                throw stopped
+            } catch (error: Exception) {
+                // One unreadable job must not cost every other one its recovery.
+                Log.w(TAG, "could not recover ${job.id}", error)
             }
         }
 
@@ -97,12 +112,23 @@ class Reconciler(
                     engine.dispatch(job.id, UploadEvent.OffsetDiverged(head.offset)); Recovery.EXPIRED
                 }
                 else -> {
-                    engine.dispatch(job.id, UploadEvent.OffsetAdvanced(head.offset)); Recovery.RESUMABLE
+                    engine.dispatch(job.id, UploadEvent.OffsetAdvanced(head.offset))
+                    // The offset is the acknowledgement. FINALIZING starts no worker that could repeat it.
+                    if (head.offset >= job.sizeBytes) engine.dispatch(job.id, UploadEvent.ServerAck)
+                    Recovery.RESUMABLE
                 }
             }
-        } catch (e: Exception) {
+        } catch (gone: UploadGone) {
+            engine.dispatch(job.id, UploadEvent.Gone); Recovery.EXPIRED
+        } catch (offline: IOException) {
             // An offline launch must still list and cancel jobs; only *resuming* needs network.
             engine.dispatch(job.id, UploadEvent.Blocked(BlockReason.NETWORK_UNAVAILABLE))
+            Recovery.DEFERRED
+        } catch (stopped: CancellationException) {
+            throw stopped
+        } catch (refused: Exception) {
+            // The network works and the server said no, so blaming the network would wait for nothing.
+            engine.dispatch(job.id, UploadEvent.TransportError(transport.classify(refused), refused.message))
             Recovery.DEFERRED
         }
     }
@@ -111,8 +137,9 @@ class Reconciler(
     private suspend fun retryPendingTerminations() {
         for (job in dao.pendingTerminations()) {
             val url = job.uploadUrl ?: continue
-            runCatching { transport.terminate(url) }
-                .onSuccess { dao.update(job.copy(remoteTerminated = true, updatedAt = now())) }
+            // False is the server refusing, and the remote is still there to be asked about next time.
+            val gone = runCatching { transport.terminate(url) }.getOrDefault(false)
+            if (gone) dao.update(job.copy(remoteTerminated = true, updatedAt = now()))
         }
     }
 
@@ -127,6 +154,8 @@ class Reconciler(
             .any { !it.state.isFinished }
 
     private enum class Recovery { RESUMABLE, EXPIRED, FAILED, DEFERRED }
+
+    private companion object { const val TAG = "Amphora" }
 }
 
 data class ReconcileReport(
