@@ -118,6 +118,17 @@ class ConformanceVectorsTest {
             "attemptCount", "nextAttemptAt", "remoteTerminated",
         )
 
+        val EVENT_KEYS = mapOf(
+            "SourceResolved" to setOf("sizeBytes", "fingerprint", "stagedPath"),
+            "SpaceDenied" to setOf("needed"),
+            "RemoteCreated" to setOf("uploadUrl", "expiresAt"),
+            "OffsetAdvanced" to setOf("serverOffset"),
+            "OffsetDiverged" to setOf("serverOffset"),
+            "TransportError" to setOf("errorClass", "detail"),
+            "Blocked" to setOf("blockReason"),
+            "Gone" to setOf("status"),
+        )
+
         const val EXPECTED_SCHEMA_VERSION = 3
         const val EXPECTED_VECTOR_COUNT = 40
 
@@ -558,7 +569,16 @@ class ConformanceVectorsTest {
         )
     }
 
-    private fun event(value: JSONObject): UploadEvent = when (value.getString("type")) {
+    private fun event(value: JSONObject): UploadEvent {
+        val type = value.getString("type")
+        val known = setOf("type") + EVENT_KEYS[type].orEmpty()
+        for (key in value.keys()) assertTrue(key in known, "event $type: key `$key` is not read by this port")
+        // Both statuses mean the same event, so the number is checked rather than passed on.
+        if (type == "Gone") assertTrue(value.getInt("status") in setOf(404, 410), "Gone is a 404 or a 410")
+        return parse(type, value)
+    }
+
+    private fun parse(type: String, value: JSONObject): UploadEvent = when (type) {
         "Schedule" -> UploadEvent.Schedule
         "SourceResolved" -> UploadEvent.SourceResolved(value.getLong("sizeBytes"), value.getString("fingerprint"), value.optString("stagedPath", null))
         "SourceMissing" -> UploadEvent.SourceMissing

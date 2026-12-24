@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T17:48:20+00:00",
+  "updated": "2026-12-24T18:14:43+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -127,7 +127,7 @@
       "wave": 2,
       "id": "fix-android-ci-setup",
       "title": "android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "run 35023420846",
       "note": "Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.",
@@ -145,8 +145,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:53+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
     },
     {
       "wave": 2,
@@ -170,6 +178,13 @@
           "blockers": 1,
           "majors": 0,
           "note": "orphan cleanup deletes a file a live job is still staging"
+        },
+        {
+          "at": "2026-12-24T18:08:53+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -223,6 +238,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "README says nothing is stubbed; the Android emitter delivers nowhere"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -257,7 +279,16 @@
       "status": "in-progress",
       "category": "unblock",
       "source": "conformance-vectors §3.1",
-      "note": "Done when: on both ports an expect or given key the test does not know fails the suite, and every expect key in vectors.json is asserted or removed with its reason. Kotlin half here; Swift half for a Mac lane."
+      "note": "Done when: on both ports an expect or given key the test does not know fails the suite, and every expect key in vectors.json is asserted or removed with its reason. Kotlin half here; Swift half for a Mac lane.",
+      "rounds": [
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -266,7 +297,16 @@
       "status": "in-progress",
       "category": "unblock",
       "source": "conformance-vectors §3.2",
-      "note": "Done when: every reduced row states its whole ordered effect list with arguments, both ports compare it exactly, and every effect a port can emit appears in at least one row. Kotlin half here; Swift half for a Mac lane."
+      "note": "Done when: every reduced row states its whole ordered effect list with arguments, both ports compare it exactly, and every effect a port can emit appears in at least one row. Kotlin half here; Swift half for a Mac lane.",
+      "rounds": [
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -275,7 +315,16 @@
       "status": "in-progress",
       "category": "unblock",
       "source": "conformance-vectors §3.3",
-      "note": "Done when: I2, I3, I5, I8 and I9 each have a shared vector or a named suite that goes red when the invariant is broken, on both ports, and conformance-vectors.md §3.3 names it. Kotlin owner: InvariantsTest. Swift half for a Mac lane."
+      "note": "Done when: I2, I3, I5, I8 and I9 each have a shared vector or a named suite that goes red when the invariant is broken, on both ports, and conformance-vectors.md §3.3 names it. Kotlin owner: InvariantsTest. Swift half for a Mac lane.",
+      "rounds": [
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Kotlin half only: I9 is tested apart from the graph that wires it"
+        }
+      ]
     },
     {
       "wave": 4,
@@ -402,7 +451,7 @@
       "wave": 2,
       "id": "fix-ios-ci-runner",
       "title": "ios CI job never starts: GitHub no longer offers the macos-14 runner",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; run 51552963176",
       "note": "Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.",
@@ -420,14 +469,22 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
     },
     {
       "wave": 2,
       "id": "fix-android-schedule-starts-nothing",
       "title": "Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; UploadStateMachine.kt PENDING+Schedule",
       "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
@@ -445,8 +502,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
     },
     {
       "wave": 2,
@@ -470,6 +535,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "an exception opening the source strands the row in UPLOADING"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 5,
+          "blockers": 1,
+          "majors": 1,
+          "note": "a source that vanishes after creation strands the job; a deadline with no progress continues forever"
         }
       ]
     },
@@ -495,6 +567,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "the new progress stamp fails uploads that advance on every attempt"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 6,
+          "blockers": 1,
+          "majors": 0,
+          "note": "same stranded job, reached through a retry"
         }
       ]
     },
@@ -510,7 +589,7 @@
       "wave": 2,
       "id": "fix-android-graph-singleton",
       "title": "AmphoraGraph.of builds a new graph, database and reconciler per worker run",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; AmphoraGraph.of",
       "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
@@ -528,14 +607,22 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
     },
     {
       "wave": 2,
       "id": "fix-wire-harness-image",
       "title": "The tusd wire harness cannot start: quay.io now answers 401 for minio/minio too",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; run 51554040103",
       "note": "Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run.",
@@ -553,14 +640,22 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
     },
     {
       "wave": 2,
       "id": "fix-android-lint",
       "title": "./gradlew build has never passed: lint reports 4 errors, and CI never runs it",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; first ./gradlew build",
       "note": "Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression.",
@@ -578,8 +673,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
     },
     {
       "wave": 2,
@@ -620,7 +723,7 @@
       "status": "todo",
       "category": "fix",
       "source": "found by amphora-main, critic round 1",
-      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) resets attemptCount to 0 when offsetAdvanced grows the offset (UPLOADING and RECOVERING) and retryWait always adds one, with madeProgress removed, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), and new shared vectors cover 1 and 2 on both ports."
+      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) resets attemptCount to 0 when offsetAdvanced grows the offset (UPLOADING and RECOVERING) and retryWait always adds one, with madeProgress removed, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), (4) sourceMissing fails the job in CREATING and UPLOADING, raised only while bytes are still owed, and new shared vectors cover 1, 2 and 4 on both ports."
     },
     {
       "wave": 5,
@@ -678,19 +781,75 @@
       "status": "todo",
       "category": "fix",
       "source": "critic round 2; Android had it"
+    },
+    {
+      "wave": 2,
+      "id": "fix-missing-source-completes",
+      "title": "Android: enqueuing a missing file, or a provider that reports no size, uploads 0 bytes and reports COMPLETED",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 3, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-host-fingerprint",
+      "title": "Android: a fingerprint supplied by the host always ends in FAILED(SOURCE_GONE)",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 3, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-caller-cancel",
+      "title": "Android: cancelling the caller between the row write and the worker enqueue strands the job",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 3, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-staging-stop",
+      "title": "Android: a worker stopped while staging keeps the lease, and its re-run gives up",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 3, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-cancel-during-create",
+      "title": "Android: cancelling during the creation POST orphans the remote",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 3, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-recovery-gone",
+      "title": "Android: a 404 at recovery is recorded as BLOCKED(NETWORK_UNAVAILABLE), not EXPIRED",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 3, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-423-fatal",
+      "title": "HTTP 423 is classified FATAL, though tusd answers it while an aborted PATCH holds its lock",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 3, amphora-main"
     }
   ],
   "loops": [
     {
       "id": "amphora-main",
       "status": "active",
-      "item": "fix-android-adopt-tag",
+      "item": "fix-android-slice-successor",
       "harness": "claude-code",
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
-      "round": 3,
-      "updatedAt": "2026-12-24T17:48:20+00:00",
-      "summary": "Round 2 findings fixed; critic round 3 and CI running. Wave 3 Kotlin half in; Swift halves wait for a Mac lane."
+      "round": 4,
+      "updatedAt": "2026-12-24T18:14:43+00:00",
+      "summary": "Six fixes done. Round 3 findings fixed; critic round 4 and CI running. Swift halves wait for a Mac lane."
     }
   ]
 }

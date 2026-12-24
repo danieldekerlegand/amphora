@@ -71,6 +71,7 @@ object UploadStateMachine {
                     ),
                     emit(job.id, UploadState.UPLOADING),
                 )
+                is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.TransportError -> classify(job, event, now)
                 is UploadEvent.Blocked -> block(job, event.reason, now)
                 is UploadEvent.Pause -> pause(job, now)
@@ -91,6 +92,7 @@ object UploadStateMachine {
                 is UploadEvent.TransportComplete ->
                     t(job.copy(state = UploadState.FINALIZING, updatedAt = now), emit(job.id, UploadState.FINALIZING))
                 is UploadEvent.OffsetDiverged, is UploadEvent.Gone -> expire(job, now)
+                is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.TransportError -> classify(job, event, now)
                 is UploadEvent.Blocked -> block(job, event.reason, now)
                 is UploadEvent.Pause -> pause(job, now)

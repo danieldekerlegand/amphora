@@ -171,12 +171,11 @@ class DefaultUploadEngine(
         // Gates first — cheaper to discover here than after opening the file.
         checkGates(job)?.let { dispatch(jobId, UploadEvent.Blocked(it)); return SliceOutcome.DONE }
 
-        if (!sourceIsIntact(job)) {
-            dispatch(jobId, UploadEvent.SourceMissing); return SliceOutcome.DONE
-        }
-
         // Create on first run. I2: the URL is persisted by the transition before any byte moves.
         if (job.uploadUrl == null) {
+            if (!sourceIsIntact(job)) {
+                dispatch(jobId, UploadEvent.SourceMissing); return SliceOutcome.DONE
+            }
             val prepared = try {
                 prepare(job)
             } catch (error: Exception) {
@@ -206,6 +205,12 @@ class DefaultUploadEngine(
         dispatch(jobId, UploadEvent.OffsetAdvanced(offset))
         if (offset >= job.sizeBytes) return finalize(jobId)
 
+        // Asked only while bytes are still owed. A source that vanished after its last byte landed
+        // has done its work, and failing the upload then would lose a complete file.
+        if (!sourceIsIntact(job)) {
+            dispatch(jobId, UploadEvent.SourceMissing); return SliceOutcome.DONE
+        }
+
         return try {
             sources.open(job).use { file ->
                 val result = transport.patch(
@@ -229,9 +234,7 @@ class DefaultUploadEngine(
                 }
             }
         } catch (e: SliceDeadlineReached) {
-            // Expected, not exceptional: the FGS budget ran out. Whatever the server accepted
-            // is discoverable by the next HEAD, so simply hand off to a successor.
-            SliceOutcome.CONTINUE
+            continueIfAdvanced(jobId, uploadUrl, offset)
         } catch (e: UploadGone) {
             dispatch(jobId, UploadEvent.Gone); SliceOutcome.DONE
         } catch (e: OffsetConflict) {
@@ -242,6 +245,22 @@ class DefaultUploadEngine(
             dispatch(jobId, UploadEvent.TransportError(transport.classify(e), e.message))
             SliceOutcome.DONE
         }
+    }
+
+    /**
+     * The slice's time ran out. That is expected, provided the aborted request landed something: a
+     * successor carries on from there. If it landed nothing, the next slice would resend the same
+     * window and be cut off again, so it counts as a failed attempt.
+     */
+    private suspend fun continueIfAdvanced(jobId: String, uploadUrl: String, before: Long): SliceOutcome {
+        // Unanswered: the successor opens with the same question, and handles every way it can fail.
+        val after = runCatching { transport.head(uploadUrl).offset }.getOrNull() ?: return SliceOutcome.CONTINUE
+        if (after <= before) {
+            dispatch(jobId, UploadEvent.TransportError(ErrorClass.TRANSIENT, "slice ended with no bytes accepted"))
+            return SliceOutcome.DONE
+        }
+        dispatch(jobId, UploadEvent.OffsetAdvanced(after))
+        return SliceOutcome.CONTINUE
     }
 
     /** The decision itself lives in [SourcePreparation] — the only unit a JVM test can drive. */

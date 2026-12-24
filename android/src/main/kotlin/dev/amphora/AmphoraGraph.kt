@@ -1,6 +1,7 @@
 package dev.amphora
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import androidx.room.Room
 import dev.amphora.core.CoalescingEmitter
@@ -35,11 +36,17 @@ class AmphoraGraph private constructor(context: Context) {
     private val storage = StorageGovernor(appContext)
     private val transport = TusTransport(OkHttpClient())
     private val sources = SourceResolver(appContext)
+    /** Who hears about uploads. Null until a host surface, such as the React Native module, sets one. */
+    @Volatile internal var listener: EventEmitter? = null
+
+    // Elapsed time, not the wall clock: a device whose clock is set back must not go quiet until it catches up.
     private val emitter = CoalescingEmitter(object : EventEmitter {
-        override fun stateChanged(job: UploadJob) = Unit
-        override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
-        override fun flush(jobId: String) = Unit
-    }, clock::now)
+        override fun stateChanged(job: UploadJob) { listener?.stateChanged(job) }
+        override fun progress(jobId: String, bytesTransferred: Long, total: Long) {
+            listener?.progress(jobId, bytesTransferred, total)
+        }
+        override fun flush(jobId: String) { listener?.flush(jobId) }
+    }, SystemClock::elapsedRealtime)
 
     val engine = DefaultUploadEngine(
         context = appContext,

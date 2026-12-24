@@ -55,6 +55,10 @@ Two conventions, both consequences of how this repository treats evidence
 - **A failed Android upload from an unseekable source can be retried.** Failure deleted the staged copy
   but the job kept pointing at it, so every retry ended in `SOURCE_GONE`. Swift has the same transition
   and is not fixed yet.
+- **Two more ways an Android upload could stick.** A source deleted between attempts left the job in
+  `UPLOADING` with nothing running; it now fails with `SOURCE_GONE`, unless every byte had already
+  landed. A slice cut off by its deadline without landing a byte restarted at once and forever; it now
+  counts as a failed attempt.
 - **Launch cleanup no longer deletes a copy that is still being made.** On Android the reconciler
   removed any staged file whose path was not yet in the registry, which is every file being copied.
 - **Android byte progress is coalesced** to one event per second per job plus a final flush (I9).

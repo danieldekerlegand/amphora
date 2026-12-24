@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.amphora.model.ErrorClass
 import dev.amphora.model.UploadJob
 import dev.amphora.model.UploadState
 import dev.amphora.work.SliceOutcome
@@ -123,7 +124,7 @@ class UploadLifecycleTest {
     @Test
     fun anUploadThatAdvancesOnEveryAttemptIsNeverGivenUp() = runBlocking {
         server.acceptAtMost = 10_000
-        server.dropEverySecondAnswer = true
+        server.dropAnswers = { it % 2 == 0 }
         val uploader = AmphoraUploader.get(context)
         uploader.ready()
 
@@ -134,17 +135,77 @@ class UploadLifecycleTest {
         assertEquals("15 of them failed, more than the budget allows without progress", 30, server.requests.count { it == "PATCH" })
     }
 
+    /** The other way to accept nothing: answer success, and leave the offset where it was. */
+    @Test
+    fun aServerThatAcknowledgesNoBytesExhaustsTheRetryBudget() = runBlocking {
+        server.acceptAtMost = 0
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state == UploadState.FAILED }
+
+        assertEquals(UploadState.FAILED, job.state)
+        assertEquals(12, server.requests.count { it == "PATCH" })
+    }
+
+    @Test
+    fun aSourceDeletedBetweenAttemptsFailsTheUpload() = runBlocking {
+        server.failPatchesWith += 503
+        server.onRequest = { if (it == "PATCH") source().delete() }
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state == UploadState.FAILED }
+
+        assertEquals(UploadState.FAILED, job.state)
+        assertEquals(ErrorClass.SOURCE_GONE, job.errorClass)
+    }
+
+    /** Once the server has every byte the source has done its work, and losing it must not lose the upload. */
+    @Test
+    fun aSourceDeletedAfterTheLastByteLandsDoesNotFailTheUpload() = runBlocking {
+        server.onRequest = { if (it == "PATCH") source().delete() }
+        server.dropAnswers = { true }
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state.isTerminal }
+
+        assertEquals(UploadState.COMPLETED, job.state)
+        assertArrayEquals(content, server.bytes)
+    }
+
+    /** A slice whose request never lands a byte is a failed attempt, however it ended. */
+    @Test
+    fun deadlinesThatLandNoBytesSpendTheRetryBudget() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        val engine = AmphoraGraph.of(context).engine
+
+        repeat(12) { engine.runSlice(id, "test", byteCeiling = Long.MAX_VALUE, deadline = 0) }
+
+        assertEquals(UploadState.FAILED, uploader.job(id)!!.state)
+    }
+
     /** The foreground-service budget running out mid-request, which is what Android 15 does to a slice. */
     @Test
     fun aSliceCutShortByItsDeadlineAsksToContinue() = runBlocking {
         val uploader = AmphoraUploader.get(context)
         uploader.ready()
         val id = uploader.enqueue(request())
+        server.onRequest = { method ->
+            // The first HEAD opens the slice; by the second, part of the aborted PATCH has landed.
+            if (method == "HEAD" && server.requests.count { it == "HEAD" } == 2) {
+                server.storeUnanswered(content.copyOf(100_000))
+            }
+        }
 
         val outcome = AmphoraGraph.of(context).engine.runSlice(id, "test", byteCeiling = Long.MAX_VALUE, deadline = 0)
 
         assertEquals(SliceOutcome.CONTINUE, outcome)
         assertEquals(UploadState.UPLOADING, uploader.job(id)!!.state)
+        assertEquals(100_000, uploader.job(id)!!.serverOffset)
     }
 
     @Test
@@ -232,9 +293,11 @@ class UploadLifecycleTest {
         assertSame(AmphoraGraph.of(context).uploader, AmphoraUploader.get(context))
     }
 
+    private fun source() = File(context.filesDir, "source.bin")
+
     private fun request(): UploadRequest {
-        val source = File(context.filesDir, "source.bin").apply { writeBytes(content) }
-        return UploadRequest("file://${source.path}", server.endpoint, "application/octet-stream")
+        source().writeBytes(content)
+        return UploadRequest("file://${source().path}", server.endpoint, "application/octet-stream")
     }
 
     /** Plays the OS: whatever work is waiting has its constraints and delay satisfied. */

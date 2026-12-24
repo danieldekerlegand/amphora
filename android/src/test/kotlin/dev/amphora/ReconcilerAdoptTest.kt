@@ -112,6 +112,24 @@ class ReconcilerAdoptTest {
         assertEquals(id.await(), database.uploads().unfinished().single().id)
     }
 
+    @Test
+    fun retryWaitsForTheReconcilersWorkingSet() = runBlocking {
+        insert("failed", UploadState.FAILED)
+        val storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
+        val real = DefaultUploadEngine(
+            context, database.uploads(), TusTransport(OkHttpClient()), storage, NetworkGovernor(context),
+            SourceResolver(context), SilentEmitter,
+        )
+        val retry = async(Dispatchers.IO) { real.retry("failed") }
+
+        delay(200)
+        assertEquals(UploadState.FAILED, database.uploads().get("failed")!!.state)
+
+        real.openForCommands()
+        retry.await()
+        assertEquals(UploadState.PENDING, database.uploads().get("failed")!!.state)
+    }
+
     private object SilentEmitter : EventEmitter {
         override fun stateChanged(job: UploadJob) = Unit
         override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit

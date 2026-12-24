@@ -60,18 +60,19 @@ class InvariantsTest {
     private val content = ByteArray(300_000) { (it % 251).toByte() }
     private val events = CopyOnWriteArrayList<String>()
 
+    private var openSeekable: (String) -> SeekableSource =
+        { throw SourceResolver.NonSeekableSourceException(it, IOException("ESPIPE")) }
     private var onOpenStream: () -> Unit = {}
 
     private val recorder = object : EventEmitter {
         override fun stateChanged(job: UploadJob) { events += job.state.name }
         override fun progress(jobId: String, bytesTransferred: Long, total: Long) { events += "$bytesTransferred" }
-        override fun flush(jobId: String) = Unit
+        override fun flush(jobId: String) { events += "flush" }
     }
 
-    /** A provider that hands out a stream and refuses to seek, so the engine has to stage a copy. */
-    private val unseekable = object : ContentSource {
-        override fun openSeekable(uri: String): SeekableSource =
-            throw SourceResolver.NonSeekableSourceException(uri, IOException("ESPIPE"))
+    /** A provider that, unless a test says otherwise, hands out a stream and refuses to seek, so the engine has to stage a copy. */
+    private val provider = object : ContentSource {
+        override fun openSeekable(uri: String): SeekableSource = this@InvariantsTest.openSeekable(uri)
         override fun openStream(uri: String) = ByteArrayInputStream(content).also { onOpenStream() }
     }
 
@@ -84,7 +85,7 @@ class InvariantsTest {
         storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
         engine = DefaultUploadEngine(
             context, database.uploads(), TusTransport(OkHttpClient()), storage,
-            NetworkGovernor(context).also { it.start() }, SourceResolver(context, unseekable), recorder,
+            NetworkGovernor(context).also { it.start() }, SourceResolver(context, provider), recorder,
         ).also { it.openForCommands() }
     }
 
@@ -177,8 +178,11 @@ class InvariantsTest {
     /** A source that cannot be opened is a failed attempt. Left as an exception it strands the job. */
     @Test
     fun aSourceThatWillNotOpenIsRecordedAsAFailedAttempt() = runBlocking {
+        val file = sourceFile()
+        var opens = 0
+        // Seekable when the engine decides whether to stage, refused when it comes to read.
+        openSeekable = { if (opens++ == 0) SeekableSource.fromFile(file) else throw IOException("EACCES") }
         insertStaged()
-        server.onRequest = { if (it == "HEAD") staged().forEach(File::delete) }
 
         slice()
 
@@ -222,6 +226,45 @@ class InvariantsTest {
         assertArrayEquals(content, server.bytes)
     }
 
+    /**
+     * The invariant where a host meets it: the graph's own listener, fed by a real worker. Robolectric's
+     * clock stands still, so everything after the first event of a slice falls inside one interval.
+     */
+    @Test
+    fun i9TheGraphDeliversCoalescedProgressAndFlushesEverySlice() = runBlocking {
+        val large = ByteArray(1_500_000)
+        val source = sourceFile().apply { writeBytes(large) }
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        graph.listener = recorder
+        graph.dao.insert(job("job", SourceKind.FILE, source.toURI().toString()).copy(sizeBytes = 1_500_000))
+        server.acceptAtMost = 1_000_000
+
+        worker().doWork()
+
+        assertEquals("the last buffer is delivered although no state change follows it",
+            listOf("PREPARING", "CREATING", "UPLOADING", "262144", "1500000", "flush"), events.toList())
+    }
+
+    @Test
+    fun aStoppedWorkerGivesUpItsLease() = runBlocking {
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        graph.dao.insert(job("job", SourceKind.FILE, sourceFile().toURI().toString()))
+        val patching = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        server.onRequest = { if (it == "PATCH") { patching.countDown(); finish.await(10, TimeUnit.SECONDS) } }
+        val running = async(Dispatchers.IO) { worker().doWork() }
+        assertTrue(patching.await(10, TimeUnit.SECONDS))
+        assertTrue("it holds a lease while it runs", graph.dao.get("job")!!.ownerToken != null)
+
+        running.cancel()
+        finish.countDown()
+        running.join()
+
+        assertEquals(null, graph.dao.get("job")!!.ownerToken)
+    }
+
     @Test
     fun i9ProgressIsHeldToOnePerSecondPerJobPlusAFlush() {
         var clock = 0L
@@ -234,9 +277,9 @@ class InvariantsTest {
         assertEquals(listOf("0", "10", "20"), events.toList())
 
         emitter.flush("job")
-        assertEquals("the flush delivers the newest value held", listOf("0", "10", "20", "25"), events.toList())
+        assertEquals("the flush delivers the newest value held", listOf("0", "10", "20", "25", "flush"), events.toList())
         emitter.flush("job")
-        assertEquals("and only once", 4, events.size)
+        assertEquals("and only once", listOf("25", "flush", "flush"), events.takeLast(3))
 
         emitter.progress("other", 7, 100)
         assertEquals("jobs do not throttle each other", "7", events.last())

@@ -11,7 +11,7 @@ import dev.amphora.model.UploadJob
  */
 class CoalescingEmitter(
     private val delegate: EventEmitter,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long,
     private val intervalMillis: Long = 1_000,
 ) : EventEmitter {
     private class Held(val bytesTransferred: Long, val total: Long)

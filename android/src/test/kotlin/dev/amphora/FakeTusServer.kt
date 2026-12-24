@@ -33,8 +33,8 @@ class FakeTusServer : AutoCloseable {
     /** Runs on the server's thread before each request is handled; what it sees is what was true when it arrived. */
     @Volatile var onRequest: (method: String) -> Unit = {}
 
-    /** Answer every second PATCH with 503 after storing it: a connection lost once the bytes landed. */
-    @Volatile var dropEverySecondAnswer = false
+    /** Whether to store the nth PATCH and then answer 503: a connection lost once the bytes landed. */
+    @Volatile var dropAnswers: (nth: Int) -> Boolean = { false }
 
     val bytes: ByteArray get() = synchronized(stored) { stored.toByteArray() }
     val endpoint: String get() = web.url("/files/").toString()
@@ -64,7 +64,7 @@ class FakeTusServer : AutoCloseable {
                     MockResponse().setResponseCode(409)
                 else -> {
                     stored.write(request.body.readByteArray().let { it.copyOf(minOf(it.size, acceptAtMost)) })
-                    if (dropEverySecondAnswer && requests.count { it == "PATCH" } % 2 == 0) {
+                    if (dropAnswers(requests.count { it == "PATCH" })) {
                         MockResponse().setResponseCode(503)
                     } else {
                         MockResponse().setResponseCode(204).setHeader("Upload-Offset", stored.size())
@@ -74,6 +74,9 @@ class FakeTusServer : AutoCloseable {
         }
         else -> MockResponse().setResponseCode(204)
     }
+
+    /** Bytes that reached storage although the PATCH carrying them was never answered. */
+    fun storeUnanswered(bytes: ByteArray) = synchronized(stored) { stored.write(bytes) }
 
     override fun close() = web.shutdown()
 }

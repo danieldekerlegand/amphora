@@ -104,6 +104,7 @@ Formally, as `(state, event) → state'`:
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
 | `PREPARING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
 | `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2) |
+| `CREATING`, `UPLOADING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation. Raised only while bytes are still owed |
 | `CREATING` | `TransportError(retryable)` | `RETRY_WAIT` | `attemptCount++` |
 | `CREATING` | `TransportError(fatal)` | `FAILED` | release reservation |
 | `UPLOADING` | `OffsetAdvanced(n)` | `UPLOADING` | persist `serverOffset` on ack only |
@@ -291,6 +292,9 @@ caught by reading in this direction.
   failure adds one. An earlier fix the same day stamped `serverOffsetAt` only when the offset moved; it
   failed uploads whose connection dropped once per slice, and no commit after `462c308` has it.
 
-**The Kotlin port implements all three. Swift does not yet implement the first or third**, and no
-shared vector covers them, because one would turn the Swift suite red until it does. Tracked as
+- **§2 let `SourceMissing` act only in `PREPARING` and `RECOVERING`.** A source deleted between two
+  attempts was ignored, and the job sat in `UPLOADING` with nothing running.
+
+**The Kotlin port implements all four. Swift implements only the second**, and no
+shared vector covers them, because such rows would turn the Swift suite red until it does. Tracked as
 `fix-swift-retry-parity`. This pass did not re-read §§1, 3, 5 or 6.
