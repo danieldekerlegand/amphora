@@ -61,11 +61,14 @@ class ReconcilerAdoptTest {
     @After
     fun tearDown() = database.close()
 
+    private fun queue(job: UploadJob, delayMillis: Long = 0) =
+        runBlocking { UploadWorker.enqueue(context, job, delayMillis) }
+
     @Test
     fun adoptsLiveWorkAndRecoversTheRest() {
         val live = insert("live", UploadState.UPLOADING)
         insert("orphan", UploadState.UPLOADING)
-        UploadWorker.enqueue(context, live)
+        queue(live)
 
         val report = reconcile()
 
@@ -77,7 +80,7 @@ class ReconcilerAdoptTest {
     @Test
     fun adoptsAJobWaitingOutItsBackoff() {
         val waiting = insert("waiting", UploadState.RETRY_WAIT)
-        UploadWorker.enqueue(context, waiting, delayMillis = 60_000)
+        queue(waiting, 60_000)
 
         assertEquals(1, reconcile().adopted)
         assertEquals(emptyList<Pair<String, UploadEvent>>(), engine.dispatched)
@@ -86,7 +89,7 @@ class ReconcilerAdoptTest {
     /** No worker acts on a job in RECOVERING, so queued work is no reason to leave it there. */
     @Test
     fun recoversAJobTheLastLaunchDiedRecovering() {
-        UploadWorker.enqueue(context, insert("half-recovered", UploadState.RECOVERING))
+        queue(insert("half-recovered", UploadState.RECOVERING))
 
         val report = reconcile()
 
@@ -96,7 +99,7 @@ class ReconcilerAdoptTest {
     @Test
     fun doesNotAdoptCanceledWork() {
         val canceled = insert("canceled-work", UploadState.UPLOADING)
-        UploadWorker.enqueue(context, canceled)
+        queue(canceled)
         WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag("canceled-work")).result.get()
 
         val report = reconcile()

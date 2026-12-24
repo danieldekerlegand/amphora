@@ -25,6 +25,7 @@ extension UploadPathTests {
         ("a job blocked for the network resumes when it returns", networkReturnResumes),
         ("a job blocked for storage is tried again", storageBlockIsTriedAgain),
         ("a shut gate is looked at again and again", shutGateIsWatched),
+        ("launch: a storage block found offline is tried again", oldStorageBlockIsTriedAgain),
         ("a finished copy needs no more room", finishedCopyNeedsNoRoom),
         ("launch: a damaged copy is made again, or not used", damagedCopyIsNotSent),
         ("launch: a dead process's remainder is deleted", leftoverRemainderIsDeleted),
@@ -497,7 +498,7 @@ extension UploadPathTests {
         try await f.store.update(id: early) { $0.blockReason = .networkUnavailable }
         let blocked = try await f.job(id)
         precondition(blocked.state == .blocked && blocked.blockReason == .networkUnavailable, "\(blocked.state)")
-        await f.engine.watchNetwork()
+        await f.engine.completeReady(await f.reconcile(online: false))
         let still = try await f.job(early).state
         precondition(still == .blocked, "\(still) with no network")
         await network.changed(to: .unrestricted)
@@ -518,6 +519,16 @@ extension UploadPathTests {
         let id = try await f.engine.enqueue(f.request())
         try await Task.sleep(nanoseconds: 300_000_000)
         // Nobody observes this governor, so only a later look can notice.
+        await network.changed(to: .unrestricted)
+        try await f.wait(for: id, .uploading)
+    }
+
+    private static func oldStorageBlockIsTriedAgain() async throws {
+        let network = NetworkGovernor(initialStatus: .unavailable)
+        let f = try Fixture(gateRecheck: 0.05, network: network)
+        let id = try await f.insert(.blocked)
+        try await f.store.update(id: id) { $0.blockReason = .storageLow }
+        await f.engine.completeReady(await f.reconcile(online: false))
         await network.changed(to: .unrestricted)
         try await f.wait(for: id, .uploading)
     }

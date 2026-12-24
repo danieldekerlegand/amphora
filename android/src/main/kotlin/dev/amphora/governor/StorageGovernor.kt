@@ -6,9 +6,6 @@ import android.os.storage.StorageManager
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.RandomAccessFile
-import java.util.UUID
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The component no existing upload library has.
@@ -27,32 +24,11 @@ fun interface SpaceAllocator {
 class StorageGovernor(
     private val context: Context,
     allocator: SpaceAllocator? = null,
-    private val available: (() -> Long)? = null,
 ) {
 
     private val allocator = allocator ?: SpaceAllocator { fd, bytes -> storageManager.allocateBytes(fd, bytes) }
 
-    /** Never let staging drive the device to zero; leave the user room to breathe. */
-    private val headroomBytes = 512L * 1024 * 1024
-
-    /** Documented constraint: do not re-allocate more than once per 60s for growing files. */
-    private val allocationCooldownMs = 60_000L
-
-    private val _pressure = MutableStateFlow(StoragePressure.OK)
-    val pressure: StateFlow<StoragePressure> = _pressure
-
     private val storageManager get() = context.getSystemService(StorageManager::class.java)
-
-    /**
-     * How many bytes we could obtain — typically *more* than free space, since the system will
-     * evict other apps' caches to satisfy us.
-     */
-    @RequiresApi(Build.VERSION_CODES.O)
-    fun allocatableBytes(): Long {
-        available?.let { return it() }
-        val uuid = storageManager.getUuidForPath(context.filesDir)
-        return runCatching { storageManager.getAllocatableBytes(uuid) }.getOrDefault(0L)
-    }
 
     /**
      * Reserve space for a staged copy. Allocation failure is typed so the caller cannot
@@ -91,26 +67,6 @@ class StorageGovernor(
     /** Staged copies live here. Excluded from backup via the manifest's backup rules. */
     fun stagingDir(): File = File(context.filesDir, "amphora/staging").apply { mkdirs() }
 
-    /**
-     * "Storage space changes rapidly" is the requirement this exists for. A poll during active
-     * transfer is cheap next to the transfer itself, and catches the case where another app
-     * fills the disk mid-upload.
-     *
-     * TODO(wire): register ACTION_DEVICE_STORAGE_LOW / _OK as a fast path alongside the poll,
-     *   and drive this from the worker's progress loop rather than an independent timer.
-     */
-    @RequiresApi(Build.VERSION_CODES.O)
-    fun sample(): StoragePressure {
-        val allocatable = allocatableBytes()
-        val p = when {
-            allocatable < headroomBytes -> StoragePressure.CRITICAL
-            allocatable < headroomBytes * 3 -> StoragePressure.LOW
-            else -> StoragePressure.OK
-        }
-        _pressure.value = p
-        return p
-    }
-
     fun stagedFiles(): List<File> = stagingDir().listFiles().orEmpty().toList()
 
     /**
@@ -136,5 +92,3 @@ class StorageReservationDenied(
     val requestedBytes: Long,
     cause: Throwable,
 ) : java.io.IOException("storage reservation denied for $jobId ($requestedBytes bytes)", cause)
-
-enum class StoragePressure { OK, LOW, CRITICAL }

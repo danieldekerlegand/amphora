@@ -321,6 +321,6 @@ Both ports implement all of these, and the shared vectors cover them on both. Th
 **2026-12-24, `fix-gates-never-clear`.** §1 said `BLOCKED` "resumes automatically the instant its gate
 reports clear". Until now only a relaunch looked at a gate, on both ports. §1 now says who looks and how
 often. A staged job was also blocked on low storage after its copy was finished, though it needs no more
-room; that gate is gone. Read from both engines, and from tests that fail without each change. JVM and
+room (iOS 15 and 16 still reserve one for the remainder of a resumed transfer); that gate is gone. Read from both engines, and from tests that fail without each change. JVM and
 Linux evidence only: no device has shown WorkManager running the delayed worker. This pass did not
 re-read §§3 to 6.

@@ -150,8 +150,13 @@ class DefaultUploadEngine(
                 if (current?.state == UploadState.BLOCKED) UploadWorker.enqueueGateCheck(context, current)
             }
 
-            is Effect.ScheduleRetry ->
-                UploadWorker.enqueue(context, job, effect.atEpochMillis - now())
+            // As above: a resume since then has queued its own worker, which this one would replace.
+            is Effect.ScheduleRetry -> mutex.withLock {
+                val current = dao.get(job.id)
+                if (current?.state == UploadState.RETRY_WAIT && current.nextAttemptAt == effect.atEpochMillis) {
+                    UploadWorker.enqueue(context, current, effect.atEpochMillis - now())
+                }
+            }
 
             is Effect.ReserveSpace -> Unit                          // performed inline in prepare()
             is Effect.ReleaseReservation -> storage.releaseFor(job.id)
@@ -354,7 +359,7 @@ class DefaultUploadEngine(
         return null
     }
 
-    /** For the worker that found the gate still shut, and is the only one there was. */
+    /** For whoever found the gate still shut: its worker may have been the last, or never queued. */
     suspend fun keepWatchingGate(jobId: String) = mutex.withLock {
         val job = dao.get(jobId)
         if (job?.state == UploadState.BLOCKED && !UploadWorker.isQueued(context, jobId)) {
@@ -370,7 +375,7 @@ class DefaultUploadEngine(
     }
 
     override suspend fun reevaluateGates(job: UploadJob) {
-        if (checkGates(job) == null) dispatch(job.id, UploadEvent.GateCleared)
+        if (checkGates(job) == null) dispatch(job.id, UploadEvent.GateCleared) else keepWatchingGate(job.id)
     }
 
     override suspend fun sourceIsIntact(job: UploadJob): Boolean = sources.isIntact(job)

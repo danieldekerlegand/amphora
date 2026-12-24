@@ -2,8 +2,8 @@
   "schemaVersion": "chief.readme-tracker/v0",
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
-  "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T22:44:06+00:00",
+  "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
+  "updated": "2026-12-24T23:16:39+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -771,6 +771,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 12 at 67dd64d: Kotlin: SpaceDenied ignored in CREATING"
+        },
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean"
         }
       ]
     },
@@ -912,7 +919,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; reevaluateGates",
-      "note": "Done when: on both ports a job blocked for the network resumes by itself when a permitted network returns, without a relaunch; on Android also when the process has died; one blocked for storage is tried again too."
+      "note": "Done when: on both ports a job blocked for the network resumes by itself when a permitted network returns, without a relaunch; on Android also when the process has died; one blocked for storage is tried again too.",
+      "rounds": [
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 13 at 1ec6445: iOS: a storage block found at an offline launch is never looked at again"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1543,6 +1559,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 12 at 67dd64d: Swift: a 2xx on the PATCH does not clear an earlier refusal"
+        },
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean"
         }
       ]
     },
@@ -1678,7 +1701,7 @@
       "wave": 3,
       "id": "fix-android-staged-size",
       "title": "Android trusts a provider's stated size even after copying a different number of bytes",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 6",
       "note": "Done when: when a copied source holds a different number of bytes than its provider stated, the remote is created with the copy's size and the upload completes; a retry of such a job is not mistaken for an edited source, with or without a host fingerprint.",
@@ -1703,8 +1726,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 12 at 67dd64d: clean"
+        },
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean, second in a row"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T23:12:57+00:00"
     },
     {
       "wave": 1,
@@ -1756,7 +1787,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath",
-      "note": "Done when: on both ports a job whose copy is already made uploads however little space is left."
+      "note": "Done when: on both ports a job whose copy is already made uploads however little space is left.",
+      "rounds": [
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean but for dead code and wording"
+        }
+      ]
     },
     {
       "wave": 3,

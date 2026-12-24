@@ -98,7 +98,7 @@ class InvariantsTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         goOnline(context)
         database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
-        storage = StorageGovernor(context, SpaceAllocator { _, _ -> }, available = { Long.MAX_VALUE })
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
         engine = engineOver(database.uploads())
     }
 
@@ -471,7 +471,7 @@ class InvariantsTest {
 
     @Test
     fun aJobRefusedRoomForItsCopyWhileCreatingIsBlocked() = runBlocking {
-        storage = StorageGovernor(context, SpaceAllocator { _, _ -> throw IOException("ENOSPC") }, available = { Long.MAX_VALUE })
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> throw IOException("ENOSPC") })
         engine = engineOver(database.uploads())
         insertStaged()
         database.uploads().let { it.update(it.get("job")!!.copy(state = UploadState.CREATING)) }
@@ -485,7 +485,7 @@ class InvariantsTest {
         server.failPatchesWith += 503
         slice()
         assertEquals(UploadState.RETRY_WAIT, state())
-        storage = StorageGovernor(context, SpaceAllocator { _, _ -> throw IOException("ENOSPC") }, available = { 0 })
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> throw IOException("ENOSPC") })
         engine = engineOver(database.uploads())
         engine.dispatch("job", UploadEvent.DeadlineReached)
         slice()

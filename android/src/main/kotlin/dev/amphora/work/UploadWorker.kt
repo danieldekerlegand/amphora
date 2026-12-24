@@ -11,6 +11,7 @@ import dev.amphora.model.*
 import dev.amphora.core.decodePolicy
 import dev.amphora.governor.NetworkPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -138,9 +139,17 @@ class UploadWorker(
         private const val SLICE_DURATION_MS = 8L * 60 * 1000
 
         /** Whether a worker for the job is still to come, not counting one that is running. */
-        fun isQueued(context: Context, jobId: String): Boolean =
-            WorkManager.getInstance(context).getWorkInfosByTag(tag(jobId)).get()
-                .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+        suspend fun isQueued(context: Context, jobId: String): Boolean =
+            workOf(context, jobId).any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+
+        /**
+         * WorkManager answers from its database, and the caller may be the host's main thread. Not
+         * cancelable: a worker being stopped must still get its successor queued.
+         */
+        private suspend fun workOf(context: Context, jobId: String): List<WorkInfo> =
+            withContext(NonCancellable + Dispatchers.IO) {
+                WorkManager.getInstance(context).getWorkInfosByTag(tag(jobId)).get()
+            }
 
         fun tag(jobId: String) = "amphora-job:$jobId"
 
@@ -150,7 +159,7 @@ class UploadWorker(
          * worker until there is a network of the right kind. The delay only keeps the two from spinning
          * where they disagree about that. Nothing reports the other gates opening, so they are polled.
          */
-        fun enqueueGateCheck(context: Context, job: UploadJob) = enqueue(
+        suspend fun enqueueGateCheck(context: Context, job: UploadJob) = enqueue(
             context, job, when (job.blockReason) {
                 BlockReason.NETWORK_UNAVAILABLE, BlockReason.NETWORK_DISALLOWED -> NETWORK_RECHECK_MS
                 else -> GATE_RECHECK_MS
@@ -160,7 +169,8 @@ class UploadWorker(
         /**
          * Queue one worker for a job, behind the one that is running if there is one, and in place of any
          * that is only waiting: a job resumed by hand must not sit out the delay of the worker that was
-         * to retry it, or to look at its gate again.
+         * to retry it, or to look at its gate again. One case is left: a resume in the moment between a
+         * worker queuing such a successor and returning goes behind it, and waits out its delay.
          *
          * APPEND, because the job's previous worker is often still RUNNING when the next is asked for:
          * a continued slice asks from inside it, and a host can call `retry()` as soon as FAILED is
@@ -170,7 +180,7 @@ class UploadWorker(
          * Constraints are advisory scheduling hints, not the policy. The state machine still
          * decides whether to transfer — WorkManager just avoids waking us pointlessly.
          */
-        fun enqueue(context: Context, job: UploadJob, delayMillis: Long = 0) {
+        suspend fun enqueue(context: Context, job: UploadJob, delayMillis: Long = 0) {
             val policy = decodePolicy(job)
             val work = OneTimeWorkRequestBuilder<UploadWorker>()
                 .addTag(tag(job.id))
@@ -186,8 +196,7 @@ class UploadWorker(
                         .build()
                 )
                 .build()
-            val running = WorkManager.getInstance(context).getWorkInfosByTag(tag(job.id)).get()
-                .any { it.state == WorkInfo.State.RUNNING }
+            val running = workOf(context, job.id).any { it.state == WorkInfo.State.RUNNING }
             WorkManager.getInstance(context).enqueueUniqueWork(
                 tag(job.id), if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, work,
             )

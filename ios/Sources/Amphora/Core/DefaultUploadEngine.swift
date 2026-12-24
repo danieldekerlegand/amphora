@@ -64,10 +64,12 @@ public actor DefaultUploadEngine: UploadEngine {
         return await withCheckedContinuation { readyContinuations.append($0) }
     }
 
-    public func completeReady(_ report: ReconcileReport) {
+    /// The launch reconciler is done with the registry, so the network may move jobs from here on.
+    public func completeReady(_ report: ReconcileReport) async {
         readyReport = report
         readyContinuations.forEach { $0.resume(returning: report) }
         readyContinuations.removeAll()
+        await watchNetwork()
     }
 
     // MARK: - Commands
@@ -385,8 +387,7 @@ public actor DefaultUploadEngine: UploadEngine {
         return nil
     }
 
-    /// Call once the launch reconciler is done with the registry.
-    public func watchNetwork() async {
+    private func watchNetwork() async {
         await network.observe { [weak self] _ in
             guard let self else { return }
             Task { await self.networkChanged() }
@@ -413,16 +414,15 @@ public actor DefaultUploadEngine: UploadEngine {
     private func lookAtGate(_ jobId: String) async {
         gateTimers[jobId] = nil
         guard let job = try? await store.get(id: jobId), job.state == .blocked else { return }
-        if await checkGates(job) == nil {
-            await dispatch(jobId: jobId, event: .gateCleared)
-        } else {
-            watchGate(jobId)
-        }
+        await reevaluateGates(job)
     }
 
     public func reevaluateGates(_ job: UploadJob) async {
         if await checkGates(job) == nil {
             await dispatch(jobId: job.id, event: .gateCleared)
+        } else {
+            // A block from an earlier process has no timer in this one.
+            watchGate(job.id)
         }
     }
 

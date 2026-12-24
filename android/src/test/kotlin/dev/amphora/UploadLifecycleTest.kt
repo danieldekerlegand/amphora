@@ -6,6 +6,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
+import androidx.work.impl.utils.futures.SettableFuture
+import android.app.ForegroundServiceStartNotAllowedException
+import dev.amphora.model.BlockReason
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.amphora.core.EventEmitter
 import dev.amphora.model.ErrorClass
@@ -231,6 +236,26 @@ class UploadLifecycleTest {
 
         withTimeoutOrNull(5_000) { while (UploadState.BLOCKED !in heard) delay(5) }
         assertEquals(UploadState.BLOCKED, heard.last())
+    }
+
+    /** The second refusal changes no state, so nothing but the worker itself can leave a successor. */
+    @Test
+    fun aJobRefusedItsForegroundServiceTwiceIsStillWatched() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        repeat(2) {
+            WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(id)).result.get()
+            TestListenableWorkerBuilder<UploadWorker>(context)
+                .setInputData(workDataOf(UploadWorker.KEY_JOB_ID to id))
+                .setForegroundUpdater { _, _, _ ->
+                    SettableFuture.create<Void>().apply {
+                        setException(ForegroundServiceStartNotAllowedException("budget spent"))
+                    }
+                }.build().doWork()
+            assertEquals(BlockReason.FGS_QUOTA_EXHAUSTED, uploader.job(id)!!.blockReason)
+            assertTrue("refusal ${it + 1}", UploadWorker.isQueued(context, id))
+        }
     }
 
     @Test

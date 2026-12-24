@@ -65,7 +65,7 @@ class RecoveryTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         goOnline(context)
         database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
-        storage = StorageGovernor(context, SpaceAllocator { _, _ -> }, available = { Long.MAX_VALUE })
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
         transport = TusTransport(OkHttpClient())
         network = NetworkGovernor(context).also { it.start() }
         engine = DefaultUploadEngine(
@@ -150,6 +150,27 @@ class RecoveryTest {
         networkReturns(context)
         slice(id)
         assertEquals(UploadState.COMPLETED, state(id))
+    }
+
+    /** The process died between writing the row and queuing the worker. */
+    @Test
+    fun aLaunchThatFindsTheGateShutSuppliesAMissingWorker() = runBlocking {
+        insert("job", UploadState.BLOCKED)
+        database.uploads().let { it.update(it.get("job")!!.copy(blockReason = BlockReason.STORAGE_LOW)) }
+        goOffline(context)
+        reconcile()
+        assertEquals(UploadState.BLOCKED to 1, state() to queued())
+    }
+
+    /** The worker's effects run after its row is written, and a pause and a resume can fit in between. */
+    @Test
+    fun aLateRetryDoesNotReplaceTheWorkerOfAResumedJob() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        engine.dispatch("job", UploadEvent.Pause)
+        engine.dispatch("job", UploadEvent.Resume)
+        val at = System.currentTimeMillis() + 256_000
+        engine.runEffect(Effect.ScheduleRetry(at), database.uploads().get("job")!!)
+        assertEquals(0L, delayOf("job"))
     }
 
     @Test

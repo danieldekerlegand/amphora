@@ -66,7 +66,6 @@ public actor AmphoraUploader {
         Task {
             let report = await reconciler.reconcile()
             await engine.completeReady(report)
-            await engine.watchNetwork()
         }
     }
 
