@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 35 items done** — 17 todo · 1 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:18.*
+**5 of 35 items done** — 16 todo · 2 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:18.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="5 of 35 items done">
 
@@ -56,7 +56,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients | todo | fix | docs/README.md |
 | 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model | todo | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
-| 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner | todo | fix | found by amphora-main; run 51552963176 |
+| 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* | in-progress | fix | found by amphora-main; run 51552963176 |
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each | todo | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two | todo | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite | todo | unblock | conformance-vectors §3.3 |

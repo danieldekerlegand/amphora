@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T09:18:30+00:00",
+  "updated": "2026-12-24T09:18:39+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -337,9 +337,10 @@
       "wave": 2,
       "id": "fix-ios-ci-runner",
       "title": "ios CI job never starts: GitHub no longer offers the macos-14 runner",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; run 51552963176"
+      "source": "found by amphora-main; run 51552963176",
+      "note": "Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run."
     }
   ],
   "loops": [
