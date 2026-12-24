@@ -127,7 +127,7 @@ reconcile():
   2. break stale leases: leaseExpiresAt < now  →  ownerToken = null
   3. ask the platform what is actually alive
        iOS:     session(background, STABLE_ID).getAllTasks()
-       Android: WorkManager.getWorkInfosByTag("amphora-job:*")
+       Android: WorkManager.getWorkInfosByTag("amphora-job:<id>"), once per job
      for each job:
        live task found      → ADOPT: re-attach delegate, state = UPLOADING, do not restart
        no live task, state was UPLOADING/CREATING/FINALIZING → state = RECOVERING
@@ -182,6 +182,13 @@ in-flight server resource, since `uploadUrl` lives nowhere else on the device (�
 ---
 
 ## Corrections
+
+**2026-12-24, `fix-android-adopt-tag`.** §5 step 3 showed `getWorkInfosByTag("amphora-job:*")`.
+WorkManager has no wildcard: tags match by exact equality, and the Kotlin code written from that line
+queried a tag nothing carries, so adoption never fired. The step now shows the per-job query that §1
+already described and the code now makes. **What this pass did not check:** step 4. Reading it turned
+up a second defect, tracked as `fix-recover-uncreated`: neither state machine accepts the `Retry` that
+step 4b dispatches.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §2 was read field-by-field against
 `android/src/main/kotlin/dev/amphora/model/UploadJob.kt`,

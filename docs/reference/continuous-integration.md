@@ -1,6 +1,6 @@
 # Continuous integration
 
-> **Status:** Live · **Updated:** 2026-09-12 · **Owner:** Amphora
+> **Status:** Live · **Updated:** 2026-12-24 · **Owner:** Amphora
 
 Until 2026-08-26 this repository had **no git remote**. `.github/workflows/ci.yml` had existed
 for weeks and had never executed on any machine, which made every Android claim in this
@@ -25,7 +25,7 @@ un-runnable gate this work exists to remove, with a green-looking configuration 
 The repository is public so that CI can actually run.
 
 What was checked before publishing: the tree carries no credentials. The only secret-shaped
-strings are the placeholder MinIO/tusd credentials in `integration/tusd/docker-compose.yml`,
+strings are the placeholder S3/tusd credentials in `integration/tusd/docker-compose.yml`,
 which exist solely to bring up a throwaway local container.
 
 **If this repository is ever made private, CI stops being a gate** until billing is confirmed
@@ -232,7 +232,10 @@ Swift compilers, and they run different Gradle tasks.
   Because the job now compiles, it reaches its later steps for the first time: attempt 1 printed
   `Amphora path tests: 46 passed (4 upload-path cases, 39 state-machine vectors, 3 I6 transport vectors)`
   and `drift-control: 2 control(s) ran, 0 skipped, 0 failure(s)`.
-- `verify.sh` runs `./gradlew build`; CI runs `:android:assemble` and `:android:testDebugUnitTest`.
+- `verify.sh` runs `./gradlew build`; CI runs `:android:assemble`, `:android:lintDebug` and
+  `:android:testDebugUnitTest`. The lint step is new on 2026-12-24. Until then the two differed by
+  exactly the check that was red: `./gradlew build` had never been run anywhere, and its lint half
+  reported four errors that compile, pass every JVM test and crash on a device.
 
 A green `verify.sh` therefore does not predict a green run. Check `gh run list` before believing a
 branch is clean.
@@ -240,6 +243,20 @@ branch is clean.
 ---
 
 ## Corrections
+
+**2026-12-24, lane `amphora-main`.** `main` was red again and nothing in the tree had changed: three
+things this workflow borrows from other people were withdrawn.
+
+| What | Said by | Fix |
+|---|---|---|
+| Google stopped serving the SDK package `tools`, which `setup-android@v3` installs by default | run `51552963176`, `android`: `Failed to find package 'tools'` | `setup-android@v4`, with the package list owned by one step |
+| GitHub withdrew the `macos-14` runner | same run, `ios` annotation: `The configuration 'macos-14-arm64-us-default' is not supported`. The job was cancelled before its first step | `macos-15` |
+| quay.io stopped serving `minio/minio` anonymously | run `51554040103`, `android` | versitygw; see [the tusd guide](../guides/tusd-integration.md#image-pins) |
+
+The `ios` job's compiler changed with its runner: run `51554040103` printed `Apple Swift version
+6.1.2` and `Xcode 16.4`, where the text above quotes 5.10 and 15.4 from run `34675666580`. Those
+quotes are of that run's log and stand. **What this pass did not check:** whether the newer CI compiler
+still disagrees with a local 6.3 toolchain in both directions; no Swift toolchain was available.
 
 **2026-09-12, tasklist `140-ci-green-at-the-root`.** § Known divergence was wrong in the only way
 that mattered: it listed two Swift-concurrency errors as current and said the `ios` job never reaches

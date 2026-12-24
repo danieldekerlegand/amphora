@@ -1,6 +1,6 @@
 # Changelog
 
-> **Status:** Live · **Updated:** 2026-09-12 · **Owner:** Daniel DeKerlegand
+> **Status:** Live · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
 
 Notable changes to Amphora. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project intends [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from `0.x`, with
@@ -26,6 +26,24 @@ Two conventions, both consequences of how this repository treats evidence
 ---
 
 ## [Unreleased]
+
+### 2026-12-24
+
+#### Fixed
+
+- **The Android reconciler can adopt a running upload.** It queried the WorkManager tag `amphora-job`,
+  which nothing writes, so every live job was treated as an orphan and driven down the recover path.
+- **The Android manifest declares what the code uses:** `INTERNET`, `ACCESS_NETWORK_STATE`, and the
+  `dataSync` type on WorkManager's foreground service. Without them a host app would have crashed or
+  been refused the network. Found by lint, which had never been run; CI now runs it. Not yet observed
+  on a device.
+- **CI runs again.** Three outside dependencies had been withdrawn: the SDK package `tools`, the
+  `macos-14` runner, and anonymous pulls of MinIO from quay.io.
+
+#### Changed
+
+- The wire harness's S3 server is versitygw (Apache-2.0) instead of MinIO (AGPL-3.0). The Swift
+  driver was edited to match and has not been re-run.
 
 ### 2026-09-12
 

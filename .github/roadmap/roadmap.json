@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T09:34:26+00:00",
+  "updated": "2026-12-24T09:35:08+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -147,7 +147,8 @@
       "title": "resume_data is written but never read or pruned: read it or stop writing",
       "status": "todo",
       "category": "fix",
-      "source": "dead-code-removal §2.1"
+      "source": "dead-code-removal §2.1",
+      "note": "Swift only, for a Mac lane: Kotlin has no such table. Done when: the blob is either consumed through uploadTask(withResumeData:) on the next startTransfer and deleted on use and on every terminal state, or the write path, table and loadResumeData are removed and ios-background-transfer.md §3 with them; a path test covers whichever is chosen. The UI track waits on this item."
     },
     {
       "wave": 2,
@@ -406,12 +407,13 @@
     {
       "id": "amphora-main",
       "status": "active",
-      "item": "fix-android-ci-setup",
+      "item": "fix-android-adopt-tag",
       "harness": "claude-code",
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 1,
-      "updatedAt": "2026-12-24T09:18:30+00:00"
+      "updatedAt": "2026-12-24T09:35:08+00:00",
+      "summary": "Local Android gate now runs here. CI run 51556717488 is in progress for the CI, wire-harness, lint and adopt-tag fixes. fix-resume-data is Swift-only and needs a Mac lane."
     }
   ]
 }

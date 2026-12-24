@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 42 items done** — 20 todo · 5 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:34.*
+**5 of 42 items done** — 20 todo · 5 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:35.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="5 of 42 items done">
 
@@ -18,7 +18,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
 |---|---|---|---|---|---|---|
-| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-ci-setup` | 1 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 09:18 |  |
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-adopt-tag` | 1 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 09:35 | Local Android gate now runs here. CI run 51556717488 is in progress for the CI, wire-harness, lint and adopt-tag fixes. fix-resume-data is Swift-only and needs a Mac lane. |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing
 
@@ -50,7 +50,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 1 | `decide-ci-billing` | Keep the repo public so Actions run, or fix billing<br>*One account-level call covers every private repo: GitHub refuses to start Actions jobs (billing / spending limit).* | decision | unblock | ROADMAP §4 |
 | 2 | `fix-android-ci-setup` | android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)<br>*Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.* | in-progress | fix | run 35023420846 |
 | 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires<br>*Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.* | in-progress | fix | dead-code-undecidable §1.5 |
-| 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing | todo | fix | dead-code-removal §2.1 |
+| 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing<br>*Swift only, for a Mac lane: Kotlin has no such table. Done when: the blob is either consumed through uploadTask(withResumeData:) on the next startTransfer and deleted on use and on every terminal state, or the write path, table and loadResumeData are removed and ios-background-transfer.md §3 with them; a path test covers whichever is chosen. The UI track waits on this item.* | todo | fix | dead-code-removal §2.1 |
 | 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150) | todo | fix | docs/reference/tasklist-ledger.md |
 | 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27) | todo | fix | README.md |
 | 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients | todo | fix | docs/README.md |

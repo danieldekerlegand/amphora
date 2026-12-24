@@ -139,7 +139,8 @@ What remains is that it is only half a gate:
   withdrawn. The second way was observed on 2026-09-12: Docker Hub stopped serving `minio/minio` to
   anonymous pulls at all (`401` for the pinned digest *and* for `latest`, while `tusproject/tusd`
   still answered `200`), which a digest pin cannot protect against because it is access, not content.
-  MinIO now comes from `quay.io` **at the identical digest**. Nothing currently *detects* either kind
+  MinIO then came from `quay.io` **at the identical digest**, until quay.io began answering `401` too
+  (run `51554040103`, 2026-12-24); the harness now uses versitygw from Docker Hub. Nothing currently *detects* either kind
   of withdrawal except a red run.
 - **The integration targets are opt-in.** `AmphoraTusdIntegration` and `TusdIntegrationTest` SKIP
   unless `TUSD_ENDPOINT` is set. Under the repository's own policy a skip is not a pass; in CI it

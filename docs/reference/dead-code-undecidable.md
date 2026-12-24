@@ -185,6 +185,12 @@ hygiene sweep reports, it does not repair — but recorded because it is what th
 | **Consequence** | The Android launch reconciler can never adopt a running job. Every still-live upload looks orphaned and is driven down the recover path instead. This is the Kotlin half of what [`persistence-and-recovery.md`](persistence-and-recovery.md) specifies as the adopt/recover split. |
 | **Coverage** | None. `grep -rn "liveWorkJobIds\|getWorkInfos" android/src/test` returns nothing, and the behaviour needs an instrumented device regardless. |
 
+**Fixed 2026-12-24.** The reconciler now asks for `UploadWorker.tag(job.id)`, once per unfinished job.
+The reading above was right and is now an observation: `ReconcilerAdoptTest` enqueues through
+`UploadWorker`'s own entry points into a real WorkManager database under Robolectric, and against the
+old query both adopt cases fail with `expected:<1> but was:<0>`. The paragraph below was wrong that a
+unit test cannot reach this. It does not show adoption after an OS-initiated relaunch on a device.
+
 **Unverified locally, and doubly so:** there is no JDK on this machine (§3.5), and even with one this
 is WorkManager runtime behaviour that a unit test does not reach. It is filed as a strong reading of
 the code, not as an observed failure. The Swift port is unaffected — its adopt path matches on
