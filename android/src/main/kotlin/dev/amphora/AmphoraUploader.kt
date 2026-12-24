@@ -48,12 +48,7 @@ class AmphoraUploader internal constructor(
     suspend fun retry(id: String) = engine.retry(id)
 
     companion object {
-        @Volatile private var instance: AmphoraUploader? = null
-
-        fun get(context: Context): AmphoraUploader =
-            instance ?: synchronized(this) {
-                instance ?: AmphoraGraph.of(context.applicationContext).uploader.also { instance = it }
-            }
+        fun get(context: Context): AmphoraUploader = AmphoraGraph.of(context).uploader
     }
 }
 

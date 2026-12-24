@@ -1,0 +1,56 @@
+package dev.amphora
+
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+
+/**
+ * One tus 1.0 upload, in memory. It exists to put the engine's *scheduling* under test; whether the
+ * wire format is right is TusdIntegrationTest's question, asked of a real tusd.
+ */
+class FakeTusServer : AutoCloseable {
+    private val web = MockWebServer()
+    private val stored = ByteArrayOutputStream()
+
+    /** Method names in arrival order. */
+    val requests = CopyOnWriteArrayList<String>()
+
+    /** Statuses to answer instead of handling, one per PATCH, in order. */
+    val failPatchesWith = ArrayDeque<Int>()
+
+    val bytes: ByteArray get() = synchronized(stored) { stored.toByteArray() }
+    val endpoint: String get() = web.url("/files/").toString()
+
+    init {
+        web.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request.method!!
+                return synchronized(stored) { handle(request) }.setHeader("Tus-Resumable", "1.0.0")
+            }
+        }
+        web.start()
+    }
+
+    private fun handle(request: RecordedRequest): MockResponse = when (request.method) {
+        "POST" -> MockResponse().setResponseCode(201).setHeader("Location", "/files/one")
+        "HEAD" -> MockResponse().setResponseCode(200).setHeader("Upload-Offset", stored.size())
+        "PATCH" -> {
+            val failure = failPatchesWith.removeFirstOrNull()
+            when {
+                failure != null -> MockResponse().setResponseCode(failure)
+                request.getHeader("Upload-Offset") != stored.size().toString() ->
+                    MockResponse().setResponseCode(409)
+                else -> {
+                    stored.write(request.body.readByteArray())
+                    MockResponse().setResponseCode(204).setHeader("Upload-Offset", stored.size())
+                }
+            }
+        }
+        else -> MockResponse().setResponseCode(204)
+    }
+
+    override fun close() = web.shutdown()
+}

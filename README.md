@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 42 items done** — 20 todo · 5 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:35.*
+**5 of 42 items done** — 19 todo · 6 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:35.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="5 of 42 items done">
 
@@ -57,7 +57,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model | todo | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
 | 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* | in-progress | fix | found by amphora-main; run 51552963176 |
-| 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer) | todo | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
+| 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)<br>*Done when: Kotlin emits the same Schedule effects as Swift in the same order, and a JVM test shows enqueue() putting a worker in WorkManager and that worker completing the upload over HTTP.* | in-progress | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
 | 2 | `fix-android-slice-successor` | An Android slice that ends early returns success and enqueues no successor, so the upload stops | todo | fix | found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached |
 | 2 | `fix-android-retry-deadline` | Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op | todo | fix | found by amphora-main; DefaultUploadEngine.kt runSlice |
 | 2 | `fix-recover-uncreated` | RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck | todo | fix | found by amphora-main; Reconciler step 4b, both ports |

@@ -133,4 +133,5 @@ dependencies {
     // agree with whatever the reconciler asked it, which is how the adopt path stayed dead.
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("androidx.work:work-testing:2.9.1")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

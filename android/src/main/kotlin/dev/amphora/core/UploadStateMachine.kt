@@ -34,7 +34,7 @@ object UploadStateMachine {
                 is UploadEvent.Schedule -> t(
                     job.copy(state = UploadState.PREPARING, updatedAt = now,
                              leaseExpiresAt = now + LEASE_DURATION_MS),
-                    Effect.AcquireLease, emit(job.id, UploadState.PREPARING),
+                    Effect.AcquireLease, Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PREPARING),
                 )
                 else -> noop(job)
             }

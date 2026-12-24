@@ -1,6 +1,7 @@
 package dev.amphora
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.room.Room
 import dev.amphora.core.DefaultUploadEngine
 import dev.amphora.core.EventEmitter
@@ -68,6 +69,19 @@ class AmphoraGraph private constructor(context: Context) {
     class Clock { fun now(): Long = System.currentTimeMillis() }
 
     companion object {
-        fun of(context: Context): AmphoraGraph = AmphoraGraph(context)
+        @Volatile private var instance: AmphoraGraph? = null
+
+        /**
+         * One per process, shared by the host and every worker. A graph per caller would mean a
+         * second reconciler racing the first, and an engine mutex that serialises nothing.
+         */
+        fun of(context: Context): AmphoraGraph =
+            instance ?: synchronized(this) { instance ?: AmphoraGraph(context).also { instance = it } }
+
+        @VisibleForTesting
+        internal fun reset() = synchronized(this) {
+            instance?.run { network.stop(); database.close() }
+            instance = null
+        }
     }
 }

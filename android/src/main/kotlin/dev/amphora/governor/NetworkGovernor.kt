@@ -38,10 +38,17 @@ class NetworkGovernor(context: Context) {
         }
     }
 
-    fun start() = cm.registerNetworkCallback(
-        NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
-        callback,
-    )
+    /**
+     * Reads the current network before subscribing. The callback is asynchronous, and until it
+     * arrived a worker that started the process would see UNAVAILABLE and block its own job.
+     */
+    fun start() {
+        _status.value = classify(cm.activeNetwork?.let(cm::getNetworkCapabilities))
+        cm.registerNetworkCallback(
+            NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
+            callback,
+        )
+    }
 
     fun stop() = cm.unregisterNetworkCallback(callback)
 
