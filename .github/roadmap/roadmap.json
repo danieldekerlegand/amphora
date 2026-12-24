@@ -1,0 +1,337 @@
+{
+  "schemaVersion": "chief.readme-tracker/v0",
+  "project": "amphora",
+  "title": "Amphora — roadmap and loop tracker",
+  "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
+  "updated": "2026-12-23T23:30:00-06:00",
+  "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
+  "waves": [
+    {
+      "id": 0,
+      "theme": "Shipped",
+      "focus": "Phase 1, closed 2026-09-12"
+    },
+    {
+      "id": 1,
+      "theme": "Decisions owed",
+      "focus": "Name, iOS floor, device evidence, CI billing"
+    },
+    {
+      "id": 2,
+      "theme": "Truth and green",
+      "focus": "Android CI drift and the bugs the dead-code pass found"
+    },
+    {
+      "id": 3,
+      "theme": "Vectors assert everything",
+      "focus": "Phase 2: no fixture key goes unread"
+    },
+    {
+      "id": 4,
+      "theme": "CI depth",
+      "focus": "Phase 3: the real-wire test in CI, digest watch"
+    },
+    {
+      "id": 5,
+      "theme": "Device evidence",
+      "focus": "Phases 4–5: real devices, real storage pressure"
+    },
+    {
+      "id": 6,
+      "theme": "React Native and the host app",
+      "focus": "Phase 6, with a UI gauntlet on the sample app"
+    },
+    {
+      "id": 7,
+      "theme": "Release",
+      "focus": "Phase 7: 0.x on npm, Maven Central and SwiftPM"
+    }
+  ],
+  "items": [
+    {
+      "wave": 0,
+      "id": "ci-green-at-root",
+      "title": "CI green at the root: Swift concurrency errors, Room kapt race, MinIO on quay.io",
+      "status": "done",
+      "category": "fix",
+      "source": "completed/140",
+      "doneAt": "2026-09-12"
+    },
+    {
+      "wave": 0,
+      "id": "photos-staged",
+      "title": "Photos assets staged before upload; Kotlin content:// fix; sourceStaging vectors",
+      "status": "done",
+      "category": "fix",
+      "source": "completed/150",
+      "doneAt": "2026-09-12"
+    },
+    {
+      "wave": 0,
+      "id": "real-wire",
+      "title": "Real bytes over the wire on both ports; I6 disk footprint measured",
+      "status": "done",
+      "category": "feature",
+      "source": "completed/120"
+    },
+    {
+      "wave": 0,
+      "id": "vectors-both-ports",
+      "title": "One fixture, read by both ports; Kotlin compiled in CI",
+      "status": "done",
+      "category": "unblock",
+      "source": "completed/100, 110"
+    },
+    {
+      "wave": 0,
+      "id": "roadmap-and-licence",
+      "title": "ROADMAP, CLAUDE.md, CHANGELOG and the MIT licence",
+      "status": "done",
+      "category": "fix",
+      "source": "completed/130"
+    },
+    {
+      "wave": 1,
+      "id": "decide-name",
+      "title": "Pick the real name; check the npm scope and Maven group",
+      "status": "decision",
+      "category": "unblock",
+      "source": "ROADMAP §4"
+    },
+    {
+      "wave": 1,
+      "id": "decide-ios-min-target",
+      "title": "iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002",
+      "status": "decision",
+      "category": "unblock",
+      "source": "ROADMAP §4"
+    },
+    {
+      "wave": 1,
+      "id": "decide-device-automation",
+      "title": "Device evidence: device farm, tethered runner, or by hand per OS major",
+      "status": "decision",
+      "category": "unblock",
+      "source": "ROADMAP §4"
+    },
+    {
+      "wave": 1,
+      "id": "decide-ci-billing",
+      "title": "Keep the repo public so Actions run, or fix billing",
+      "status": "decision",
+      "category": "unblock",
+      "source": "ROADMAP §4",
+      "note": "One account-level call covers every private repo: GitHub refuses to start Actions jobs (billing / spending limit)."
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-ci-setup",
+      "title": "android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)",
+      "status": "todo",
+      "category": "fix",
+      "source": "run 35023420846"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-adopt-tag",
+      "title": "The Android reconciler queries a WorkManager tag nothing writes; adopt never fires",
+      "status": "todo",
+      "category": "fix",
+      "source": "dead-code-undecidable §1.5"
+    },
+    {
+      "wave": 2,
+      "id": "fix-resume-data",
+      "title": "resume_data is written but never read or pruned: read it or stop writing",
+      "status": "todo",
+      "category": "fix",
+      "source": "dead-code-removal §2.1"
+    },
+    {
+      "wave": 2,
+      "id": "fix-ledger-stale",
+      "title": "Regenerate the tasklist ledger (missing 140 and 150)",
+      "status": "todo",
+      "category": "fix",
+      "source": "docs/reference/tasklist-ledger.md"
+    },
+    {
+      "wave": 2,
+      "id": "fix-readme-status",
+      "title": "README Status still says the CI gate is red (2026-08-27)",
+      "status": "todo",
+      "category": "fix",
+      "source": "README.md"
+    },
+    {
+      "wave": 2,
+      "id": "write-adr-0001",
+      "title": "ADR-0001: adopt the resumable-upload protocol, build the clients",
+      "status": "todo",
+      "category": "fix",
+      "source": "docs/README.md"
+    },
+    {
+      "wave": 2,
+      "id": "kotlin-concurrency-model",
+      "title": "Write down the Kotlin port's concurrency model",
+      "status": "todo",
+      "category": "fix",
+      "source": "ROADMAP §4"
+    },
+    {
+      "wave": 2,
+      "id": "register-row",
+      "title": "A rosetta COMPETITORS row and watch queries (tus clients, Uppy)",
+      "status": "todo",
+      "category": "fix",
+      "source": "rosetta watchlist.json"
+    },
+    {
+      "wave": 3,
+      "id": "vectors-expect-keys",
+      "title": "Ten fixture expect keys read by neither port: assert or delete each",
+      "status": "todo",
+      "category": "unblock",
+      "source": "conformance-vectors §3.1"
+    },
+    {
+      "wave": 3,
+      "id": "vectors-effects-order",
+      "title": "Assert all eleven effects and their order, not two",
+      "status": "todo",
+      "category": "unblock",
+      "source": "conformance-vectors §3.2"
+    },
+    {
+      "wave": 3,
+      "id": "vectors-invariants",
+      "title": "Give I2, I3, I5, I8, I9 a vector or a named owning suite",
+      "status": "todo",
+      "category": "unblock",
+      "source": "conformance-vectors §3.3"
+    },
+    {
+      "wave": 4,
+      "id": "swift-wire-in-ci",
+      "title": "Run the Swift real-wire SIGKILL-resume test in CI",
+      "status": "todo",
+      "category": "unblock",
+      "source": "ROADMAP Phase 3"
+    },
+    {
+      "wave": 4,
+      "id": "digest-pin-watch",
+      "title": "A scheduled check that fails loudly when a pinned image digest stops resolving",
+      "status": "todo",
+      "category": "unblock",
+      "source": "ROADMAP Phase 3"
+    },
+    {
+      "wave": 4,
+      "id": "storage-low-fastpath",
+      "title": "Android storage-low/ok broadcast fast path beside the poll",
+      "status": "todo",
+      "category": "feature",
+      "source": "StorageGovernor.kt:97"
+    },
+    {
+      "wave": 5,
+      "id": "device-android15-datasync",
+      "title": "Device: Android 15 dataSync 6 h budget, local file",
+      "status": "blocked",
+      "category": "feature",
+      "source": "ROADMAP Phase 4",
+      "note": "Needs hardware"
+    },
+    {
+      "wave": 5,
+      "id": "device-ios-native",
+      "title": "Device: iOS 17+ native resumable transport",
+      "status": "blocked",
+      "category": "feature",
+      "source": "ROADMAP Phase 4",
+      "note": "Needs hardware"
+    },
+    {
+      "wave": 5,
+      "id": "device-ios-photos",
+      "title": "Device: iOS Photos asset",
+      "status": "blocked",
+      "category": "feature",
+      "source": "ROADMAP Phase 4",
+      "note": "Needs hardware"
+    },
+    {
+      "wave": 5,
+      "id": "device-android-nonseek",
+      "title": "Device: Android non-seekable content://",
+      "status": "blocked",
+      "category": "feature",
+      "source": "ROADMAP Phase 4",
+      "note": "Needs hardware"
+    },
+    {
+      "wave": 5,
+      "id": "device-remaining-cells",
+      "title": "The other 36 environment-matrix cells",
+      "status": "parked",
+      "category": "feature",
+      "source": "ROADMAP Phase 4"
+    },
+    {
+      "wave": 5,
+      "id": "storage-pressure-repro",
+      "title": "Reproduce the Caches-reclamation corruption, then show amphora survives it",
+      "status": "blocked",
+      "category": "feature",
+      "source": "ROADMAP Phase 5",
+      "note": "Needs hardware"
+    },
+    {
+      "wave": 6,
+      "id": "rn-native-bindings",
+      "title": "Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle",
+      "status": "todo",
+      "category": "feature",
+      "source": "ROADMAP Phase 6"
+    },
+    {
+      "id": "rn-sample-host-app",
+      "title": "Sample RN host app: queue, per-job state, storage and network governors, controls",
+      "status": "todo",
+      "category": "feature",
+      "source": "ROADMAP Phase 6",
+      "note": "Doubles as the device-evidence harness (captures each matrix cell's fields). No transfer logic in JS.",
+      "target": 9,
+      "wave": 6
+    },
+    {
+      "id": "host-app-wow",
+      "title": "Host app UI gauntlet until the judge is wowed",
+      "status": "todo",
+      "category": "feature",
+      "source": "owner request 2026-12-23",
+      "target": 9,
+      "wave": 6
+    },
+    {
+      "wave": 7,
+      "id": "publish-0x",
+      "title": "Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry",
+      "status": "blocked",
+      "category": "feature",
+      "source": "ROADMAP Phase 7",
+      "note": "Waits on decide-name"
+    },
+    {
+      "wave": 7,
+      "id": "swift-transport-dedup",
+      "title": "Deduplicate the two Swift transports' control plane",
+      "status": "parked",
+      "category": "replace",
+      "source": "dead-code-removal §2.4"
+    }
+  ],
+  "loops": []
+}

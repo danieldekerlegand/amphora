@@ -2,6 +2,82 @@
 
 > **Status:** Draft · **Updated:** 2026-08-27 · **Owner:** Daniel DeKerlegand
 
+<!-- roadmap:start -->
+<!-- Rendered from .github/roadmap/roadmap.json by scripts/roadmap-tracker.mjs; do not edit by hand. -->
+## Amphora — roadmap and loop tracker
+
+A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
+
+**5 of 34 items done** — 17 todo · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-23 23:30.*
+
+<img src=".github/roadmap/overall.svg" width="640" alt="5 of 34 items done">
+
+*One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
+
+### Where things stand
+
+*No loop is running on this repo.* Next up: fix the android CI setup step, then the WorkManager adopt tag and resume_data.
+
+**Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing
+
+**Recently done:** `ci-green-at-root` (2026-09-12) · `photos-staged` (2026-09-12)
+
+| Wave | Theme | Focus | Progress |
+|---|---|---|---|
+| 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
+| 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="0 of 4"> 0 / 4 |
+| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 8"> 0 / 8 |
+| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="0 of 3"> 0 / 3 |
+| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
+| 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 6"> 0 / 6 |
+| 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6.svg" width="220" alt="0 of 3"> 0 / 3 |
+| 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7.svg" width="220" alt="0 of 2"> 0 / 2 |
+
+<details><summary><b>Every item, by wave</b></summary>
+
+| Wave | Item | What | Status | Category | Comes from |
+|---|---|---|---|---|---|
+| 0 | `ci-green-at-root` | CI green at the root: Swift concurrency errors, Room kapt race, MinIO on quay.io | done | fix | completed/140 |
+| 0 | `photos-staged` | Photos assets staged before upload; Kotlin content:// fix; sourceStaging vectors | done | fix | completed/150 |
+| 0 | `real-wire` | Real bytes over the wire on both ports; I6 disk footprint measured | done | feature | completed/120 |
+| 0 | `vectors-both-ports` | One fixture, read by both ports; Kotlin compiled in CI | done | unblock | completed/100, 110 |
+| 0 | `roadmap-and-licence` | ROADMAP, CLAUDE.md, CHANGELOG and the MIT licence | done | fix | completed/130 |
+| 1 | `decide-name` | Pick the real name; check the npm scope and Maven group | decision | unblock | ROADMAP §4 |
+| 1 | `decide-ios-min-target` | iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 | decision | unblock | ROADMAP §4 |
+| 1 | `decide-device-automation` | Device evidence: device farm, tethered runner, or by hand per OS major | decision | unblock | ROADMAP §4 |
+| 1 | `decide-ci-billing` | Keep the repo public so Actions run, or fix billing<br>*One account-level call covers every private repo: GitHub refuses to start Actions jobs (billing / spending limit).* | decision | unblock | ROADMAP §4 |
+| 2 | `fix-android-ci-setup` | android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift) | todo | fix | run 35023420846 |
+| 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires | todo | fix | dead-code-undecidable §1.5 |
+| 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing | todo | fix | dead-code-removal §2.1 |
+| 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150) | todo | fix | docs/reference/tasklist-ledger.md |
+| 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27) | todo | fix | README.md |
+| 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients | todo | fix | docs/README.md |
+| 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model | todo | fix | ROADMAP §4 |
+| 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
+| 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each | todo | unblock | conformance-vectors §3.1 |
+| 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two | todo | unblock | conformance-vectors §3.2 |
+| 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite | todo | unblock | conformance-vectors §3.3 |
+| 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |
+| 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving | todo | unblock | ROADMAP Phase 3 |
+| 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll | todo | feature | StorageGovernor.kt:97 |
+| 5 | `device-android15-datasync` | Device: Android 15 dataSync 6 h budget, local file<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
+| 5 | `device-ios-native` | Device: iOS 17+ native resumable transport<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
+| 5 | `device-ios-photos` | Device: iOS Photos asset<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
+| 5 | `device-android-nonseek` | Device: Android non-seekable content://<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
+| 5 | `device-remaining-cells` | The other 36 environment-matrix cells | parked | feature | ROADMAP Phase 4 |
+| 5 | `storage-pressure-repro` | Reproduce the Caches-reclamation corruption, then show amphora survives it<br>*Needs hardware* | blocked | feature | ROADMAP Phase 5 |
+| 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle | todo | feature | ROADMAP Phase 6 |
+| 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Doubles as the device-evidence harness (captures each matrix cell's fields). No transfer logic in JS.* | todo | feature | ROADMAP Phase 6 |
+| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed | todo | feature | owner request 2026-12-23 |
+| 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
+| 7 | `swift-transport-dedup` | Deduplicate the two Swift transports' control plane | parked | replace | dead-code-removal §2.4 |
+
+</details>
+
+*Loops: update `.github/roadmap/roadmap.json` with `node scripts/roadmap-tracker.mjs set|round|loop …`, re-render, and commit the state, the SVGs and this README together. `--check` fails when this section is stale.*
+<!-- roadmap:end -->
+
+
 A resumable, backgroundable, storage-aware and network-aware uploader for very large files,
 across **React Native · iOS/Swift · Android/Kotlin · web**.
 
