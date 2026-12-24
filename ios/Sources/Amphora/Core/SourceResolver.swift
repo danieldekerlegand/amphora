@@ -12,8 +12,23 @@ public actor SourceResolver {
     private let storage: StorageGovernor
     private let photos: any PhotosAssetSource
 
+    private let flush: @Sendable (URL) async throws -> Void
+
     public init(storage: StorageGovernor, photos: any PhotosAssetSource = SystemPhotosAssetSource()) {
+        self.init(storage: storage, photos: photos) { copy in
+            let handle = try FileHandle(forUpdating: copy)
+            defer { try? handle.close() }
+            try handle.synchronize()
+        }
+    }
+
+    /// `flush` puts a finished copy on disk.
+    public init(
+        storage: StorageGovernor, photos: any PhotosAssetSource,
+        flush: @escaping @Sendable (URL) async throws -> Void
+    ) {
         self.storage = storage
+        self.flush = flush
         self.photos = photos
     }
 
@@ -66,8 +81,7 @@ public actor SourceResolver {
         return probe.fingerprint == job.fingerprint
     }
 
-    /// The recorded copy, if it is all there. It was not flushed to disk, so a power cut can have
-    /// shortened it.
+    /// The recorded copy, if it is all there.
     private static func stagedCopy(_ job: UploadJob) -> URL? {
         guard let path = job.stagedPath,
               let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
@@ -85,7 +99,10 @@ public actor SourceResolver {
             throw TransportError.remainderStagingDenied(needed: job.sizeBytes)
         }
         let localId = String(job.sourceUri.dropFirst("ph://".count))
-        return try await storage.exportPhotosAsset(localId, jobId: job.id)
+        let copy = try await storage.exportPhotosAsset(localId, jobId: job.id)
+        // Before the row names it, or a power cut could leave a row that trusts a copy never written.
+        try await flush(copy)
+        return copy
     }
 
     public struct Probe: Sendable {

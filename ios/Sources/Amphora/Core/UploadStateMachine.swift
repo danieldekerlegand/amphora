@@ -52,14 +52,7 @@ public enum UploadStateMachine {
         case .preparing:
             switch event {
             case let .sourceResolved(size, fingerprint, stagedPath):
-                var j = job
-                j.state = .creating
-                j.sizeBytes = size
-                j.fingerprint = fingerprint
-                j.stagedPath = stagedPath
-                if stagedPath != nil { j.sourceKind = .stagedCopy }
-                j.updatedAt = now
-                return t(j, .emit(jobId: job.id, state: .creating))
+                return t(resolved(job, size, fingerprint, stagedPath, now), .emit(jobId: job.id, state: .creating))
             case .sourceMissing:
                 return fail(job, .sourceGone, "source no longer readable", now)
             case .spaceDenied:
@@ -78,6 +71,9 @@ public enum UploadStateMachine {
         // server resource that can never be resumed *or* deleted.
         case .creating:
             switch event {
+            // Prepared again after a process death. The copy may have been remade, at another size.
+            case let .sourceResolved(size, fingerprint, stagedPath):
+                return t(resolved(job, size, fingerprint, stagedPath, now))
             case let .remoteCreated(url, expiresAt):
                 var j = job
                 j.state = .uploading
@@ -212,6 +208,19 @@ public enum UploadStateMachine {
     /// an offset that has not moved, so a timestamp cannot tell headway from a server accepting nothing.
     private static func attemptsAfter(_ job: UploadJob, _ serverOffset: Int64) -> Int {
         serverOffset > job.serverOffset ? 0 : job.attemptCount
+    }
+
+    private static func resolved(
+        _ job: UploadJob, _ size: Int64, _ fingerprint: String, _ stagedPath: String?, _ now: Date
+    ) -> UploadJob {
+        var j = job
+        j.state = .creating
+        j.sizeBytes = size
+        j.fingerprint = fingerprint
+        j.stagedPath = stagedPath
+        if stagedPath != nil { j.sourceKind = .stagedCopy }
+        j.updatedAt = now
+        return j
     }
 
     private static func classify(

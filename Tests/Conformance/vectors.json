@@ -355,6 +355,30 @@
         "effects": ["SCHEDULE_RETRY:+4000", "EMIT:RETRY_WAIT"] }
     },
     {
+      "id": "auth-after-progress",
+      "spec": "§3 AUTH: progress clears an earlier refusal",
+      "given": { "state": "UPLOADING", "attemptCount": 0, "errorClass": "AUTH" },
+      "event": { "type": "TransportError", "errorClass": "AUTH", "detail": "401" },
+      "expect": { "state": "RETRY_WAIT", "attemptCount": 1, "errorClass": "AUTH",
+        "effects": ["SCHEDULE_RETRY:+2000", "EMIT:RETRY_WAIT"] }
+    },
+    {
+      "id": "transient-after-progress",
+      "spec": "§3 AUTH: a refusal that progress cleared is not remembered",
+      "given": { "state": "UPLOADING", "attemptCount": 0, "errorClass": "AUTH" },
+      "event": { "type": "TransportError", "errorClass": "TRANSIENT", "detail": "503" },
+      "expect": { "state": "RETRY_WAIT", "attemptCount": 1, "errorClass": "TRANSIENT",
+        "effects": ["SCHEDULE_RETRY:+2000", "EMIT:RETRY_WAIT"] }
+    },
+    {
+      "id": "creating-source-resolved-again",
+      "spec": "§2 transition table: CREATING + SourceResolved, after a process death",
+      "given": { "state": "CREATING", "sizeBytes": 1000, "stagedPath": "/staged/vector" },
+      "event": { "type": "SourceResolved", "sizeBytes": 1007, "fingerprint": "sha256:test", "stagedPath": "/staged/again" },
+      "expect": { "state": "CREATING", "sizeBytes": 1007, "fingerprint": "sha256:test", "stagedPath": "/staged/again",
+        "effects": [] }
+    },
+    {
       "id": "attempts-spent",
       "spec": "§3: the host's own maxAttempts, not a constant",
       "given": { "state": "UPLOADING", "attemptCount": 2, "maxAttempts": 3 },

@@ -76,6 +76,7 @@ class InvariantsTest {
         { throw SourceResolver.NonSeekableSourceException(it, IOException("ESPIPE")) }
     private var openStream: () -> InputStream = { ByteArrayInputStream(content) }
 
+    private var onFlush: () -> Unit = {}
     private var statedSize = content.size.toLong()
 
     private val recorder = object : EventEmitter {
@@ -103,7 +104,7 @@ class InvariantsTest {
 
     private fun engineOver(dao: UploadDao) = DefaultUploadEngine(
         context, dao, TusTransport(OkHttpClient()), storage,
-        NetworkGovernor(context).also { it.start() }, SourceResolver(context, provider), recorder,
+        NetworkGovernor(context).also { it.start() }, SourceResolver(context, provider, flush = { onFlush() }), recorder,
     ).also { it.openForCommands() }
 
     @After
@@ -433,6 +434,39 @@ class InvariantsTest {
         slice()
         assertEquals(UploadState.RETRY_WAIT, state())
         assertEquals(emptyList<String>(), server.requests.toList())
+    }
+
+    /** A power cut leaves an unflushed copy at full length and empty, which nothing could tell from a good one. */
+    @Test
+    fun aCopyIsOnDiskBeforeTheRowNamesIt() = runBlocking {
+        insertStaged()
+        val seen = CopyOnWriteArrayList<Pair<Long, String?>>()
+        onFlush = { runBlocking { seen += staged().single().length() to database.uploads().get("job")!!.stagedPath } }
+        slice()
+        assertEquals(listOf(content.size.toLong() to null), seen.toList())
+        assertEquals(UploadState.COMPLETED, state())
+    }
+
+    @Test
+    fun aHostsMaxAttemptsReachesTheMachine() = runBlocking {
+        val id = engine.enqueue(UploadRequest(sourceFile().toURI().toString(), server.endpoint, "a/b", maxAttempts = 1))
+        server.failPatchesWith += 503
+        slice(id)
+        assertEquals(UploadState.FAILED, state(id))
+    }
+
+    /** Killed while creating, and its copy remade at another size: the row and the remote must agree on it. */
+    @Test
+    fun aCopyRemadeWhileCreatingIsMeasuredAgain() = runBlocking {
+        insertStaged()
+        val dao = database.uploads()
+        dao.update(dao.get("job")!!.copy(state = UploadState.CREATING, sizeBytes = content.size - 7L,
+            sourceKind = SourceKind.STAGED_COPY, stagedPath = storage.stagingDir().resolve("job.part").path))
+        statedSize = content.size - 7L
+        dao.update(dao.get("job")!!.copy(fingerprint = SourceResolver(context, provider).probe("content://test/job").fingerprint))
+        slice()
+        assertEquals(UploadState.COMPLETED, state())
+        assertEquals(listOf(content.size.toLong()), server.createdSizes.toList())
     }
 
     /** Cut short, by a power cut say, or gone. The original can still stand in until the remote exists. */

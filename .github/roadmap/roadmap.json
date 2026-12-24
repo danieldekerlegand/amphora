@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T22:14:02+00:00",
+  "updated": "2026-12-24T22:31:02+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -757,6 +757,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 10 at c76b0fd: a kept copy is trusted on existence alone"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 11 at 2464510: Kotlin: an unflushed copy can be full-length zeros after a power cut"
         }
       ]
     },
@@ -1514,6 +1521,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 10 at c76b0fd: 401, 503, 401 never trips the rule"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean; no row for a refusal after progress"
         }
       ]
     },
@@ -1521,10 +1535,10 @@
       "wave": 2,
       "id": "fix-max-attempts-ignored",
       "title": "UploadRequest.maxAttempts has no effect",
-      "status": "in-progress",
+      "status": "review",
       "category": "fix",
       "source": "critic round 4, amphora-main",
-      "note": "Done when: a job fails after the host's maxAttempts consecutive failures on both ports, by a shared row, with 12 as the default.",
+      "note": "Rounds 9 to 11 clean on both ports, with a shared row and a test from enqueue on Kotlin. Remaining gap: a green ios job, which fix-ios-native-wire holds red.",
       "rounds": [
         {
           "at": "2026-12-24T22:14:01+00:00",
@@ -1532,6 +1546,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 10 at c76b0fd: clean"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean; no test from enqueue to the row"
         }
       ]
     },
@@ -1621,6 +1642,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 10 at c76b0fd: a dead process's remainder stays through the backoff"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean"
         }
       ]
     },
@@ -1639,6 +1667,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 10 at c76b0fd: a provider that corrects itself, and an empty copy"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: a copy remade in CREATING at a new size fails the job"
         }
       ]
     },
@@ -1663,7 +1698,7 @@
       "wave": 2,
       "id": "fix-android-resume-races-pause",
       "title": "Android: a pause's cancel can remove the worker a racing resume just queued",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 9, M2",
       "note": "Done when: a resume that commits between a pause's row write and its work cancellation still ends with a worker queued, by a deterministic test.",
@@ -1674,8 +1709,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 10 at c76b0fd: clean"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean; the resume may wait out the old backoff"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T22:27:19+00:00"
     },
     {
       "wave": 2,
@@ -1684,6 +1727,23 @@
       "status": "todo",
       "category": "fix",
       "source": "Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath"
+    },
+    {
+      "wave": 3,
+      "id": "fix-android-understated-seekable",
+      "title": "Android: a seekable provider that understates its size is uploaded short and reported complete",
+      "status": "todo",
+      "category": "fix",
+      "source": "Critic round 11"
+    },
+    {
+      "wave": 3,
+      "id": "decide-short-copy",
+      "title": "Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?",
+      "status": "decision",
+      "category": "unblock",
+      "source": "Critic round 11",
+      "note": "Today the copy wins, as fix-android-staged-size asks, because providers misstate sizes. The cost: a writer that dies halfway looks the same as a provider that overstated. Failing whenever the copy is shorter would be safe but would reject honest overstaters."
     }
   ],
   "loops": [

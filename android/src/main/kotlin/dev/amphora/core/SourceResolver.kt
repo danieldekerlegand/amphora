@@ -9,6 +9,7 @@ import dev.amphora.model.UploadJob
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -29,6 +30,7 @@ import kotlinx.coroutines.ensureActive
 class SourceResolver(
     private val context: Context,
     private val content: ContentSource = AndroidContentSource(context),
+    private val flush: (FileDescriptor) -> Unit = { it.sync() },
 ) {
 
     /** Throws when the source is missing or its size cannot be learned: a guess of 0 "uploads" nothing. */
@@ -89,7 +91,7 @@ class SourceResolver(
         return content.openSeekable(job.sourceUri)
     }
 
-    /** The recorded copy, if it is all there. It was not flushed to disk, so a power cut can have shortened it. */
+    /** The recorded copy, if it is all there. */
     private fun stagedCopy(job: UploadJob): File? =
         job.stagedPath?.let(::File)?.takeIf { it.isFile && it.length() == job.sizeBytes }
 
@@ -110,6 +112,9 @@ class SourceResolver(
                         // What a pipe whose writer died looks like.
                         if (copied == 0L && job.sizeBytes > 0) throw IOException("the source is empty: ${job.sourceUri}")
                         target.setLength(copied)
+                        // Before the row names it. The reservation gave the file its full length at once, so
+                        // after a power cut a copy still in memory would be all there, and all zeros.
+                        flush(target.fd)
                     }
                 }
                 reservation.file

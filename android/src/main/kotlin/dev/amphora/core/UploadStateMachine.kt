@@ -49,17 +49,7 @@ object UploadStateMachine {
             }
 
             UploadState.PREPARING -> when (event) {
-                is UploadEvent.SourceResolved -> t(
-                    job.copy(
-                        state = UploadState.CREATING,
-                        sizeBytes = event.sizeBytes,
-                        fingerprint = event.fingerprint,
-                        stagedPath = event.stagedPath,
-                        sourceKind = if (event.stagedPath != null) SourceKind.STAGED_COPY else job.sourceKind,
-                        updatedAt = now,
-                    ),
-                    emit(job.id, UploadState.CREATING),
-                )
+                is UploadEvent.SourceResolved -> t(resolved(job, event, now), emit(job.id, UploadState.CREATING))
                 is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.SpaceDenied -> block(job, BlockReason.STORAGE_LOW, now)
                 is UploadEvent.TransportError -> classify(job, event, now)
@@ -71,6 +61,8 @@ object UploadStateMachine {
             // I2: uploadUrl is persisted here, before a single byte is sent. Violating this
             // orphans a server resource that can never be resumed *or* deleted.
             UploadState.CREATING -> when (event) {
+                // Prepared again after a process death. The copy may have been remade, at another size.
+                is UploadEvent.SourceResolved -> t(resolved(job, event, now))
                 is UploadEvent.RemoteCreated -> t(
                     job.copy(
                         state = UploadState.UPLOADING,
@@ -181,6 +173,15 @@ object UploadStateMachine {
     }
 
     // ---- helpers -------------------------------------------------------------
+
+    private fun resolved(job: UploadJob, event: UploadEvent.SourceResolved, now: Long) = job.copy(
+        state = UploadState.CREATING,
+        sizeBytes = event.sizeBytes,
+        fingerprint = event.fingerprint,
+        stagedPath = event.stagedPath,
+        sourceKind = if (event.stagedPath != null) SourceKind.STAGED_COPY else job.sourceKind,
+        updatedAt = now,
+    )
 
     /**
      * The budget counts consecutive failures without progress: any byte the server newly holds

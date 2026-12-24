@@ -101,6 +101,7 @@ Formally, as `(state, event) → state'`:
 | — | `Enqueue` | `PENDING` | insert row, assign client `id` |
 | `PENDING` | `Schedule` | `PREPARING` | acquire lease (§4, I8), start a runner |
 | `PREPARING` | `SourceResolved` | `CREATING` | persist `fingerprint`, `sizeBytes`, `stagedPath?` |
+| `CREATING` | `SourceResolved` | `CREATING` | persist them again: a process death can mean a second copy, of another size |
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
 | `PREPARING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
 | `PENDING`, `PREPARING` | `Blocked(reason)`, `Pause` | `BLOCKED(reason)`, `PAUSED` | abort attempt, keep record |

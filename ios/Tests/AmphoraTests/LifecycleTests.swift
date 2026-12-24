@@ -19,6 +19,7 @@ extension UploadPathTests {
         ("retry runs a failed job again", retryRuns),
         ("completion waits for the server's own count", completionIsConfirmed),
         ("launch: a finished copy is uploaded, not made again", finishedCopySurvivesRelaunch),
+        ("a copy is on disk before the row names it", copyIsFlushedFirst),
         ("launch: a damaged copy is made again, or not used", damagedCopyIsNotSent),
         ("launch: a dead process's remainder is deleted", leftoverRemainderIsDeleted),
         ("iOS 16: a refused confirmation keeps no remainder", refusedConfirmationKeepsNoRemainder),
@@ -451,6 +452,13 @@ extension UploadPathTests {
         await f.storage.release(jobId: id)
     }
 
+    private static func copyIsFlushedFirst() async throws {
+        let f = try Fixture(logsFlush: true)
+        let id = try await f.engine.enqueue(f.request("ph://asset"))
+        try await f.expect(id, .uploading, calls: ["export", "flush 10", "create", "head", "append:0"])
+        await f.storage.release(jobId: id)
+    }
+
     private static func damagedCopyIsNotSent() async throws {
         for (left, created) in [("012", false), ("012", true), (nil, false), (nil, true)] {
             let f = try Fixture()
@@ -805,12 +813,17 @@ private struct Fixture: Sendable {
     let emitted = Emitted()
     let content = Data("0123456789".utf8)
 
-    init(photoEstimate: Int64 = 10, spare: Int64? = nil, now: @escaping @Sendable () -> Date = { Date() }) throws {
+    init(
+        photoEstimate: Int64 = 10, spare: Int64? = nil, logsFlush: Bool = false,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) throws {
         store = try UploadPathTests.temporaryStore()
         source = try UploadPathTests.temporaryFile(contents: content)
         photos = ScriptedPhotos(estimate: photoEstimate, bytes: content, log: transport.log)
         storage = UploadPathTests.governor(spare: spare, photos: photos)
-        engine = UploadPathTests.makeEngine(store: store, transport: transport, storage: storage, photos: photos, emitter: emitted, now: now)
+        engine = UploadPathTests.makeEngine(store: store, transport: transport, storage: storage, photos: photos, emitter: emitted, now: now) { [transport] copy in
+            if logsFlush { await transport.log.record("flush \(try Data(contentsOf: copy).count)") }
+        }
     }
 
     func request(_ uri: String? = nil) -> UploadRequest {
