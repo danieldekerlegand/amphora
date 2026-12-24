@@ -110,6 +110,9 @@ it proves considerably less than a reader would assume:
 - **Five of the nine invariants have no vector**: I2 (persist before you act — documented *by* a
   vector rather than verified by one), I3, I5, I8 (the durable lease), I9.
 
+**2026-12-24: the Kotlin half of all three is done.** The list above is now true of Swift only; §3 of
+that document says which key, effect and invariant each port defends. The phase stays open.
+
 This is the phase where "the vectors exist" becomes "the vectors bind". Note the direction of the
 one-way door: the counts (40 / 39 / 1 / 3) live in both ports' test code, not in the fixture, so
 adding a vector deliberately requires touching both ports.

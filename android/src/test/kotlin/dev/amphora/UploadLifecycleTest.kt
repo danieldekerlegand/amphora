@@ -46,10 +46,7 @@ class UploadLifecycleTest {
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val online = ShadowNetworkCapabilities.newInstance()
-        shadowOf(online).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, online)
+        goOnline(context)
     }
 
     @After
@@ -245,4 +242,12 @@ class UploadLifecycleTest {
         }
         return dao.get(id)!!
     }
+}
+
+/** Robolectric starts with an active network that has no capabilities, which the governor reads as offline. */
+internal fun goOnline(context: Context) {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val online = ShadowNetworkCapabilities.newInstance()
+    shadowOf(online).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, online)
 }

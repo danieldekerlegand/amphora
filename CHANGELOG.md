@@ -51,8 +51,15 @@ Two conventions, both consequences of how this repository treats evidence
 - **CI runs again.** Three outside dependencies had been withdrawn: the SDK package `tools`, the
   `macos-14` runner, and anonymous pulls of MinIO from quay.io.
 
+- **A failed Android upload from an unseekable source can be retried.** Failure deleted the staged copy
+  but the job kept pointing at it, so every retry ended in `SOURCE_GONE`. Swift has the same transition
+  and is not fixed yet.
+- **Android byte progress is coalesced** to one event per second per job plus a final flush (I9).
+
 #### Changed
 
+- **The shared vectors state every effect, in order.** Kotlin now fails on any fixture key it does not
+  assert, and `InvariantsTest` defends I2, I3, I5, I8 and I9. Swift's half is still to do.
 - The wire harness's S3 server is versitygw (Apache-2.0) instead of MinIO (AGPL-3.0). The Swift
   driver was edited to match and has not been re-run.
 

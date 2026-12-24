@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 49 items done** — 20 todo · 11 in-progress · 4 decision owed · 7 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:50.*
+**5 of 49 items done** — 17 todo · 14 in-progress · 4 decision owed · 7 blocked · 2 parked · 5 done. *Updated 2026-12-24 17:34.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="5 of 49 items done">
 
@@ -18,7 +18,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
 |---|---|---|---|---|---|---|
-| Android CI + adopt tag + resume_data, then wave 3 vectors | ⏸ paused | `fix-android-adopt-tag` | 1 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 09:50 | Paused by the operator after critic round 1. Its findings are fixed on Kotlin; local JVM suite, wire, drift and lint green. Next: dispatch CI at the new head, then critic round 2. Swift halves wait for a Mac lane. |
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-retry-deadline` | 2 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 17:26 | Resumed by the operator. CI at the new head, then critic round 2. |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing
 
@@ -68,11 +68,11 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-gates-never-clear` | Only a relaunch re-evaluates gates on either port, so a BLOCKED upload does not resume when the network returns | todo | fix | found by amphora-main; reevaluateGates |
 | 2 | `fix-android-lease-renewal` | The 120 s lease is never renewed during an 8-minute slice, so I8 lapses mid-transfer | todo | fix | found by amphora-main; UploadWorker LEASE_MS |
 | 2 | `fix-preparing-blocked` | PREPARING ignores Blocked and Pause on both ports, so a gate refused before creation strands the job | todo | fix | found by amphora-main; PREPARING + Blocked, both ports |
-| 2 | `fix-swift-retry-parity` | Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget<br>*Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, offsetAdvanced stamps serverOffsetAt only when the offset grew, and new shared vectors cover both and pass on both ports.* | todo | fix | found by amphora-main, critic round 1 |
+| 2 | `fix-swift-retry-parity` | Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget<br>*Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) offsetAdvanced stamps serverOffsetAt only when the offset grew, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), and new shared vectors cover 1 and 2 on both ports.* | todo | fix | found by amphora-main, critic round 1 |
 | 2 | `fix-android-stale-snapshot` | Android: a pause issued during launch recovery can be overridden, and full-row writes can race lease updates | todo | fix | found by amphora-main |
-| 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each | todo | unblock | conformance-vectors §3.1 |
-| 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two | todo | unblock | conformance-vectors §3.2 |
-| 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite | todo | unblock | conformance-vectors §3.3 |
+| 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each<br>*Done when: on both ports an expect or given key the test does not know fails the suite, and every expect key in vectors.json is asserted or removed with its reason. Kotlin half here; Swift half for a Mac lane.* | in-progress | unblock | conformance-vectors §3.1 |
+| 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two<br>*Done when: every reduced row states its whole ordered effect list with arguments, both ports compare it exactly, and every effect a port can emit appears in at least one row. Kotlin half here; Swift half for a Mac lane.* | in-progress | unblock | conformance-vectors §3.2 |
+| 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite<br>*Done when: I2, I3, I5, I8 and I9 each have a shared vector or a named suite that goes red when the invariant is broken, on both ports, and conformance-vectors.md §3.3 names it. Kotlin owner: InvariantsTest. Swift half for a Mac lane.* | in-progress | unblock | conformance-vectors §3.3 |
 | 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |
 | 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving | todo | unblock | ROADMAP Phase 3 |
 | 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll | todo | feature | StorageGovernor.kt:97 |

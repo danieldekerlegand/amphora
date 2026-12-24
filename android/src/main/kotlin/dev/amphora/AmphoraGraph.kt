@@ -3,6 +3,7 @@ package dev.amphora
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import androidx.room.Room
+import dev.amphora.core.CoalescingEmitter
 import dev.amphora.core.DefaultUploadEngine
 import dev.amphora.core.EventEmitter
 import dev.amphora.core.Reconciler
@@ -34,11 +35,11 @@ class AmphoraGraph private constructor(context: Context) {
     private val storage = StorageGovernor(appContext)
     private val transport = TusTransport(OkHttpClient())
     private val sources = SourceResolver(appContext)
-    private val emitter = object : EventEmitter {
+    private val emitter = CoalescingEmitter(object : EventEmitter {
         override fun stateChanged(job: UploadJob) = Unit
         override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
         override fun flush(jobId: String) = Unit
-    }
+    }, clock::now)
 
     val engine = DefaultUploadEngine(
         context = appContext,

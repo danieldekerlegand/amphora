@@ -160,7 +160,12 @@ object UploadStateMachine {
 
             UploadState.EXPIRED, UploadState.FAILED -> when (event) {
                 is UploadEvent.Retry -> t(
+                    // Entering either state released the reservation, and with it the staged copy.
+                    // Go back to the original source, or the retry looks for a file that is gone.
                     job.copy(state = UploadState.PENDING, uploadUrl = null, uploadExpiresAt = null,
+                             stagedPath = null,
+                             sourceKind = if (job.sourceKind == SourceKind.STAGED_COPY) SourceKind.CONTENT_URI
+                                          else job.sourceKind,
                              serverOffset = 0, bytesTransferred = 0, attemptCount = 0,
                              errorClass = null, errorDetail = null, blockReason = null, updatedAt = now),
                     Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PENDING),

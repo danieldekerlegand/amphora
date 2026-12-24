@@ -1,0 +1,238 @@
+package dev.amphora
+
+import android.content.Context
+import androidx.room.Room
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
+import dev.amphora.core.CoalescingEmitter
+import dev.amphora.core.ContentSource
+import dev.amphora.core.DefaultUploadEngine
+import dev.amphora.core.EventEmitter
+import dev.amphora.core.SeekableSource
+import dev.amphora.core.SourceResolver
+import dev.amphora.governor.NetworkGovernor
+import dev.amphora.governor.SpaceAllocator
+import dev.amphora.governor.StorageGovernor
+import dev.amphora.model.*
+import dev.amphora.store.UploadDatabase
+import dev.amphora.transport.TusTransport
+import dev.amphora.work.UploadWorker
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * The invariants of state-machine.md §4 that `reduce` alone cannot show: they are about what was
+ * already durable when a request reached the server, what was still on disk, and who else was running.
+ *
+ * `vectors.json` owns I1, I4, I6 and I7. This suite owns I2, I3, I5, I8 and I9 for this port.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE)
+class InvariantsTest {
+
+    private lateinit var context: Context
+    private lateinit var database: UploadDatabase
+    private lateinit var storage: StorageGovernor
+    private lateinit var engine: DefaultUploadEngine
+    private val server = FakeTusServer()
+    private val content = ByteArray(300_000) { (it % 251).toByte() }
+    private val events = CopyOnWriteArrayList<String>()
+
+    private val recorder = object : EventEmitter {
+        override fun stateChanged(job: UploadJob) { events += job.state.name }
+        override fun progress(jobId: String, bytesTransferred: Long, total: Long) { events += "$bytesTransferred" }
+        override fun flush(jobId: String) = Unit
+    }
+
+    /** A provider that hands out a stream and refuses to seek, so the engine has to stage a copy. */
+    private val unseekable = object : ContentSource {
+        override fun openSeekable(uri: String): SeekableSource =
+            throw SourceResolver.NonSeekableSourceException(uri, IOException("ESPIPE"))
+        override fun openStream(uri: String) = ByteArrayInputStream(content)
+    }
+
+    @Before
+    fun setUp() {
+        context = RuntimeEnvironment.getApplication()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        goOnline(context)
+        database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
+        engine = DefaultUploadEngine(
+            context, database.uploads(), TusTransport(OkHttpClient()), storage,
+            NetworkGovernor(context).also { it.start() }, SourceResolver(context, unseekable), recorder,
+        ).also { it.openForCommands() }
+    }
+
+    @After
+    fun tearDown() {
+        server.onRequest = {}
+        AmphoraGraph.reset()
+        database.close()
+        server.close()
+    }
+
+    /** `row-01-enqueue` is the one vector `reduce` cannot run, because the job does not exist yet. */
+    @Test
+    fun row01EnqueueInsertsAPendingJob() = runBlocking {
+        engine.enqueue(UploadRequest(sourceFile().toURI().toString(), server.endpoint, "a/b"))
+
+        val rows = ConformanceVectors.load().getJSONArray("vectors")
+        val row = (0 until rows.length()).map(rows::getJSONObject).single { it.getString("id") == "row-01-enqueue" }
+        assertEquals(row.getJSONObject("expect").getString("state"), events.first())
+        assertEquals("the row states nothing else", 1, row.getJSONObject("expect").length())
+    }
+
+    @Test
+    fun i2AndI3TheUploadUrlIsDurableBeforeAnyByteMoves() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val seen = CopyOnWriteArrayList<Pair<String, UploadJob?>>()
+        server.onRequest = { method -> seen += method to runBlocking { database.uploads().get("job") } }
+
+        slice()
+
+        assertEquals(listOf("POST", "HEAD", "PATCH"), seen.map { it.first })
+        assertEquals("no remote before it is created", null, seen[0].second!!.uploadUrl)
+        for ((method, row) in seen.drop(1)) {
+            assertEquals("$method arrived before its URL was stored", server.endpoint + "one", row!!.uploadUrl)
+            assertFalse("$method: a stored remote must be marked for cleanup", row.remoteTerminated)
+        }
+    }
+
+    @Test
+    fun i5TheStagedCopyIsHeldUntilTheUploadIsDone() = runBlocking {
+        insertStaged()
+        val held = CopyOnWriteArrayList<Pair<String, Long>>()
+        server.onRequest = { method -> held += method to staged().sumOf(File::length) }
+
+        slice()
+
+        val size = content.size.toLong()
+        assertEquals(listOf("POST" to size, "HEAD" to size, "PATCH" to size), held.toList())
+        assertEquals(UploadState.COMPLETED, state())
+        assertArrayEquals(content, server.bytes)
+        assertEquals("released on completion", emptyList<File>(), staged())
+    }
+
+    @Test
+    fun i5TheStagedCopyIsReleasedOnFailureAndCancellation() = runBlocking {
+        insertStaged()
+        server.failCreatesWith += 413
+        slice()
+        assertEquals(UploadState.FAILED, state())
+        assertEquals("released on failure", emptyList<File>(), staged())
+
+        insertStaged("canceled")
+        server.failPatchesWith += 503
+        slice("canceled")
+        assertEquals("held while waiting to retry", 1, staged().size)
+        engine.cancel("canceled")
+        assertEquals("released on cancellation", emptyList<File>(), staged())
+    }
+
+    /** Releasing the copy must not cost the user the upload: the original source is still there. */
+    @Test
+    fun aFailedStagedUploadCanBeRetried() = runBlocking {
+        insertStaged()
+        server.failCreatesWith += 413
+        slice()
+        assertEquals(UploadState.FAILED, state())
+
+        engine.retry("job")
+        slice()
+
+        assertEquals(UploadState.COMPLETED, state())
+        assertArrayEquals(content, server.bytes)
+    }
+
+    @Test
+    fun i8ASecondWorkerDoesNotTouchAJobThatIsBeingTransferred() = runBlocking {
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        graph.dao.insert(job("job", SourceKind.FILE, sourceFile().toURI().toString()))
+        val patching = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        server.onRequest = { if (it == "PATCH") { patching.countDown(); finish.await(10, TimeUnit.SECONDS) } }
+
+        val first = async(Dispatchers.IO) { worker().doWork() }
+        assertTrue("the first worker never reached PATCH", patching.await(10, TimeUnit.SECONDS))
+        val before = server.requests.toList()
+
+        assertEquals(ListenableWorker.Result.success(), worker().doWork())
+        assertEquals("the second worker sent something", before, server.requests.toList())
+
+        finish.countDown()
+        first.await()
+        assertEquals(UploadState.COMPLETED, graph.dao.get("job")!!.state)
+        assertArrayEquals(content, server.bytes)
+    }
+
+    @Test
+    fun i9ProgressIsHeldToOnePerSecondPerJobPlusAFlush() {
+        var clock = 0L
+        val emitter = CoalescingEmitter(recorder, now = { clock })
+
+        for (step in 0..25) {
+            clock = step * 100L
+            emitter.progress("job", step.toLong(), 100)
+        }
+        assertEquals(listOf("0", "10", "20"), events.toList())
+
+        emitter.flush("job")
+        assertEquals("the flush delivers the newest value held", listOf("0", "10", "20", "25"), events.toList())
+        emitter.flush("job")
+        assertEquals("and only once", 4, events.size)
+
+        emitter.progress("other", 7, 100)
+        assertEquals("jobs do not throttle each other", "7", events.last())
+    }
+
+    @Test
+    fun i9StateChangesAreImmediateAndFollowTheBytesTheyEnd() {
+        val emitter = CoalescingEmitter(recorder, now = { 0L })
+        emitter.progress("job", 1, 100)
+        emitter.progress("job", 100, 100)
+        emitter.stateChanged(job("job", SourceKind.FILE, "x").copy(state = UploadState.FINALIZING))
+
+        assertEquals(listOf("1", "100", "FINALIZING"), events.toList())
+    }
+
+    private suspend fun slice(id: String = "job") = engine.runSlice(id, "test", Long.MAX_VALUE, Long.MAX_VALUE)
+    private suspend fun state(id: String = "job") = database.uploads().get(id)!!.state
+    private fun staged() = storage.stagingDir().listFiles().orEmpty().toList()
+
+    private suspend fun insertStaged(id: String = "job") = insert(id, SourceKind.CONTENT_URI, "content://test/$id")
+    private suspend fun insert(id: String, kind: SourceKind, uri: String) = database.uploads().insert(job(id, kind, uri))
+
+    private fun job(id: String, kind: SourceKind, uri: String) = UploadJob(
+        id = id, sourceKind = kind, sourceUri = uri, sizeBytes = content.size.toLong(),
+        contentType = "application/octet-stream", fingerprint = SourceResolver(context).probe(uri).fingerprint, endpoint = server.endpoint,
+        createdAt = 1, updatedAt = 1,
+    )
+
+    private fun sourceFile() = File(context.filesDir, "source.bin").apply { writeBytes(content) }
+
+    private fun worker() = TestListenableWorkerBuilder<UploadWorker>(context)
+        .setInputData(workDataOf(UploadWorker.KEY_JOB_ID to "job")).build()
+}

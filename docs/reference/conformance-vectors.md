@@ -1,6 +1,6 @@
 # Conformance vectors — what they prove, and what they do not
 
-> **Status:** Draft · **Updated:** 2026-09-12 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
 
 `Tests/Conformance/vectors.json` is one file, read by both ports, and it exists for one reason: to
 stop the Swift and Kotlin state machines drifting apart. This document records its **scope**, so
@@ -89,44 +89,50 @@ through `enqueue` and reads the row it wrote back. One consequence of that split
 
 ## 3. What the vectors do NOT cover
 
-### 3.1 Fields the fixture states and neither port reads
+### 3.1 Fields the fixture states and one port does not read
 
-These keys appear in `expect` and are **ignored by both ports**. They document intent; they do not
-verify it. A port that got them wrong would still be green.
+**Kotlin reads all of them, and an `expect` or `given` key it does not know fails the suite.** The
+same holds for the I6 and staging rows. **Swift still ignores these**, and a Swift port that got one
+wrong would be green. Tracked on the roadmap as `vectors-expect-keys`.
 
-| Key | Rows | Consequence of the gap |
-|---|---|---|
-| `blockReason` | 5 | `BLOCKED` is asserted; *why* it blocked is not. |
-| `errorClass` | 3 | `FAILED` is asserted; the classification that drives retry policy is not. |
-| `pauseReason` | 2 | `PAUSED` is asserted; user-vs-system pause is not. |
-| `remoteTerminated` | 2 | The cancel *effect* is checked; the flag that survives a restart is not. |
-| `uploadUrl` | 2 | Whether the URL was stored at all is unchecked. |
-| `noOp` | 2 | "Terminal states absorb" (I4) is checked only via the resulting state. |
-| `persistBeforeTransfer` | 1 | **I2 is documented by a vector, not verified by one.** |
-| `cleanupPending` | 1 | The deferred-termination flag is unchecked. |
-| `fingerprint`, `sizeBytes` | 1 | `SourceResolved` payload propagation is unchecked. |
-| `uploadExpiresAt` | 1 | Expiry parsing is unchecked here (the wire tests own it). |
+| Key | What Swift does not check |
+|---|---|
+| `effects` | the whole ordered effect list; see §3.2 |
+| `blockReason`, `pauseReason`, `errorClass` | *why* a job stopped |
+| `remoteTerminated` | the cancel flag that survives a restart |
+| `uploadUrl`, `uploadExpiresAt` | whether they were stored |
+| `noOp` | that a terminal state emits nothing and changes nothing (I4) |
+| `fingerprint`, `sizeBytes`, `stagedPath` | whether they carry through |
+
+`persistBeforeTransfer` and `cleanupPending` are gone. Neither named anything on the job, so neither
+could be asserted; the rows now state the `uploadUrl` and `remoteTerminated` values they meant.
+`row-01-enqueue` has no job to reduce, so Kotlin runs it through the engine in `InvariantsTest`.
 
 ### 3.2 Effects
 
-Only `terminateRemote` and `headBeforeResume` are ever asserted. The other emitted effects —
-`acquireLease`, `releaseLease`, `reserveSpace`, `releaseReservation`, `deleteStagedFile`,
-`startTransfer`, `cancelTransfer`, `scheduleRetry`, `emit` — are produced by both ports and checked
-by neither. Effect *ordering* is never checked.
+Every reduced row states its complete effect list, in order, with arguments. Kotlin compares it
+exactly and requires all ten effects either machine emits to appear in at least one row. Swift asserts
+only `terminateRemote` and `headBeforeResume`; its half is `vectors-effects-order`.
 
-### 3.3 Invariants without a vector
+`ReserveSpace` is the eleventh declared effect and **no transition in either port emits it**: the
+preparation step reserves inline.
 
-| Invariant | Status |
-|---|---|
-| I1 — server offset is the only authority | partial: one row asserts `HEAD_BEFORE_RESUME` is emitted |
-| I2 — persist before you act | **not asserted** (see `persistBeforeTransfer` above) |
-| I3 — no bytes in flight without a durable record | no vector |
-| I4 — terminal states absorb | partial: resulting state only |
-| I5 — reservation held across `PREPARING`→`FINALIZING` | partial: `stage-01` shows a reservation is taken during `PREPARING` and `stage-03` that a refused one leaves no file, but nothing checks it is *held* to `FINALIZING` |
-| I6 — no chunk temp file | covered, §2 above |
-| I7 — offsets are monotonic | covered by `invariant-i7-offset-monotonic` |
-| I8 — one runner per job, durable lease | no vector |
-| I9 — progress coalesced at the boundary | no vector |
+### 3.3 Where each invariant is defended
+
+| Invariant | Kotlin | Swift |
+|---|---|---|
+| I1 — server offset is the only authority | `invariant-i1-resume-head` and every row that resumes | that row only |
+| I2 — persist before you act | `InvariantsTest`: the row is read as each request reaches the server | nothing |
+| I3 — no bytes in flight without a durable record | the same test | nothing |
+| I4 — terminal states absorb | `noOp` rows | resulting state only |
+| I5 — reservation held `PREPARING`→`FINALIZING` | `InvariantsTest`: held at every request, released on completion, failure and cancellation | `stage-01` and `stage-03` only |
+| I6 — no chunk temp file | §2 above | §2 above |
+| I7 — offsets are monotonic | `invariant-i7-offset-monotonic` | same |
+| I8 — one runner per job, durable lease | `InvariantsTest`: a second worker during a PATCH sends nothing. **Renewal is not implemented** (`fix-android-lease-renewal`), so a slice longer than the lease is not defended | nothing |
+| I9 — progress coalesced at the boundary | `InvariantsTest`, over `CoalescingEmitter` | nothing |
+
+`InvariantsTest` runs on the JVM under Robolectric against an in-memory tus server. It shows ordering
+and storage, not what a device does.
 
 ### 3.4 Whole layers that are out of scope
 
@@ -289,3 +295,15 @@ no longer untouched, and one sentence beside it had gone stale.
 no row and no constant changed in US-4, only the control script and this document. The Kotlin
 drift control cannot be run on this machine (no JDK on `PATH`), so its half of §4's table rests on
 the CI run id above and on nothing local.
+
+**2026-12-24, gauntlet loop, items `vectors-expect-keys`, `vectors-effects-order` and
+`vectors-invariants`, Kotlin half.** §3.1–§3.3 described gaps on both ports; they now describe Swift's.
+
+- **§3.2 said both ports emit eleven effects, `reserveSpace` among them.** Neither emits it. Read from
+  both `UploadStateMachine` files.
+- **§3.3 listed I9 as merely untested.** On Android nothing coalesced progress at all, though a comment
+  said something downstream did. `CoalescingEmitter` now does. What Swift does was not checked.
+- Six mutations of the machine and fixture, and five of the invariants, were each driven red first.
+
+**What this pass did not check:** §2's field table, §4, and anything about Swift beyond reading its
+state machine and test file. The fixture's new keys are ones Swift ignores.

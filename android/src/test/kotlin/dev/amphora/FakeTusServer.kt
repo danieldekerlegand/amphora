@@ -30,6 +30,9 @@ class FakeTusServer : AutoCloseable {
     /** Accept only this many bytes of each PATCH, as a server does when the request body is cut short. */
     @Volatile var acceptAtMost = Int.MAX_VALUE
 
+    /** Runs on the server's thread before each request is handled; what it sees is what was true when it arrived. */
+    @Volatile var onRequest: (method: String) -> Unit = {}
+
     val bytes: ByteArray get() = synchronized(stored) { stored.toByteArray() }
     val endpoint: String get() = web.url("/files/").toString()
 
@@ -37,6 +40,7 @@ class FakeTusServer : AutoCloseable {
         web.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request.method!!
+                onRequest(request.method!!)
                 return synchronized(stored) { handle(request) }.setHeader("Tus-Resumable", "1.0.0")
             }
         }
