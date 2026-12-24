@@ -138,7 +138,7 @@
     {
       "id": "row-20-deadline-reached",
       "spec": "§2 transition table: RETRY_WAIT + DeadlineReached",
-      "given": { "state": "RETRY_WAIT", "nextAttemptAt": 1000 },
+      "given": { "state": "RETRY_WAIT", "nextAttemptAt": 1000, "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "DeadlineReached" },
       "expect": { "state": "UPLOADING" }
     },
@@ -152,14 +152,14 @@
     {
       "id": "row-22-gate-cleared",
       "spec": "§2 transition table: BLOCKED + GateCleared; §1 BLOCKED",
-      "given": { "state": "BLOCKED", "blockReason": "NETWORK_UNAVAILABLE" },
+      "given": { "state": "BLOCKED", "blockReason": "NETWORK_UNAVAILABLE", "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "GateCleared" },
       "expect": { "state": "UPLOADING" }
     },
     {
       "id": "row-23-resume",
       "spec": "§2 transition table: PAUSED + Resume; §4 I1",
-      "given": { "state": "PAUSED", "pauseReason": "USER" },
+      "given": { "state": "PAUSED", "pauseReason": "USER", "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "Resume" },
       "expect": { "state": "UPLOADING" }
     },
@@ -194,7 +194,7 @@
     {
       "id": "invariant-i1-resume-head",
       "spec": "§4 I1; §2 PAUSED + Resume",
-      "given": { "state": "PAUSED", "serverOffset": 500 },
+      "given": { "state": "PAUSED", "serverOffset": 500, "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "Resume" },
       "expect": { "state": "UPLOADING", "requiredEffects": ["HEAD_BEFORE_RESUME"] }
     },

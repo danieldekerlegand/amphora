@@ -4,9 +4,13 @@ import android.content.Context
 import androidx.room.Room
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.amphora.core.DefaultUploadEngine
+import dev.amphora.core.EventEmitter
 import dev.amphora.core.ReconcileReport
 import dev.amphora.core.Reconciler
+import dev.amphora.core.SourceResolver
 import dev.amphora.core.UploadEngine
+import dev.amphora.governor.NetworkGovernor
 import dev.amphora.governor.SpaceAllocator
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.SourceKind
@@ -17,6 +21,9 @@ import dev.amphora.store.UploadDatabase
 import dev.amphora.transport.TusTransport
 import dev.amphora.work.SliceOutcome
 import dev.amphora.work.UploadWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -70,7 +77,7 @@ class ReconcilerAdoptTest {
     @Test
     fun adoptsAJobWaitingOutItsBackoff() {
         val waiting = insert("waiting", UploadState.RETRY_WAIT)
-        UploadWorker.enqueueNext(context, waiting, delayMillis = 60_000)
+        UploadWorker.enqueue(context, waiting, delayMillis = 60_000)
 
         assertEquals(1, reconcile().adopted)
         assertEquals(emptyList<Pair<String, UploadEvent>>(), engine.dispatched)
@@ -86,6 +93,29 @@ class ReconcilerAdoptTest {
 
         assertEquals(0, report.adopted)
         assertEquals(1, report.recovered)
+    }
+
+    /** The cold-start race, held open: the row must not exist while the reconciler could misread it. */
+    @Test
+    fun enqueueWaitsForTheReconcilersWorkingSet() = runBlocking {
+        val storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
+        val real = DefaultUploadEngine(
+            context, database.uploads(), TusTransport(OkHttpClient()), storage, NetworkGovernor(context),
+            SourceResolver(context), SilentEmitter,
+        )
+        val id = async(Dispatchers.IO) { real.enqueue(UploadRequest("file:///x", "http://127.0.0.1/", "a/b")) }
+
+        delay(200)
+        assertEquals(emptyList<UploadJob>(), database.uploads().unfinished())
+
+        real.openForCommands()
+        assertEquals(id.await(), database.uploads().unfinished().single().id)
+    }
+
+    private object SilentEmitter : EventEmitter {
+        override fun stateChanged(job: UploadJob) = Unit
+        override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+        override fun flush(jobId: String) = Unit
     }
 
     private fun insert(id: String, state: UploadState) = runBlocking {

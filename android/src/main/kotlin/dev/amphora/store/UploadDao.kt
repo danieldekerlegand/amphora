@@ -34,12 +34,17 @@ interface UploadDao {
      * Compare-and-set on the lease. Returns rows affected; 0 means another runner holds it.
      * This is the enforcement point for state-machine I8 — a re-enqueued Worker racing a
      * surviving runner must lose here rather than double-PATCH the same upload URL.
+     *
+     * Tokens start with the [process] that took them. A lease from any other process is free
+     * whatever its expiry: only one instance of a process lives at a time, so its holder is dead,
+     * and WorkManager re-runs an interrupted worker well inside the lease it left behind.
      */
     @Query("""
         UPDATE upload_job SET ownerToken = :token, leaseExpiresAt = :expiresAt, updatedAt = :now
-        WHERE id = :id AND (ownerToken IS NULL OR ownerToken = :token OR leaseExpiresAt < :now)
+        WHERE id = :id AND (ownerToken IS NULL OR ownerToken = :token OR leaseExpiresAt < :now
+            OR substr(ownerToken, 1, length(:process)) != :process)
     """)
-    suspend fun tryAcquireLease(id: String, token: String, expiresAt: Long, now: Long): Int
+    suspend fun tryAcquireLease(id: String, process: String, token: String, expiresAt: Long, now: Long): Int
 
     @Query("UPDATE upload_job SET ownerToken = NULL WHERE id = :id AND ownerToken = :token")
     suspend fun releaseLease(id: String, token: String)

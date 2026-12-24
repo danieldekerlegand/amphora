@@ -21,6 +21,12 @@ class FakeTusServer : AutoCloseable {
     /** Statuses to answer instead of handling, one per PATCH, in order. */
     val failPatchesWith = ArrayDeque<Int>()
 
+    /** The same, one per POST. */
+    val failCreatesWith = ArrayDeque<Int>()
+
+    /** Answer every PATCH with this, for as long as it is set. */
+    @Volatile var alwaysFailPatchesWith: Int? = null
+
     /** Accept only this many bytes of each PATCH, as a server does when the request body is cut short. */
     @Volatile var acceptAtMost = Int.MAX_VALUE
 
@@ -38,13 +44,13 @@ class FakeTusServer : AutoCloseable {
     }
 
     private fun handle(request: RecordedRequest): MockResponse = when (request.method) {
-        "POST" -> {
+        "POST" -> failCreatesWith.removeFirstOrNull()?.let { MockResponse().setResponseCode(it) } ?: run {
             stored.reset()
             MockResponse().setResponseCode(201).setHeader("Location", "/files/one")
         }
         "HEAD" -> MockResponse().setResponseCode(200).setHeader("Upload-Offset", stored.size())
         "PATCH" -> {
-            val failure = failPatchesWith.removeFirstOrNull()
+            val failure = failPatchesWith.removeFirstOrNull() ?: alwaysFailPatchesWith
             when {
                 failure != null -> MockResponse().setResponseCode(failure)
                 request.getHeader("Upload-Offset") != stored.size().toString() ->

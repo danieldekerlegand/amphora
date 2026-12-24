@@ -84,7 +84,11 @@ object UploadStateMachine {
                     else t(job.copy(
                         serverOffset = event.serverOffset,
                         bytesTransferred = event.serverOffset,
-                        serverOffsetAt = now,
+                        // Stamped only when it moved. Every slice re-reads the offset by HEAD, and
+                        // retryWait() takes this stamp as proof of progress; stamping an unchanged
+                        // offset made a server that accepts nothing look like steady headway, so the
+                        // retry budget never ran out.
+                        serverOffsetAt = if (event.serverOffset > job.serverOffset) now else job.serverOffsetAt,
                         updatedAt = now,
                     ))
                 is UploadEvent.TransportComplete ->
@@ -195,11 +199,17 @@ object UploadStateMachine {
         )
     }
 
-    private fun resume(job: UploadJob, now: Long) = t(
-        job.copy(state = UploadState.UPLOADING, pauseReason = null, blockReason = null,
-                 nextAttemptAt = null, updatedAt = now),
-        Effect.HeadBeforeResume, Effect.EnqueueWorker(job.id), emit(job.id, UploadState.UPLOADING),
-    )
+    private fun resume(job: UploadJob, now: Long): Transition {
+        val next = job.copy(pauseReason = null, blockReason = null, nextAttemptAt = null, updatedAt = now)
+        // Stopped before the remote existed. There is no offset to HEAD, and UPLOADING would ignore
+        // the RemoteCreated that is still to come, orphaning the resource it names (I2).
+        if (job.uploadUrl == null) {
+            return t(next.copy(state = UploadState.PREPARING),
+                     Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PREPARING))
+        }
+        return t(next.copy(state = UploadState.UPLOADING),
+                 Effect.HeadBeforeResume, Effect.EnqueueWorker(job.id), emit(job.id, UploadState.UPLOADING))
+    }
 
     private fun pause(job: UploadJob, now: Long) = t(
         job.copy(state = UploadState.PAUSED, pauseReason = PauseReason.USER, blockReason = null,

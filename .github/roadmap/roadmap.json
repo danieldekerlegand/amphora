@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T09:40:16+00:00",
+  "updated": "2026-12-24T09:50:18+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -130,7 +130,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "run 35023420846",
-      "note": "Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause."
+      "note": "Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "CI android job green at f6bfbfe; minors only"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -139,7 +148,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "dead-code-undecidable §1.5",
-      "note": "Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it."
+      "note": "Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 1,
+          "note": "adopted job loses to a dead process's lease; since fixed with process-scoped tokens"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -157,7 +175,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "docs/reference/tasklist-ledger.md",
-      "note": "Done when: roadmap-ledger.sh exits 0 and names all 17 records."
+      "note": "Done when: roadmap-ledger.sh exits 0 and names all 17 records.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -344,7 +371,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; run 51552963176",
-      "note": "Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run."
+      "note": "Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "CLAUDE.md still named the old toolchain"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -353,7 +389,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; UploadStateMachine.kt PENDING+Schedule",
-      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 4,
+          "blockers": 1,
+          "majors": 1,
+          "note": "KEEP dropped a retry; enqueue before ready raced the reconciler; both since fixed"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -362,7 +407,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached",
-      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "deadline path untested; since covered"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -371,7 +425,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; DefaultUploadEngine.kt runSlice",
-      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 3,
+          "blockers": 1,
+          "majors": 1,
+          "note": "retry after failed creation orphaned the remote; budget never ran out; both since fixed"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -388,7 +451,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; AmphoraGraph.of",
-      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "cold-start race; since fixed"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -397,7 +469,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; run 51554040103",
-      "note": "Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run."
+      "note": "Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 0,
+          "note": "stale MinIO text; Swift driver edited but not re-run"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -406,7 +487,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; first ./gradlew build",
-      "note": "Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression."
+      "note": "Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "minors only; no device evidence"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -439,19 +529,45 @@
       "status": "todo",
       "category": "fix",
       "source": "found by amphora-main; PREPARING + Blocked, both ports"
+    },
+    {
+      "wave": 2,
+      "id": "fix-swift-retry-parity",
+      "title": "Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main, critic round 1",
+      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, offsetAdvanced stamps serverOffsetAt only when the offset grew, and new shared vectors cover both and pass on both ports."
+    },
+    {
+      "wave": 5,
+      "id": "verify-android-background-successor",
+      "title": "Android 12+: does a successor slice started in the background get its foreground service?",
+      "status": "blocked",
+      "category": "unblock",
+      "source": "found by amphora-main, critic round 1",
+      "note": "Needs a physical device. A refusal maps to BLOCKED(FGS_QUOTA_EXHAUSTED) in code; unverified on hardware."
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-stale-snapshot",
+      "title": "Android: a pause issued during launch recovery can be overridden, and full-row writes can race lease updates",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main"
     }
   ],
   "loops": [
     {
       "id": "amphora-main",
-      "status": "active",
+      "status": "paused",
       "item": "fix-android-adopt-tag",
       "harness": "claude-code",
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 1,
-      "updatedAt": "2026-12-24T09:40:16+00:00",
-      "summary": "Android CI job green in run 51556717488. Android uploads now run enqueue to COMPLETED on the JVM; critic round 1 in progress. fix-resume-data is Swift-only and waits for a Mac lane, which keeps the UI track closed."
+      "updatedAt": "2026-12-24T09:50:18+00:00",
+      "summary": "Paused by the operator after critic round 1. Its findings are fixed on Kotlin; local JVM suite, wire, drift and lint green. Next: dispatch CI at the new head, then critic round 2. Swift halves wait for a Mac lane."
     }
   ]
 }

@@ -62,7 +62,8 @@ causes. What follows is what each of them was, and what is now observed in their
 A fourth cause surfaced only once the `android` job got far enough to reach it: `compose up` failed
 with `pull access denied for minio/minio`. Docker Hub had stopped answering anonymous pulls for that
 repository entirely — `401` for the pinned digest *and* for `latest` — so MinIO is now pulled from
-`quay.io` **by the same digest**, which is the property a digest pin exists for.
+`quay.io` **by the same digest**, which is the property a digest pin exists for. (2026-12-24: quay.io
+has since stopped too, and the harness now uses versitygw.)
 
 Because the `ios` job used to die at its first step, everything after it — `swift run AmphoraPathTests`,
 the Swift drift control — had **never executed in CI**. Run `34675666580` is the first time they did:

@@ -30,28 +30,29 @@ class UploadWorker(
 ) : CoroutineWorker(context, params) {
 
     private val jobId: String get() = inputData.getString(KEY_JOB_ID)!!
-    private val runnerToken = UUID.randomUUID().toString()
+    private val runnerToken = "$PROCESS:${UUID.randomUUID()}"
 
     override suspend fun doWork(): Result {
         val deps = AmphoraGraph.of(applicationContext)
         val job = deps.dao.get(jobId) ?: return Result.failure()
 
-        // I8: lose the race rather than double-PATCH. A resurrected worker from a previous
-        // process can still be holding a live lease.
+        // I8: lose the race rather than double-PATCH.
         val acquired = deps.dao.tryAcquireLease(
-            id = jobId, token = runnerToken,
+            id = jobId, process = PROCESS, token = runnerToken,
             expiresAt = deps.clock.now() + LEASE_MS, now = deps.clock.now(),
         )
         if (acquired == 0) return Result.success()
 
         return try {
             setForeground(deps.notifications.foregroundInfo(job))
-            deps.engine.runSlice(
+            val outcome = deps.engine.runSlice(
                 jobId = jobId,
                 runnerToken = runnerToken,
                 byteCeiling = SLICE_BYTE_CEILING,
                 deadline = deps.clock.now() + SLICE_DURATION_MS,
-            ).also { if (it == SliceOutcome.CONTINUE) enqueueNext(applicationContext, job) }.toWorkResult()
+            )
+            if (outcome == SliceOutcome.CONTINUE) enqueue(applicationContext, job)
+            Result.success()
         } catch (e: IllegalStateException) {
             // Caught by its superclass: the specific type exists only from API 31, and naming it in
             // a catch clause is not safe on the API 26-30 devices this library supports.
@@ -77,37 +78,29 @@ class UploadWorker(
         }
     }
 
-    private fun SliceOutcome.toWorkResult(): Result = when (this) {
-        SliceOutcome.DONE, SliceOutcome.CONTINUE -> Result.success()
-        SliceOutcome.TERMINAL -> Result.failure()
-    }
-
     companion object {
         const val KEY_JOB_ID = "jobId"
+
+        /** Identifies this process among lease holders. See [dev.amphora.store.UploadDao.tryAcquireLease]. */
+        private val PROCESS = UUID.randomUUID().toString()
         private const val LEASE_MS = 120_000L
         private const val SLICE_BYTE_CEILING = 2L * 1024 * 1024 * 1024
         private const val SLICE_DURATION_MS = 8L * 60 * 1000
 
         fun tag(jobId: String) = "amphora-job:$jobId"
 
-        /** Start work for a job unless it already has some. KEEP makes re-enqueueing idempotent. */
-        fun enqueue(context: Context, job: UploadJob) =
-            enqueue(context, job, ExistingWorkPolicy.KEEP)
-
         /**
-         * Queue the next slice behind the one that is running. APPEND, so it starts only after this
-         * worker has finished and given up its lease; REPLACE would cancel the caller mid-flight.
-         */
-        fun enqueueNext(context: Context, job: UploadJob, delayMillis: Long = 0) =
-            enqueue(context, job, ExistingWorkPolicy.APPEND_OR_REPLACE, delayMillis)
-
-        /**
+         * Queue one worker for a job, behind any it already has.
+         *
+         * APPEND, because the job's previous worker is often still RUNNING when the next is asked for:
+         * a continued slice asks from inside it, and a host can call `retry()` as soon as FAILED is
+         * written, before that worker has returned. KEEP would drop the request and strand the job;
+         * REPLACE would cancel the caller. Appended work also cannot start until the lease is free.
+         *
          * Constraints are advisory scheduling hints, not the policy. The state machine still
          * decides whether to transfer — WorkManager just avoids waking us pointlessly.
          */
-        private fun enqueue(
-            context: Context, job: UploadJob, existing: ExistingWorkPolicy, delayMillis: Long = 0,
-        ) {
+        fun enqueue(context: Context, job: UploadJob, delayMillis: Long = 0) {
             val policy = decodePolicy(job)
             val work = OneTimeWorkRequestBuilder<UploadWorker>()
                 .addTag(tag(job.id))
@@ -123,22 +116,17 @@ class UploadWorker(
                         .build()
                 )
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(tag(job.id), existing, work)
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                tag(job.id), ExistingWorkPolicy.APPEND_OR_REPLACE, work,
+            )
         }
     }
 }
 
 /**
- * What a slice left behind. Retry backoff is not here on purpose: the state machine schedules it
- * through [dev.amphora.model.Effect.ScheduleRetry], and WorkManager's own `Result.retry()` would be
- * a second, uncoordinated clock.
+ * Whether the upload wants another slice now. Failure and retry are not outcomes on purpose. The
+ * registry records a failed upload; a failed *work request* would only take down whatever is queued
+ * behind it. Backoff belongs to the state machine through [dev.amphora.model.Effect.ScheduleRetry],
+ * and WorkManager's own `Result.retry()` would be a second, uncoordinated clock.
  */
-enum class SliceOutcome {
-    /** Nothing more for this worker: finished, blocked, or waiting on an effect already scheduled. */
-    DONE,
-
-    /** The upload is still in flight and wants another slice now. */
-    CONTINUE,
-
-    TERMINAL,
-}
+enum class SliceOutcome { DONE, CONTINUE }

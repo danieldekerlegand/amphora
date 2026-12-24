@@ -1,6 +1,6 @@
 # Upload state machine
 
-> **Status:** Draft · **Updated:** 2026-09-03 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
 
 The transfer core is one state machine, specified here once and implemented three times
 (Swift, Kotlin, and — for the web — as a thin adapter over `tus-js-client`). Platform code
@@ -99,7 +99,7 @@ Formally, as `(state, event) → state'`:
 | From | Event | To | Side effect |
 |---|---|---|---|
 | — | `Enqueue` | `PENDING` | insert row, assign client `id` |
-| `PENDING` | `Schedule` | `PREPARING` | acquire lease (§4, I8) |
+| `PENDING` | `Schedule` | `PREPARING` | acquire lease (§4, I8), start a runner |
 | `PREPARING` | `SourceResolved` | `CREATING` | persist `fingerprint`, `sizeBytes`, `stagedPath?` |
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
 | `PREPARING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
@@ -115,10 +115,10 @@ Formally, as `(state, event) → state'`:
 | `UPLOADING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7 |
 | `FINALIZING` | `ServerAck` | `COMPLETED` | release reservation, delete staged copy, `completedAt` |
 | `FINALIZING` | `TransportError(retryable)` | `RETRY_WAIT` | re-`HEAD` on next attempt |
-| `RETRY_WAIT` | `DeadlineReached` | `UPLOADING` | via `HEAD` (I1) |
+| `RETRY_WAIT` | `DeadlineReached` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
 | `RETRY_WAIT` | `AttemptsExhausted` | `FAILED` | release reservation |
-| `BLOCKED` | `GateCleared` | `UPLOADING` | via `HEAD` (I1) |
-| `PAUSED` | `Resume` | `UPLOADING` | via `HEAD` (I1) |
+| `BLOCKED` | `GateCleared` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
+| `PAUSED` | `Resume` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
 | any non-terminal | `Cancel` | `CANCELED` | `DELETE uploadUrl` (best-effort, §6), release reservation |
 | any non-terminal | `ProcessStart` | `RECOVERING` | §5 |
 | `EXPIRED` | `Retry` | `PENDING` | clear offsets, restart from zero |
@@ -273,3 +273,20 @@ ports already agreed with each other and with the fixture, and this document was
 also did not verify that §2's table is *complete* with respect to `reduce`; every row in it was
 checked to exist, but a transition the code implements and this table omits would not have been
 caught by reading in this direction.
+
+**2026-12-24, gauntlet loop, items `fix-android-retry-deadline` and
+`fix-android-schedule-starts-nothing`.** Read from `UploadStateMachine.kt` and
+`UploadStateMachine.swift`, and from `UploadLifecycleTest` failing before each Kotlin change.
+
+- **§2 said `DeadlineReached`, `GateCleared` and `Resume` always lead to `UPLOADING`.** A job can
+  reach those rows without a remote: a creation that fails goes to `RETRY_WAIT` with no `uploadUrl`.
+  `UPLOADING` then ignores the `RemoteCreated` that follows, so the server's resource is orphaned
+  (I2). Such a job now goes back to `PREPARING`. The four vectors for these rows did not say whether
+  a remote existed; their `given` now names an `uploadUrl`. No `expect` changed.
+- **§2 said `Schedule` only acquires the lease.** It must also start a runner; on Android nothing did.
+- **`serverOffsetAt` means the time the offset last *moved*.** Both ports stamped it on every `HEAD`,
+  which reset the retry budget on a server that accepts no bytes.
+
+**The Kotlin port implements all three. Swift does not yet implement the first or third**, and no
+shared vector covers them, because one would turn the Swift suite red until it does. Tracked as
+`fix-swift-retry-parity`. This pass did not re-read §§1, 3, 5 or 6.

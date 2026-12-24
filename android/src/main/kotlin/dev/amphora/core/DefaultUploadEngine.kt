@@ -43,6 +43,15 @@ class DefaultUploadEngine(
 
     override suspend fun awaitReady(): ReconcileReport = readySignal.await()
 
+    private val registryRead = CompletableDeferred<Unit>()
+
+    /**
+     * The reconciler has its working set. Until then a command that makes a job startable would put a
+     * row with no worker in front of it, which is exactly what it takes for an orphan. This opens long
+     * before [awaitReady]: it follows two local reads, not the network round trips recovery makes.
+     */
+    fun openForCommands() { registryRead.complete(Unit) }
+
     fun completeReady(report: ReconcileReport) {
         if (!readySignal.isCompleted) readySignal.complete(report)
     }
@@ -66,6 +75,7 @@ class DefaultUploadEngine(
         )
         // Durable before we return the id, so a crash on the very next line still leaves a job the
         // reconciler can find.
+        registryRead.await()
         dao.insert(job)
         emitter.stateChanged(job)
         dispatch(job.id, UploadEvent.Schedule)
@@ -73,13 +83,16 @@ class DefaultUploadEngine(
     }
 
     override suspend fun pause(id: String) = dispatch(id, UploadEvent.Pause)
-    override suspend fun resume(id: String) = dispatch(id, UploadEvent.Resume)
+    override suspend fun resume(id: String) { registryRead.await(); dispatch(id, UploadEvent.Resume) }
     override suspend fun cancel(id: String) = dispatch(id, UploadEvent.Cancel)
-    override suspend fun retry(id: String) = dispatch(id, UploadEvent.Retry)
+    override suspend fun retry(id: String) { registryRead.await(); dispatch(id, UploadEvent.Retry) }
 
     // ---- the reduce loop -----------------------------------------------------
 
-    override suspend fun dispatch(jobId: String, event: UploadEvent) {
+    override suspend fun dispatch(jobId: String, event: UploadEvent) = apply(jobId, event, fromWorker = false)
+
+    /** [fromWorker]: the job's worker is the caller, so an effect asking for one is already satisfied. */
+    private suspend fun apply(jobId: String, event: UploadEvent, fromWorker: Boolean) {
         val effects: List<Effect>
         val next: UploadJob
 
@@ -98,7 +111,10 @@ class DefaultUploadEngine(
             }
         }
 
-        for (effect in effects) runEffect(effect, next)
+        for (effect in effects) {
+            if (effect is Effect.EnqueueWorker && fromWorker) continue
+            runEffect(effect, next)
+        }
     }
 
     private suspend fun runEffect(effect: Effect, job: UploadJob) {
@@ -111,7 +127,7 @@ class DefaultUploadEngine(
                 WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(job.id))
 
             is Effect.ScheduleRetry ->
-                UploadWorker.enqueueNext(context, job, effect.atEpochMillis - now())
+                UploadWorker.enqueue(context, job, effect.atEpochMillis - now())
 
             is Effect.ReserveSpace -> Unit                          // performed inline in prepare()
             is Effect.ReleaseReservation -> storage.releaseFor(job.id)
@@ -139,24 +155,24 @@ class DefaultUploadEngine(
     override suspend fun runSlice(
         jobId: String, runnerToken: String, byteCeiling: Long, deadline: Long,
     ): SliceOutcome {
-        var job = dao.get(jobId) ?: return SliceOutcome.TERMINAL
+        var job = dao.get(jobId) ?: return SliceOutcome.DONE
 
         // A worker running is itself an event in the two states that wait for one. The machine has to
         // hear it first: PENDING and RETRY_WAIT ignore every event the transfer below produces.
         when (job.state) {
-            UploadState.PENDING -> dispatch(jobId, UploadEvent.Schedule)
-            UploadState.RETRY_WAIT -> dispatch(jobId, UploadEvent.DeadlineReached)
+            UploadState.PENDING -> apply(jobId, UploadEvent.Schedule, fromWorker = true)
+            UploadState.RETRY_WAIT -> apply(jobId, UploadEvent.DeadlineReached, fromWorker = true)
             UploadState.PREPARING, UploadState.CREATING, UploadState.UPLOADING, UploadState.FINALIZING -> Unit
             // Paused, blocked, finished or being recovered while this worker was queued. Not ours to move.
             else -> return SliceOutcome.DONE
         }
-        job = dao.get(jobId) ?: return SliceOutcome.TERMINAL
+        job = dao.get(jobId) ?: return SliceOutcome.DONE
 
         // Gates first — cheaper to discover here than after opening the file.
         checkGates(job)?.let { dispatch(jobId, UploadEvent.Blocked(it)); return SliceOutcome.DONE }
 
         if (!sourceIsIntact(job)) {
-            dispatch(jobId, UploadEvent.SourceMissing); return SliceOutcome.TERMINAL
+            dispatch(jobId, UploadEvent.SourceMissing); return SliceOutcome.DONE
         }
 
         // Create on first run. I2: the URL is persisted by the transition before any byte moves.
@@ -202,7 +218,15 @@ class DefaultUploadEngine(
                     onProgress = { emitter.progress(jobId, it, job.sizeBytes) },
                 )
                 dispatch(jobId, UploadEvent.OffsetAdvanced(result.ackedOffset))
-                if (result.complete) finalize(jobId) else SliceOutcome.CONTINUE
+                when {
+                    result.complete -> finalize(jobId)
+                    result.ackedOffset > offset -> SliceOutcome.CONTINUE
+                    else -> {
+                        // Accepted the request and none of the bytes. Continuing would spin.
+                        dispatch(jobId, UploadEvent.TransportError(ErrorClass.PROTOCOL, "PATCH acknowledged no bytes"))
+                        SliceOutcome.DONE
+                    }
+                }
             } catch (e: SliceDeadlineReached) {
                 // Expected, not exceptional: the FGS budget ran out. Whatever the server accepted
                 // is discoverable by the next HEAD, so simply hand off to a successor.

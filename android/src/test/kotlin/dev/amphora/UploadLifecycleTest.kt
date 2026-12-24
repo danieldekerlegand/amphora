@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.amphora.model.UploadJob
 import dev.amphora.model.UploadState
+import dev.amphora.work.SliceOutcome
 import dev.amphora.work.UploadWorker
 import java.io.File
 import kotlinx.coroutines.delay
@@ -93,7 +94,68 @@ class UploadLifecycleTest {
 
         assertEquals(UploadState.COMPLETED, job.state)
         assertArrayEquals(content, server.bytes)
-        assertEquals("each failure costs exactly one attempt", 3, server.requests.count { it == "PATCH" })
+        assertEquals(3, server.requests.count { it == "PATCH" })
+    }
+
+    @Test
+    fun aFailedCreationIsRetriedAndItsUploadIsKept() = runBlocking {
+        server.failCreatesWith += 503
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state == UploadState.COMPLETED }
+
+        assertEquals(UploadState.COMPLETED, job.state)
+        assertArrayEquals(content, server.bytes)
+        assertEquals("one refused, one created", 2, server.requests.count { it == "POST" })
+    }
+
+    @Test
+    fun aServerThatNeverAcceptsBytesExhaustsTheRetryBudget() = runBlocking {
+        server.alwaysFailPatchesWith = 503
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state == UploadState.FAILED }
+
+        assertEquals(UploadState.FAILED, job.state)
+        assertEquals(12, server.requests.count { it == "PATCH" })
+    }
+
+    /** The foreground-service budget running out mid-request, which is what Android 15 does to a slice. */
+    @Test
+    fun aSliceCutShortByItsDeadlineAsksToContinue() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+
+        val outcome = AmphoraGraph.of(context).engine.runSlice(id, "test", byteCeiling = Long.MAX_VALUE, deadline = 0)
+
+        assertEquals(SliceOutcome.CONTINUE, outcome)
+        assertEquals(UploadState.UPLOADING, uploader.job(id)!!.state)
+    }
+
+    @Test
+    fun aJobLeasedByADeadProcessIsStillTransferred() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        val dao = AmphoraGraph.of(context).dao
+        dao.update(dao.get(id)!!.copy(ownerToken = "a-process-that-died", leaseExpiresAt = Long.MAX_VALUE))
+
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+    }
+
+    /** A cold start: the host enqueues at once, while the launch reconciler is still reading. */
+    @Test
+    fun jobsEnqueuedBeforeReadyAreNotMistakenForOrphans() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+
+        val ids = List(15) { uploader.enqueue(request()) }
+        uploader.ready()
+
+        val states = ids.map { uploader.job(it)!!.state }
+        assertEquals(List(15) { UploadState.PREPARING }, states)
     }
 
     @Test
@@ -112,6 +174,29 @@ class UploadLifecycleTest {
         assertEquals("one remote per attempt, none orphaned", 2, server.requests.count { it == "POST" })
     }
 
+    /**
+     * FAILED is visible in the registry before the worker that caused it has returned, so a host that
+     * reacts at once finds the old work still RUNNING. The retry has to queue behind it, not vanish.
+     */
+    @Test
+    fun aRetryIssuedWhileTheFailedWorkerIsStillFinishingIsNotLost() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        // Stands in for that window: work under this job's name that is unfinished when retry() runs.
+        runWorkersUntil(id) { it.state == UploadState.COMPLETED }
+        val dao = AmphoraGraph.of(context).dao
+        val failed = dao.get(id)!!.copy(state = UploadState.FAILED, uploadUrl = null, serverOffset = 0)
+        dao.update(failed)
+        UploadWorker.enqueue(context, failed)
+
+        uploader.retry(id)
+
+        val names = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
+        assertEquals("the old work and the retry", 2, names.count { !it.state.isFinished })
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+    }
+
     @Test
     fun aStrayWorkerDoesNotMoveAPausedJob() = runBlocking {
         val uploader = AmphoraUploader.get(context)
@@ -122,7 +207,7 @@ class UploadLifecycleTest {
         uploader.pause(id)
         val before = server.requests.toList()
 
-        UploadWorker.enqueueNext(context, uploader.job(id)!!)
+        UploadWorker.enqueue(context, uploader.job(id)!!)
         runWorkersUntil(id, untilIdle = true) { false }
 
         assertEquals(UploadState.PAUSED, uploader.job(id)!!.state)

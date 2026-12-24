@@ -191,7 +191,8 @@ The reading above was right and is now an observation: `ReconcilerAdoptTest` enq
 old query both adopt cases fail with `expected:<1> but was:<0>`. The paragraph below was wrong that a
 unit test cannot reach this. It does not show adoption after an OS-initiated relaunch on a device.
 
-**Unverified locally, and doubly so:** there is no JDK on this machine (§3.5), and even with one this
+**Superseded 2026-12-24:** `ReconcilerAdoptTest` now reproduces this on the JVM; what follows is the
+original note. **Unverified locally, and doubly so:** there is no JDK on this machine (§3.5), and even with one this
 is WorkManager runtime behaviour that a unit test does not reach. It is filed as a strong reading of
 the code, not as an observed failure. The Swift port is unaffected — its adopt path matches on
 `taskDescription` through `session.allTasks`, not on a tag.

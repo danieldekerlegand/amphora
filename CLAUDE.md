@@ -143,7 +143,7 @@ ios/Tests/               two .executableTarget bundles (see §4)
 android/src/main/kotlin/ Kotlin: state machine, Room registry, governors, WorkManager slices
 packages/react-native/   TurboModule spec and JS control surface
 Tests/Conformance/       vectors.json — ONE file, read by both ports — plus the drift control
-integration/tusd/        the real-wire harness: tusd v2 + MinIO via Docker Compose
+integration/tusd/        the real-wire harness: tusd v2 + S3 via Docker Compose
 .chief/                  the verify gate, its counterfactual test, and tasklist runtime state
 ```
 
@@ -269,3 +269,10 @@ CI run ids, not on a local run.
 **What this pass did not check:** §§1, 2, 4, 5, 6 and 7 were not re-read against the tree. `Gradle
 build` still reports `SKIPPED` locally for want of a JDK, so the Android half of that run's evidence
 rests on the CI run id.
+
+**2026-12-24, gauntlet loop.** §3's corollary describes CI's toolchain as Swift 5.10 / Xcode 15.4.
+That was the `macos-14` runner, which GitHub has retired; the `ios` job now runs on `macos-15`, and
+run `51556717488` printed Swift 6.1.2 / Xcode 16.4. The corollary's point stands: it is still not the
+compiler on the authoring machines. §5 said the wire harness uses MinIO; it uses versitygw.
+
+**What this pass did not check:** §§1, 2, 4, 6, 7 and 8 were not re-read against the tree.

@@ -57,6 +57,7 @@ class AmphoraGraph private constructor(context: Context) {
         engine = engine,
         storage = storage,
         now = clock::now,
+        onRegistryRead = engine::openForCommands,
     )
     val uploader = AmphoraUploader(appContext, dao, engine, reconciler)
 

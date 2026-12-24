@@ -35,8 +35,13 @@ Two conventions, both consequences of how this repository treats evidence
   worker, each worker built its own graph whose network governor reported "offline", a slice that ended
   early queued no successor, a retry never left `RETRY_WAIT`, and `retry()` on a failed job created a
   remote it then ignored. The real-wire test passed throughout because it drives the transport, not the
-  engine. `UploadLifecycleTest` now drives the public API with WorkManager running the workers, and
-  each defect was red in it first. JVM evidence only; no device has run this.
+  engine. `UploadLifecycleTest` now drives the public API with WorkManager running the workers. JVM
+  evidence only; no device has run this.
+- **Android retries behave.** A retry issued while the failed worker was still finishing was dropped; a
+  creation that failed once orphaned the remote its retry made; a server that accepts no bytes was
+  retried forever; a job interrupted by process death could not be resumed until its old lease expired;
+  and `enqueue` during a cold start could be mistaken for an orphan. Swift shares the second and third
+  and is not fixed yet.
 - **The Android reconciler can adopt a running upload.** It queried the WorkManager tag `amphora-job`,
   which nothing writes, so every live job was treated as an orphan and driven down the recover path.
 - **The Android manifest declares what the code uses:** `INTERNET`, `ACCESS_NETWORK_STATE`, and the

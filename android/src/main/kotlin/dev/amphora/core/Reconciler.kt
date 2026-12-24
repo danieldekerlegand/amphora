@@ -1,7 +1,6 @@
 package dev.amphora.core
 
 import android.content.Context
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import dev.amphora.model.*
 import dev.amphora.store.UploadDao
@@ -25,17 +24,25 @@ class Reconciler(
     private val engine: UploadEngine,
     private val storage: dev.amphora.governor.StorageGovernor,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Called once the working set is fixed, on every path, so no command can wait forever. */
+    private val onRegistryRead: () -> Unit = {},
 ) {
 
     suspend fun reconcile(): ReconcileReport {
         var adopted = 0; var recovered = 0; var expired = 0; var failed = 0
 
         // 1–2. Working set, and free leases held by processes that no longer exist.
-        dao.breakStaleLeases(now())
-        val unfinished = dao.unfinished()
+        val unfinished: List<UploadJob>
+        val live: Set<String>
+        try {
+            dao.breakStaleLeases(now())
+            unfinished = dao.unfinished()
 
-        // 3. What is genuinely still running?
-        val live = unfinished.map { it.id }.filter(::hasLiveWork).toSet()
+            // 3. What is genuinely still running?
+            live = unfinished.map { it.id }.filter(::hasLiveWork).toSet()
+        } finally {
+            onRegistryRead()
+        }
 
         for (job in unfinished) {
             if (job.id in live) {
@@ -114,7 +121,7 @@ class Reconciler(
     private fun hasLiveWork(jobId: String): Boolean =
         WorkManager.getInstance(context)
             .getWorkInfosByTag(UploadWorker.tag(jobId)).get()
-            .any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+            .any { !it.state.isFinished }
 
     private enum class Recovery { RESUMABLE, EXPIRED, FAILED, DEFERRED }
 }
