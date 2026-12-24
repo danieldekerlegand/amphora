@@ -40,7 +40,8 @@ Two conventions, both consequences of how this repository treats evidence
 - **Android retries behave.** A retry issued while the failed worker was still finishing was dropped; a
   creation that failed once orphaned the remote its retry made; a server that accepts no bytes was
   retried forever; a job interrupted by process death could not be resumed until its old lease expired;
-  and `enqueue` during a cold start could be mistaken for an orphan. Swift shares the second and third
+  and `enqueue` during a cold start could be mistaken for an orphan. The retry budget now counts
+  consecutive failures without progress, so an upload that keeps advancing is never given up. Swift shares the second and third
   and is not fixed yet.
 - **The Android reconciler can adopt a running upload.** It queried the WorkManager tag `amphora-job`,
   which nothing writes, so every live job was treated as an orphan and driven down the recover path.
@@ -54,6 +55,8 @@ Two conventions, both consequences of how this repository treats evidence
 - **A failed Android upload from an unseekable source can be retried.** Failure deleted the staged copy
   but the job kept pointing at it, so every retry ended in `SOURCE_GONE`. Swift has the same transition
   and is not fixed yet.
+- **Launch cleanup no longer deletes a copy that is still being made.** On Android the reconciler
+  removed any staged file whose path was not yet in the registry, which is every file being copied.
 - **Android byte progress is coalesced** to one event per second per job plus a final flush (I9).
 
 #### Changed

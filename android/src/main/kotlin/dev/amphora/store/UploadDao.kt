@@ -21,9 +21,6 @@ interface UploadDao {
     @Query("SELECT * FROM upload_job WHERE state = 'CANCELED' AND remoteTerminated = 0")
     suspend fun pendingTerminations(): List<UploadJob>
 
-    @Query("SELECT stagedPath FROM upload_job WHERE stagedPath IS NOT NULL")
-    suspend fun liveStagedPaths(): List<String>
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(job: UploadJob)
 

@@ -119,6 +119,21 @@ class UploadLifecycleTest {
         assertEquals(12, server.requests.count { it == "PATCH" })
     }
 
+    /** state-machine.md §3: a failure that moved the offset is not spent from the budget. */
+    @Test
+    fun anUploadThatAdvancesOnEveryAttemptIsNeverGivenUp() = runBlocking {
+        server.acceptAtMost = 10_000
+        server.dropEverySecondAnswer = true
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state == UploadState.COMPLETED }
+
+        assertEquals(UploadState.COMPLETED, job.state)
+        assertArrayEquals(content, server.bytes)
+        assertEquals("15 of them failed, more than the budget allows without progress", 30, server.requests.count { it == "PATCH" })
+    }
+
     /** The foreground-service budget running out mid-request, which is what Android 15 does to a slice. */
     @Test
     fun aSliceCutShortByItsDeadlineAsksToContinue() = runBlocking {
@@ -168,7 +183,7 @@ class UploadLifecycleTest {
 
         assertEquals(UploadState.COMPLETED, job.state)
         assertArrayEquals(content, server.bytes)
-        assertEquals("one remote per attempt, none orphaned", 2, server.requests.count { it == "POST" })
+        assertEquals("one remote per attempt", 2, server.requests.count { it == "POST" })
     }
 
     /**

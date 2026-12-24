@@ -65,7 +65,10 @@ class Reconciler(
         }
 
         // 5. Crash-path cleanup (state-machine I5).
-        val orphanedFiles = storage.collectOrphans(dao.liveStagedPaths().toSet())
+        // Files first, rows second: a job's row always exists before its file does, so a file listed
+        // here whose job is not in the later read really has no owner.
+        val files = storage.stagedFiles()
+        val orphanedFiles = storage.collectOrphans(files, dao.unfinished().map { it.id })
         retryPendingTerminations()
 
         return ReconcileReport(adopted, recovered, expired, failed, orphanedFiles)

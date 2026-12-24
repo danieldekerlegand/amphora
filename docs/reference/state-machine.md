@@ -284,8 +284,12 @@ caught by reading in this direction.
   (I2). Such a job now goes back to `PREPARING`. The four vectors for these rows did not say whether
   a remote existed; their `given` now names an `uploadUrl`. No `expect` changed.
 - **§2 said `Schedule` only acquires the lease.** It must also start a runner; on Android nothing did.
-- **`serverOffsetAt` means the time the offset last *moved*.** Both ports stamped it on every `HEAD`,
-  which reset the retry budget on a server that accepts no bytes.
+- **The retry budget counts consecutive failures without progress.** §3 says a failure does not count
+  "if the offset advanced", and both ports judged that by `serverOffsetAt >= updatedAt`. Every slice
+  starts with a `HEAD` that stamps `serverOffsetAt`, so on a server that accepts nothing the budget
+  never ran out. `attemptCount` now returns to 0 whenever the server's offset grows, and every retryable
+  failure adds one. An earlier fix the same day stamped `serverOffsetAt` only when the offset moved; it
+  failed uploads whose connection dropped once per slice, and no commit after `462c308` has it.
 
 **The Kotlin port implements all three. Swift does not yet implement the first or third**, and no
 shared vector covers them, because one would turn the Swift suite red until it does. Tracked as

@@ -10,6 +10,7 @@ import dev.amphora.core.CoalescingEmitter
 import dev.amphora.core.ContentSource
 import dev.amphora.core.DefaultUploadEngine
 import dev.amphora.core.EventEmitter
+import dev.amphora.core.Reconciler
 import dev.amphora.core.SeekableSource
 import dev.amphora.core.SourceResolver
 import dev.amphora.governor.NetworkGovernor
@@ -59,6 +60,8 @@ class InvariantsTest {
     private val content = ByteArray(300_000) { (it % 251).toByte() }
     private val events = CopyOnWriteArrayList<String>()
 
+    private var onOpenStream: () -> Unit = {}
+
     private val recorder = object : EventEmitter {
         override fun stateChanged(job: UploadJob) { events += job.state.name }
         override fun progress(jobId: String, bytesTransferred: Long, total: Long) { events += "$bytesTransferred" }
@@ -69,7 +72,7 @@ class InvariantsTest {
     private val unseekable = object : ContentSource {
         override fun openSeekable(uri: String): SeekableSource =
             throw SourceResolver.NonSeekableSourceException(uri, IOException("ESPIPE"))
-        override fun openStream(uri: String) = ByteArrayInputStream(content)
+        override fun openStream(uri: String) = ByteArrayInputStream(content).also { onOpenStream() }
     }
 
     @Before
@@ -149,6 +152,37 @@ class InvariantsTest {
         assertEquals("held while waiting to retry", 1, staged().size)
         engine.cancel("canceled")
         assertEquals("released on cancellation", emptyList<File>(), staged())
+    }
+
+    /** The copy has no path in the row until it is complete, and cleanup runs while workers do. */
+    @Test
+    fun i5LaunchCleanupSparesACopyInProgressAndTakesTheRest() = runBlocking {
+        insertStaged()
+        val leftover = File(storage.stagingDir(), "gone.part").apply { writeText("x") }
+        onOpenStream = {
+            val report = runBlocking {
+                Reconciler(context, database.uploads(), TusTransport(OkHttpClient()), engine, storage).reconcile()
+            }
+            assertEquals(1, report.orphanedFilesRemoved)
+        }
+        UploadWorker.enqueue(context, database.uploads().get("job")!!)
+
+        slice()
+
+        assertFalse("a file no job owns is reclaimed", leftover.exists())
+        assertEquals(UploadState.COMPLETED, state())
+        assertArrayEquals(content, server.bytes)
+    }
+
+    /** A source that cannot be opened is a failed attempt. Left as an exception it strands the job. */
+    @Test
+    fun aSourceThatWillNotOpenIsRecordedAsAFailedAttempt() = runBlocking {
+        insertStaged()
+        server.onRequest = { if (it == "HEAD") staged().forEach(File::delete) }
+
+        slice()
+
+        assertEquals(UploadState.RETRY_WAIT, state())
     }
 
     /** Releasing the copy must not cost the user the upload: the original source is still there. */

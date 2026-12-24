@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T17:34:16+00:00",
+  "updated": "2026-12-24T17:48:20+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -138,6 +138,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "CI android job green at f6bfbfe; minors only"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -156,6 +163,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "adopted job loses to a dead process's lease; since fixed with process-scoped tokens"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 5,
+          "blockers": 1,
+          "majors": 0,
+          "note": "orphan cleanup deletes a file a live job is still staging"
         }
       ]
     },
@@ -172,7 +186,7 @@
       "wave": 2,
       "id": "fix-ledger-stale",
       "title": "Regenerate the tasklist ledger (missing 140 and 150)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "docs/reference/tasklist-ledger.md",
       "note": "Done when: roadmap-ledger.sh exits 0 and names all 17 records.",
@@ -183,8 +197,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "clean"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 10,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T17:48:20+00:00"
     },
     {
       "wave": 2,
@@ -193,7 +215,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "README.md",
-      "note": "Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour."
+      "note": "Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.",
+      "rounds": [
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "README says nothing is stubbed; the Android emitter delivers nowhere"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -382,6 +413,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "CLAUDE.md still named the old toolchain"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -400,6 +438,13 @@
           "blockers": 1,
           "majors": 1,
           "note": "KEEP dropped a retry; enqueue before ready raced the reconciler; both since fixed"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -418,6 +463,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "deadline path untested; since covered"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "an exception opening the source strands the row in UPLOADING"
         }
       ]
     },
@@ -436,6 +488,13 @@
           "blockers": 1,
           "majors": 1,
           "note": "retry after failed creation orphaned the remote; budget never ran out; both since fixed"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 1,
+          "note": "the new progress stamp fails uploads that advance on every attempt"
         }
       ]
     },
@@ -462,6 +521,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "cold-start race; since fixed"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -480,6 +546,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "stale MinIO text; Swift driver edited but not re-run"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -498,6 +571,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "minors only; no device evidence"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
         }
       ]
     },
@@ -540,7 +620,7 @@
       "status": "todo",
       "category": "fix",
       "source": "found by amphora-main, critic round 1",
-      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) offsetAdvanced stamps serverOffsetAt only when the offset grew, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), and new shared vectors cover 1 and 2 on both ports."
+      "note": "Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) resets attemptCount to 0 when offsetAdvanced grows the offset (UPLOADING and RECOVERING) and retryWait always adds one, with madeProgress removed, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), and new shared vectors cover 1 and 2 on both ports."
     },
     {
       "wave": 5,
@@ -558,19 +638,59 @@
       "status": "todo",
       "category": "fix",
       "source": "found by amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-retry-orphans-remote",
+      "title": "Retry from FAILED drops uploadUrl without terminating the remote (both ports)",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 2, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-recovered-finalizing",
+      "title": "A job recovered with every byte uploaded stays in FINALIZING: nothing sends ServerAck (both ports)",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 2, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-expired-recovered",
+      "title": "EXPIRED jobs re-enter RECOVERING at each launch, where Retry is ignored",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 2, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-reconcile-throws",
+      "title": "An exception inside reconcile() means ready() never completes (Android)",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 2, amphora-main"
+    },
+    {
+      "wave": 2,
+      "id": "fix-swift-orphan-cleanup",
+      "title": "Swift: check that launch cleanup cannot delete a staged copy still being made",
+      "status": "todo",
+      "category": "fix",
+      "source": "critic round 2; Android had it"
     }
   ],
   "loops": [
     {
       "id": "amphora-main",
       "status": "active",
-      "item": "fix-android-retry-deadline",
+      "item": "fix-android-adopt-tag",
       "harness": "claude-code",
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
-      "round": 2,
-      "updatedAt": "2026-12-24T17:26:57+00:00",
-      "summary": "Resumed by the operator. CI at the new head, then critic round 2."
+      "round": 3,
+      "updatedAt": "2026-12-24T17:48:20+00:00",
+      "summary": "Round 2 findings fixed; critic round 3 and CI running. Wave 3 Kotlin half in; Swift halves wait for a Mac lane."
     }
   ]
 }

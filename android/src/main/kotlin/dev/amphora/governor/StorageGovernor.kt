@@ -59,7 +59,7 @@ class StorageGovernor(
     @RequiresApi(Build.VERSION_CODES.O)
     fun reserve(jobId: String, bytes: Long): Reservation {
         // Application-private storage, not the cache dir: cache is exactly what gets reclaimed.
-        val target = File(stagingDir(), "$jobId.part")
+        val target = partFile(jobId)
         return try {
             RandomAccessFile(target, "rw").use { raf ->
                 // Do not replace this with getAllocatableBytes(): that only observes space and
@@ -79,7 +79,7 @@ class StorageGovernor(
 
     /** Release a reservation after the job row has been persisted or on a failed staging copy. */
     fun releaseFor(jobId: String) {
-        File(stagingDir(), "$jobId.part").delete()
+        partFile(jobId).delete()
     }
 
     fun deleteStaged(path: String) {
@@ -109,14 +109,22 @@ class StorageGovernor(
         return p
     }
 
+    fun stagedFiles(): List<File> = stagingDir().listFiles().orEmpty().toList()
+
     /**
-     * Reclaim staged files with no owning job row. Crash-path cleanup for state-machine I5;
-     * called by the reconciler, which is the only component that knows which rows are live.
+     * Reclaim those of [files] that belong to no job in [unfinishedJobIds]. Crash-path cleanup for
+     * state-machine I5; called by the reconciler, which is the only component that knows which rows
+     * are live.
+     *
+     * Ownership is read from the file's name, not from the row's `stagedPath`: that is written only
+     * once a copy is complete, and a worker may be in the middle of one.
      */
-    fun collectOrphans(liveStagedPaths: Set<String>): Int =
-        stagingDir().listFiles().orEmpty()
-            .filter { it.absolutePath !in liveStagedPaths }
-            .count { it.delete() }
+    fun collectOrphans(files: List<File>, unfinishedJobIds: List<String>): Int {
+        val owned = unfinishedJobIds.mapTo(HashSet()) { partFile(it).name }
+        return files.filter { it.name !in owned }.count { it.delete() }
+    }
+
+    private fun partFile(jobId: String) = File(stagingDir(), "$jobId.part")
 
     data class Reservation(val jobId: String, val file: File, val bytes: Long, val acquiredAt: Long)
 }

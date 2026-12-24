@@ -206,8 +206,8 @@ class DefaultUploadEngine(
         dispatch(jobId, UploadEvent.OffsetAdvanced(offset))
         if (offset >= job.sizeBytes) return finalize(jobId)
 
-        return sources.open(job).use { file ->
-            try {
+        return try {
+            sources.open(job).use { file ->
                 val result = transport.patch(
                     uploadUrl = uploadUrl,
                     source = file,
@@ -227,20 +227,20 @@ class DefaultUploadEngine(
                         SliceOutcome.DONE
                     }
                 }
-            } catch (e: SliceDeadlineReached) {
-                // Expected, not exceptional: the FGS budget ran out. Whatever the server accepted
-                // is discoverable by the next HEAD, so simply hand off to a successor.
-                SliceOutcome.CONTINUE
-            } catch (e: UploadGone) {
-                dispatch(jobId, UploadEvent.Gone); SliceOutcome.DONE
-            } catch (e: OffsetConflict) {
-                // Never guess. Re-HEAD next slice and resume from whatever the server says.
-                dispatch(jobId, UploadEvent.TransportError(ErrorClass.PROTOCOL, "offset conflict"))
-                SliceOutcome.DONE
-            } catch (e: Exception) {
-                dispatch(jobId, UploadEvent.TransportError(transport.classify(e), e.message))
-                SliceOutcome.DONE
             }
+        } catch (e: SliceDeadlineReached) {
+            // Expected, not exceptional: the FGS budget ran out. Whatever the server accepted
+            // is discoverable by the next HEAD, so simply hand off to a successor.
+            SliceOutcome.CONTINUE
+        } catch (e: UploadGone) {
+            dispatch(jobId, UploadEvent.Gone); SliceOutcome.DONE
+        } catch (e: OffsetConflict) {
+            // Never guess. Re-HEAD next slice and resume from whatever the server says.
+            dispatch(jobId, UploadEvent.TransportError(ErrorClass.PROTOCOL, "offset conflict"))
+            SliceOutcome.DONE
+        } catch (e: Exception) {
+            dispatch(jobId, UploadEvent.TransportError(transport.classify(e), e.message))
+            SliceOutcome.DONE
         }
     }
 

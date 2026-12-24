@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 49 items done** — 17 todo · 14 in-progress · 4 decision owed · 7 blocked · 2 parked · 5 done. *Updated 2026-12-24 17:34.*
+**6 of 54 items done** — 22 todo · 13 in-progress · 4 decision owed · 7 blocked · 2 parked · 6 done. *Updated 2026-12-24 17:48.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="5 of 49 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="6 of 54 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -18,17 +18,17 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
 |---|---|---|---|---|---|---|
-| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-retry-deadline` | 2 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 17:26 | Resumed by the operator. CI at the new head, then critic round 2. |
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-adopt-tag` | 3 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 17:48 | Round 2 findings fixed; critic round 3 and CI running. Wave 3 Kotlin half in; Swift halves wait for a Mac lane. |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing
 
-**Recently done:** `ci-green-at-root` (2026-09-12) · `photos-staged` (2026-09-12)
+**Recently done:** `fix-ledger-stale` (2026-12-24) · `ci-green-at-root` (2026-09-12) · `photos-staged` (2026-09-12)
 
 | Wave | Theme | Focus | Progress |
 |---|---|---|---|
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="0 of 4"> 0 / 4 |
-| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 22"> 0 / 22 |
+| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="1 of 27"> 1 / 27 |
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 7"> 0 / 7 |
@@ -48,28 +48,33 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 1 | `decide-ios-min-target` | iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 | decision | unblock | ROADMAP §4 |
 | 1 | `decide-device-automation` | Device evidence: device farm, tethered runner, or by hand per OS major | decision | unblock | ROADMAP §4 |
 | 1 | `decide-ci-billing` | Keep the repo public so Actions run, or fix billing<br>*One account-level call covers every private repo: GitHub refuses to start Actions jobs (billing / spending limit).* | decision | unblock | ROADMAP §4 |
-| 2 | `fix-android-ci-setup` | android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)<br>*Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.* · rounds 8 | in-progress | fix | run 35023420846 |
-| 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires<br>*Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.* · rounds 5 | in-progress | fix | dead-code-undecidable §1.5 |
+| 2 | `fix-android-ci-setup` | android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)<br>*Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.* · rounds 8 → 9 | in-progress | fix | run 35023420846 |
+| 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires<br>*Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.* · rounds 5 → 5 | in-progress | fix | dead-code-undecidable §1.5 |
 | 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing<br>*Swift only, for a Mac lane: Kotlin has no such table. Done when: the blob is either consumed through uploadTask(withResumeData:) on the next startTransfer and deleted on use and on every terminal state, or the write path, table and loadResumeData are removed and ios-background-transfer.md §3 with them; a path test covers whichever is chosen. The UI track waits on this item.* | todo | fix | dead-code-removal §2.1 |
-| 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150)<br>*Done when: roadmap-ledger.sh exits 0 and names all 17 records.* · rounds 9 | in-progress | fix | docs/reference/tasklist-ledger.md |
-| 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27)<br>*Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.* | in-progress | fix | README.md |
+| 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150)<br>*Done when: roadmap-ledger.sh exits 0 and names all 17 records.* · rounds 9 → 10 | done | fix | docs/reference/tasklist-ledger.md |
+| 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27)<br>*Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.* · rounds 7 | in-progress | fix | README.md |
 | 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients | todo | fix | docs/README.md |
 | 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model | todo | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
-| 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* · rounds 8 | in-progress | fix | found by amphora-main; run 51552963176 |
-| 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 4 | in-progress | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
-| 2 | `fix-android-slice-successor` | An Android slice that ends early returns success and enqueues no successor, so the upload stops<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 6 | in-progress | fix | found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached |
-| 2 | `fix-android-retry-deadline` | Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 3 | in-progress | fix | found by amphora-main; DefaultUploadEngine.kt runSlice |
+| 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* · rounds 8 → 9 | in-progress | fix | found by amphora-main; run 51552963176 |
+| 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 4 → 9 | in-progress | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
+| 2 | `fix-android-slice-successor` | An Android slice that ends early returns success and enqueues no successor, so the upload stops<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 6 → 8 | in-progress | fix | found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached |
+| 2 | `fix-android-retry-deadline` | Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 3 → 5 | in-progress | fix | found by amphora-main; DefaultUploadEngine.kt runSlice |
 | 2 | `fix-recover-uncreated` | RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck | todo | fix | found by amphora-main; Reconciler step 4b, both ports |
-| 2 | `fix-android-graph-singleton` | AmphoraGraph.of builds a new graph, database and reconciler per worker run<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 6 | in-progress | fix | found by amphora-main; AmphoraGraph.of |
-| 2 | `fix-wire-harness-image` | The tusd wire harness cannot start: quay.io now answers 401 for minio/minio too<br>*Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run.* · rounds 7 | in-progress | fix | found by amphora-main; run 51554040103 |
-| 2 | `fix-android-lint` | ./gradlew build has never passed: lint reports 4 errors, and CI never runs it<br>*Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression.* · rounds 8 | in-progress | fix | found by amphora-main; first ./gradlew build |
+| 2 | `fix-android-graph-singleton` | AmphoraGraph.of builds a new graph, database and reconciler per worker run<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 6 → 9 | in-progress | fix | found by amphora-main; AmphoraGraph.of |
+| 2 | `fix-wire-harness-image` | The tusd wire harness cannot start: quay.io now answers 401 for minio/minio too<br>*Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run.* · rounds 7 → 9 | in-progress | fix | found by amphora-main; run 51554040103 |
+| 2 | `fix-android-lint` | ./gradlew build has never passed: lint reports 4 errors, and CI never runs it<br>*Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression.* · rounds 8 → 9 | in-progress | fix | found by amphora-main; first ./gradlew build |
 | 2 | `fix-swift-retry-pending` | Swift retry() runs startTransfer in .pending, where sourceResolved and remoteCreated are no-ops (Kotlin half fixed) | todo | fix | found by amphora-main; Swift startTransfer |
 | 2 | `fix-gates-never-clear` | Only a relaunch re-evaluates gates on either port, so a BLOCKED upload does not resume when the network returns | todo | fix | found by amphora-main; reevaluateGates |
 | 2 | `fix-android-lease-renewal` | The 120 s lease is never renewed during an 8-minute slice, so I8 lapses mid-transfer | todo | fix | found by amphora-main; UploadWorker LEASE_MS |
 | 2 | `fix-preparing-blocked` | PREPARING ignores Blocked and Pause on both ports, so a gate refused before creation strands the job | todo | fix | found by amphora-main; PREPARING + Blocked, both ports |
-| 2 | `fix-swift-retry-parity` | Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget<br>*Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) offsetAdvanced stamps serverOffsetAt only when the offset grew, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), and new shared vectors cover 1 and 2 on both ports.* | todo | fix | found by amphora-main, critic round 1 |
+| 2 | `fix-swift-retry-parity` | Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget<br>*Mac lane. Kotlin half is done. Done when: UploadStateMachine.swift (1) resume() returns PREPARING with enqueue and no HEAD when uploadUrl is nil, (2) resets attemptCount to 0 when offsetAdvanced grows the offset (UPLOADING and RECOVERING) and retryWait always adds one, with madeProgress removed, (3) Retry clears stagedPath and restores the original sourceKind (row-26 and row-27 already expect stagedPath null), and new shared vectors cover 1 and 2 on both ports.* | todo | fix | found by amphora-main, critic round 1 |
 | 2 | `fix-android-stale-snapshot` | Android: a pause issued during launch recovery can be overridden, and full-row writes can race lease updates | todo | fix | found by amphora-main |
+| 2 | `fix-retry-orphans-remote` | Retry from FAILED drops uploadUrl without terminating the remote (both ports) | todo | fix | critic round 2, amphora-main |
+| 2 | `fix-recovered-finalizing` | A job recovered with every byte uploaded stays in FINALIZING: nothing sends ServerAck (both ports) | todo | fix | critic round 2, amphora-main |
+| 2 | `fix-expired-recovered` | EXPIRED jobs re-enter RECOVERING at each launch, where Retry is ignored | todo | fix | critic round 2, amphora-main |
+| 2 | `fix-reconcile-throws` | An exception inside reconcile() means ready() never completes (Android) | todo | fix | critic round 2, amphora-main |
+| 2 | `fix-swift-orphan-cleanup` | Swift: check that launch cleanup cannot delete a staged copy still being made | todo | fix | critic round 2; Android had it |
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each<br>*Done when: on both ports an expect or given key the test does not know fails the suite, and every expect key in vectors.json is asserted or removed with its reason. Kotlin half here; Swift half for a Mac lane.* | in-progress | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two<br>*Done when: every reduced row states its whole ordered effect list with arguments, both ports compare it exactly, and every effect a port can emit appears in at least one row. Kotlin half here; Swift half for a Mac lane.* | in-progress | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite<br>*Done when: I2, I3, I5, I8 and I9 each have a shared vector or a named suite that goes red when the invariant is broken, on both ports, and conformance-vectors.md §3.3 names it. Kotlin owner: InvariantsTest. Swift half for a Mac lane.* | in-progress | unblock | conformance-vectors §3.3 |
@@ -175,7 +180,8 @@ Specification, both platform ports, and the RN control surface — and, as of
 Both ports have completed a real upload against a real tusd v2 + S3 server, each across a real
 interruption rather than a simulated one:
 
-- **Swift**, locally against the Compose stack (`integration/tusd/swift-wire.sh`, exit 0): 8 MiB
+- **Swift**, locally against the Compose stack as it was on 2026-08-27, with MinIO (`integration/tusd/swift-wire.sh`,
+  exit 0; the script has since been edited for versitygw and not re-run): 8 MiB
   split across a genuine process death — `kill(getpid(), SIGKILL)`, observed exit status 137 — with
   a second OS process handed nothing but the upload URL resuming from server offset 5505024 and
   completing at 8388608. The object read back out of the S3 store matched the source by SHA-256.
@@ -216,7 +222,10 @@ Implemented: both state-machine ports, both engines, both reconcilers, the wire 
 dialects (create / head / append / terminate), the governors' policy logic, the iOS
 background-session delegate and task re-identification, and the RN control surface.
 
-**Nothing in this repository is stubbed.** The three that were — `UploadStore`'s SQLite backing and
+**One thing on Android is a stub: event delivery.** The emitter in `AmphoraGraph` coalesces state and
+progress events and then hands them to nobody, because the native half of the React Native module does
+not exist yet (`rn-native-bindings`). A native host can observe rows through `AmphoraUploader`, without
+byte-level progress. The three earlier stubs — `UploadStore`'s SQLite backing and
 `PHAsset` export plus remainder writing on iOS, seekable `content://` opening plus provider staging
 on Android — were closed by tasklists `60` and `70` and are real code:
 [`Store/SQLiteUploadStore.swift`](ios/Sources/Amphora/Store/SQLiteUploadStore.swift),

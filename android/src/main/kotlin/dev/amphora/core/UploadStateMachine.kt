@@ -84,11 +84,8 @@ object UploadStateMachine {
                     else t(job.copy(
                         serverOffset = event.serverOffset,
                         bytesTransferred = event.serverOffset,
-                        // Stamped only when it moved. Every slice re-reads the offset by HEAD, and
-                        // retryWait() takes this stamp as proof of progress; stamping an unchanged
-                        // offset made a server that accepts nothing look like steady headway, so the
-                        // retry budget never ran out.
-                        serverOffsetAt = if (event.serverOffset > job.serverOffset) now else job.serverOffsetAt,
+                        serverOffsetAt = now,
+                        attemptCount = attemptsAfter(job, event.serverOffset),
                         updatedAt = now,
                     ))
                 is UploadEvent.TransportComplete ->
@@ -147,9 +144,11 @@ object UploadStateMachine {
                     if (event.serverOffset < job.serverOffset) expire(job, now)
                     else if (event.serverOffset >= job.sizeBytes)
                         t(job.copy(state = UploadState.FINALIZING, serverOffset = event.serverOffset,
-                                   serverOffsetAt = now, updatedAt = now), emit(job.id, UploadState.FINALIZING))
+                                   serverOffsetAt = now, attemptCount = attemptsAfter(job, event.serverOffset),
+                                   updatedAt = now), emit(job.id, UploadState.FINALIZING))
                     else t(job.copy(state = UploadState.UPLOADING, serverOffset = event.serverOffset,
-                                    bytesTransferred = event.serverOffset, serverOffsetAt = now, updatedAt = now),
+                                    bytesTransferred = event.serverOffset, serverOffsetAt = now,
+                                    attemptCount = attemptsAfter(job, event.serverOffset), updatedAt = now),
                            Effect.EnqueueWorker(job.id), emit(job.id, UploadState.UPLOADING))
                 is UploadEvent.Gone -> expire(job, now)
                 is UploadEvent.Blocked -> block(job, event.reason, now)
@@ -180,10 +179,16 @@ object UploadStateMachine {
     // ---- helpers -------------------------------------------------------------
 
     /**
-     * A transport failure that still moved the offset forward does not consume the retry budget.
-     * Without this rule a large upload on flaky Wi-Fi exhausts its attempts while making steady
-     * forward progress — the most common way a technically-correct uploader fails a real user.
+     * The budget counts consecutive failures without progress: any byte the server newly holds
+     * clears it. Without this rule a large upload on flaky Wi-Fi exhausts its attempts while making
+     * steady forward progress — the most common way a technically-correct uploader fails a real user.
+     *
+     * Judged by the offset itself, never by when it was last read. Every slice starts by re-reading an
+     * offset that has not moved, so a timestamp cannot tell headway from a server that accepts nothing.
      */
+    private fun attemptsAfter(job: UploadJob, serverOffset: Long): Int =
+        if (serverOffset > job.serverOffset) 0 else job.attemptCount
+
     private fun classify(job: UploadJob, e: UploadEvent.TransportError, now: Long): Transition = when (e.errorClass) {
         ErrorClass.FATAL, ErrorClass.PROTOCOL_VERSION -> fail(job, e.errorClass, e.detail, now)
         ErrorClass.AUTH -> if (job.attemptCount == 0) retryWait(job, now, e) else fail(job, ErrorClass.AUTH, e.detail, now)
@@ -192,8 +197,7 @@ object UploadStateMachine {
     }
 
     private fun retryWait(job: UploadJob, now: Long, e: UploadEvent.TransportError): Transition {
-        val madeProgress = job.serverOffsetAt >= job.updatedAt
-        val attempts = if (madeProgress) job.attemptCount else job.attemptCount + 1
+        val attempts = job.attemptCount + 1
         if (attempts >= MAX_ATTEMPTS) return fail(job, e.errorClass, e.detail, now)
         val backoff = min(2.0.pow(attempts.coerceAtMost(8)).toLong() * 1_000L, 300_000L)
         val at = now + backoff
