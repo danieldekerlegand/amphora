@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T09:35:20+00:00",
+  "updated": "2026-12-24T09:39:30+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -154,9 +154,10 @@
       "wave": 2,
       "id": "fix-ledger-stale",
       "title": "Regenerate the tasklist ledger (missing 140 and 150)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "docs/reference/tasklist-ledger.md"
+      "source": "docs/reference/tasklist-ledger.md",
+      "note": "Done when: roadmap-ledger.sh exits 0 and names all 17 records."
     },
     {
       "wave": 2,
@@ -351,23 +352,25 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main; UploadStateMachine.kt PENDING+Schedule",
-      "note": "Done when: Kotlin emits the same Schedule effects as Swift in the same order, and a JVM test shows enqueue() putting a worker in WorkManager and that worker completing the upload over HTTP."
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
     },
     {
       "wave": 2,
       "id": "fix-android-slice-successor",
       "title": "An Android slice that ends early returns success and enqueues no successor, so the upload stops",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached"
+      "source": "found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached",
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
     },
     {
       "wave": 2,
       "id": "fix-android-retry-deadline",
       "title": "Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; DefaultUploadEngine.kt runSlice"
+      "source": "found by amphora-main; DefaultUploadEngine.kt runSlice",
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
     },
     {
       "wave": 2,
@@ -381,9 +384,10 @@
       "wave": 2,
       "id": "fix-android-graph-singleton",
       "title": "AmphoraGraph.of builds a new graph, database and reconciler per worker run",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "found by amphora-main; AmphoraGraph.of"
+      "source": "found by amphora-main; AmphoraGraph.of",
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph."
     },
     {
       "wave": 2,
@@ -402,6 +406,38 @@
       "category": "fix",
       "source": "found by amphora-main; first ./gradlew build",
       "note": "Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression."
+    },
+    {
+      "wave": 2,
+      "id": "fix-swift-retry-pending",
+      "title": "Swift retry() runs startTransfer in .pending, where sourceResolved and remoteCreated are no-ops (Kotlin half fixed)",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; Swift startTransfer"
+    },
+    {
+      "wave": 2,
+      "id": "fix-gates-never-clear",
+      "title": "Only a relaunch re-evaluates gates on either port, so a BLOCKED upload does not resume when the network returns",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; reevaluateGates"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-lease-renewal",
+      "title": "The 120 s lease is never renewed during an 8-minute slice, so I8 lapses mid-transfer",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; UploadWorker LEASE_MS"
+    },
+    {
+      "wave": 2,
+      "id": "fix-preparing-blocked",
+      "title": "PREPARING ignores Blocked and Pause on both ports, so a gate refused before creation strands the job",
+      "status": "todo",
+      "category": "fix",
+      "source": "found by amphora-main; PREPARING + Blocked, both ports"
     }
   ],
   "loops": [

@@ -21,6 +21,9 @@ class FakeTusServer : AutoCloseable {
     /** Statuses to answer instead of handling, one per PATCH, in order. */
     val failPatchesWith = ArrayDeque<Int>()
 
+    /** Accept only this many bytes of each PATCH, as a server does when the request body is cut short. */
+    @Volatile var acceptAtMost = Int.MAX_VALUE
+
     val bytes: ByteArray get() = synchronized(stored) { stored.toByteArray() }
     val endpoint: String get() = web.url("/files/").toString()
 
@@ -35,7 +38,10 @@ class FakeTusServer : AutoCloseable {
     }
 
     private fun handle(request: RecordedRequest): MockResponse = when (request.method) {
-        "POST" -> MockResponse().setResponseCode(201).setHeader("Location", "/files/one")
+        "POST" -> {
+            stored.reset()
+            MockResponse().setResponseCode(201).setHeader("Location", "/files/one")
+        }
         "HEAD" -> MockResponse().setResponseCode(200).setHeader("Upload-Offset", stored.size())
         "PATCH" -> {
             val failure = failPatchesWith.removeFirstOrNull()
@@ -44,7 +50,7 @@ class FakeTusServer : AutoCloseable {
                 request.getHeader("Upload-Offset") != stored.size().toString() ->
                     MockResponse().setResponseCode(409)
                 else -> {
-                    stored.write(request.body.readByteArray())
+                    stored.write(request.body.readByteArray().let { it.copyOf(minOf(it.size, acceptAtMost)) })
                     MockResponse().setResponseCode(204).setHeader("Upload-Offset", stored.size())
                 }
             }

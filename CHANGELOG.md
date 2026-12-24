@@ -31,6 +31,12 @@ Two conventions, both consequences of how this repository treats evidence
 
 #### Fixed
 
+- **An Android upload runs from `enqueue` to `COMPLETED`.** It could not before. `Schedule` started no
+  worker, each worker built its own graph whose network governor reported "offline", a slice that ended
+  early queued no successor, a retry never left `RETRY_WAIT`, and `retry()` on a failed job created a
+  remote it then ignored. The real-wire test passed throughout because it drives the transport, not the
+  engine. `UploadLifecycleTest` now drives the public API with WorkManager running the workers, and
+  each defect was red in it first. JVM evidence only; no device has run this.
 - **The Android reconciler can adopt a running upload.** It queried the WorkManager tag `amphora-job`,
   which nothing writes, so every live job was treated as an orphan and driven down the recover path.
 - **The Android manifest declares what the code uses:** `INTERNET`, `ACCESS_NETWORK_STATE`, and the

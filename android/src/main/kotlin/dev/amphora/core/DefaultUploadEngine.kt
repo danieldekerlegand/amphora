@@ -105,14 +105,13 @@ class DefaultUploadEngine(
         when (effect) {
             is Effect.AcquireLease, is Effect.ReleaseLease -> Unit  // owned by the worker's lifecycle
 
-            is Effect.EnqueueWorker ->
-                UploadWorker.enqueue(context, job.id, decodePolicy(job).network, decodePolicy(job).requiresCharging)
+            is Effect.EnqueueWorker -> UploadWorker.enqueue(context, job)
 
             is Effect.CancelWorker ->
                 WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(job.id))
 
             is Effect.ScheduleRetry ->
-                UploadWorker.enqueueDelayed(context, job.id, effect.atEpochMillis - now())
+                UploadWorker.enqueueNext(context, job, effect.atEpochMillis - now())
 
             is Effect.ReserveSpace -> Unit                          // performed inline in prepare()
             is Effect.ReleaseReservation -> storage.releaseFor(job.id)
@@ -142,8 +141,19 @@ class DefaultUploadEngine(
     ): SliceOutcome {
         var job = dao.get(jobId) ?: return SliceOutcome.TERMINAL
 
+        // A worker running is itself an event in the two states that wait for one. The machine has to
+        // hear it first: PENDING and RETRY_WAIT ignore every event the transfer below produces.
+        when (job.state) {
+            UploadState.PENDING -> dispatch(jobId, UploadEvent.Schedule)
+            UploadState.RETRY_WAIT -> dispatch(jobId, UploadEvent.DeadlineReached)
+            UploadState.PREPARING, UploadState.CREATING, UploadState.UPLOADING, UploadState.FINALIZING -> Unit
+            // Paused, blocked, finished or being recovered while this worker was queued. Not ours to move.
+            else -> return SliceOutcome.DONE
+        }
+        job = dao.get(jobId) ?: return SliceOutcome.TERMINAL
+
         // Gates first — cheaper to discover here than after opening the file.
-        checkGates(job)?.let { dispatch(jobId, UploadEvent.Blocked(it)); return SliceOutcome.SLICE_DONE }
+        checkGates(job)?.let { dispatch(jobId, UploadEvent.Blocked(it)); return SliceOutcome.DONE }
 
         if (!sourceIsIntact(job)) {
             dispatch(jobId, UploadEvent.SourceMissing); return SliceOutcome.TERMINAL
@@ -155,27 +165,27 @@ class DefaultUploadEngine(
                 prepare(job)
             } catch (error: Exception) {
                 // StorageReservationDenied no longer arrives here: SourcePreparation maps it to
-                // SpaceDenied itself and returns null, which lands on the same SLICE_DONE below.
+                // SpaceDenied itself and returns null, which lands on the same DONE below.
                 // It moved so a conformance row can observe the event rather than the exception.
                 dispatch(jobId, UploadEvent.TransportError(transport.classify(error), error.message))
-                return SliceOutcome.RETRY
-            } ?: return SliceOutcome.SLICE_DONE
+                return SliceOutcome.DONE
+            } ?: return SliceOutcome.DONE
             job = prepared
         }
 
-        val uploadUrl = job.uploadUrl ?: return SliceOutcome.RETRY
+        val uploadUrl = job.uploadUrl ?: return SliceOutcome.DONE
 
         // I1: the server's offset, never our remembered one.
         val offset = try {
             transport.head(uploadUrl).offset
         } catch (e: UploadGone) {
-            dispatch(jobId, UploadEvent.Gone); return SliceOutcome.SLICE_DONE
+            dispatch(jobId, UploadEvent.Gone); return SliceOutcome.DONE
         } catch (e: Exception) {
             dispatch(jobId, UploadEvent.TransportError(transport.classify(e), e.message))
-            return SliceOutcome.RETRY
+            return SliceOutcome.DONE
         }
         if (offset < job.serverOffset) {
-            dispatch(jobId, UploadEvent.OffsetDiverged(offset)); return SliceOutcome.SLICE_DONE
+            dispatch(jobId, UploadEvent.OffsetDiverged(offset)); return SliceOutcome.DONE
         }
         dispatch(jobId, UploadEvent.OffsetAdvanced(offset))
         if (offset >= job.sizeBytes) return finalize(jobId)
@@ -192,20 +202,20 @@ class DefaultUploadEngine(
                     onProgress = { emitter.progress(jobId, it, job.sizeBytes) },
                 )
                 dispatch(jobId, UploadEvent.OffsetAdvanced(result.ackedOffset))
-                if (result.complete) finalize(jobId) else SliceOutcome.SLICE_DONE
+                if (result.complete) finalize(jobId) else SliceOutcome.CONTINUE
             } catch (e: SliceDeadlineReached) {
                 // Expected, not exceptional: the FGS budget ran out. Whatever the server accepted
                 // is discoverable by the next HEAD, so simply hand off to a successor.
-                SliceOutcome.SLICE_DONE
+                SliceOutcome.CONTINUE
             } catch (e: UploadGone) {
-                dispatch(jobId, UploadEvent.Gone); SliceOutcome.SLICE_DONE
+                dispatch(jobId, UploadEvent.Gone); SliceOutcome.DONE
             } catch (e: OffsetConflict) {
                 // Never guess. Re-HEAD next slice and resume from whatever the server says.
                 dispatch(jobId, UploadEvent.TransportError(ErrorClass.PROTOCOL, "offset conflict"))
-                SliceOutcome.RETRY
+                SliceOutcome.DONE
             } catch (e: Exception) {
                 dispatch(jobId, UploadEvent.TransportError(transport.classify(e), e.message))
-                SliceOutcome.RETRY
+                SliceOutcome.DONE
             }
         }
     }
@@ -225,7 +235,7 @@ class DefaultUploadEngine(
     private suspend fun finalize(jobId: String): SliceOutcome {
         dispatch(jobId, UploadEvent.TransportComplete)
         dispatch(jobId, UploadEvent.ServerAck)
-        return SliceOutcome.COMPLETE
+        return SliceOutcome.DONE
     }
 
     // ---- gates ---------------------------------------------------------------

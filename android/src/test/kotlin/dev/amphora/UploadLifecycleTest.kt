@@ -71,6 +71,65 @@ class UploadLifecycleTest {
     }
 
     @Test
+    fun anUnfinishedSliceIsContinuedByASuccessor() = runBlocking {
+        server.acceptAtMost = 100_000
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state == UploadState.COMPLETED }
+
+        assertEquals(UploadState.COMPLETED, job.state)
+        assertArrayEquals(content, server.bytes)
+        assertEquals(3, server.requests.count { it == "PATCH" })
+    }
+
+    @Test
+    fun aRetriedUploadLeavesRetryWaitAndCompletes() = runBlocking {
+        server.failPatchesWith += listOf(503, 503)
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state == UploadState.COMPLETED }
+
+        assertEquals(UploadState.COMPLETED, job.state)
+        assertArrayEquals(content, server.bytes)
+        assertEquals("each failure costs exactly one attempt", 3, server.requests.count { it == "PATCH" })
+    }
+
+    @Test
+    fun retryingAFailedUploadStartsItAgain() = runBlocking {
+        server.failPatchesWith += 400
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        assertEquals(UploadState.FAILED, runWorkersUntil(id) { it.state == UploadState.FAILED }.state)
+
+        uploader.retry(id)
+        val job = runWorkersUntil(id) { it.state == UploadState.COMPLETED }
+
+        assertEquals(UploadState.COMPLETED, job.state)
+        assertArrayEquals(content, server.bytes)
+        assertEquals("one remote per attempt, none orphaned", 2, server.requests.count { it == "POST" })
+    }
+
+    @Test
+    fun aStrayWorkerDoesNotMoveAPausedJob() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        server.failPatchesWith += 503
+        runWorkersUntil(id) { it.state == UploadState.RETRY_WAIT }
+        uploader.pause(id)
+        val before = server.requests.toList()
+
+        UploadWorker.enqueueNext(context, uploader.job(id)!!)
+        runWorkersUntil(id, untilIdle = true) { false }
+
+        assertEquals(UploadState.PAUSED, uploader.job(id)!!.state)
+        assertEquals(before, server.requests.toList())
+    }
+
+    @Test
     fun workersShareTheHostsGraph() {
         assertSame(AmphoraGraph.of(context), AmphoraGraph.of(context))
         assertSame(AmphoraGraph.of(context).uploader, AmphoraUploader.get(context))
@@ -82,13 +141,16 @@ class UploadLifecycleTest {
     }
 
     /** Plays the OS: whatever work is waiting has its constraints and delay satisfied. */
-    private suspend fun runWorkersUntil(id: String, done: (UploadJob) -> Boolean): UploadJob {
+    private suspend fun runWorkersUntil(
+        id: String, untilIdle: Boolean = false, done: (UploadJob) -> Boolean,
+    ): UploadJob {
         val dao = AmphoraGraph.of(context).dao
         val driver = WorkManagerTestInitHelper.getTestDriver(context)!!
         withTimeoutOrNull(10_000) {
             while (!done(dao.get(id)!!)) {
-                WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
-                    .filter { it.state == WorkInfo.State.ENQUEUED }
+                val work = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
+                if (untilIdle && work.all { it.state.isFinished }) break
+                work.filter { it.state == WorkInfo.State.ENQUEUED }
                     .forEach {
                         driver.setAllConstraintsMet(it.id)
                         driver.setInitialDelayMet(it.id)

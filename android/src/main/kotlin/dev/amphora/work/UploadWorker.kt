@@ -6,10 +6,12 @@ import android.os.Build
 import androidx.work.*
 import dev.amphora.AmphoraGraph
 import dev.amphora.model.*
+import dev.amphora.core.decodePolicy
 import dev.amphora.governor.NetworkPolicy
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * One bounded slice of transfer work.
@@ -49,7 +51,7 @@ class UploadWorker(
                 runnerToken = runnerToken,
                 byteCeiling = SLICE_BYTE_CEILING,
                 deadline = deps.clock.now() + SLICE_DURATION_MS,
-            ).toWorkResult()
+            ).also { if (it == SliceOutcome.CONTINUE) enqueueNext(applicationContext, job) }.toWorkResult()
         } catch (e: IllegalStateException) {
             // Caught by its superclass: the specific type exists only from API 31, and naming it in
             // a catch clause is not safe on the API 26-30 devices this library supports.
@@ -76,8 +78,7 @@ class UploadWorker(
     }
 
     private fun SliceOutcome.toWorkResult(): Result = when (this) {
-        SliceOutcome.COMPLETE, SliceOutcome.SLICE_DONE -> Result.success()
-        SliceOutcome.RETRY -> Result.retry()
+        SliceOutcome.DONE, SliceOutcome.CONTINUE -> Result.success()
         SliceOutcome.TERMINAL -> Result.failure()
     }
 
@@ -89,43 +90,55 @@ class UploadWorker(
 
         fun tag(jobId: String) = "amphora-job:$jobId"
 
+        /** Start work for a job unless it already has some. KEEP makes re-enqueueing idempotent. */
+        fun enqueue(context: Context, job: UploadJob) =
+            enqueue(context, job, ExistingWorkPolicy.KEEP)
+
+        /**
+         * Queue the next slice behind the one that is running. APPEND, so it starts only after this
+         * worker has finished and given up its lease; REPLACE would cancel the caller mid-flight.
+         */
+        fun enqueueNext(context: Context, job: UploadJob, delayMillis: Long = 0) =
+            enqueue(context, job, ExistingWorkPolicy.APPEND_OR_REPLACE, delayMillis)
+
         /**
          * Constraints are advisory scheduling hints, not the policy. The state machine still
          * decides whether to transfer — WorkManager just avoids waking us pointlessly.
          */
-        fun request(jobId: String, policy: NetworkPolicy, requiresCharging: Boolean): OneTimeWorkRequest =
-            OneTimeWorkRequestBuilder<UploadWorker>()
-                .addTag(tag(jobId))
-                .setInputData(workDataOf(KEY_JOB_ID to jobId))
+        private fun enqueue(
+            context: Context, job: UploadJob, existing: ExistingWorkPolicy, delayMillis: Long = 0,
+        ) {
+            val policy = decodePolicy(job)
+            val work = OneTimeWorkRequestBuilder<UploadWorker>()
+                .addTag(tag(job.id))
+                .setInputData(workDataOf(KEY_JOB_ID to job.id))
+                .setInitialDelay(delayMillis.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(
-                            if (policy == NetworkPolicy.UNMETERED_ONLY) NetworkType.UNMETERED
+                            if (policy.network == NetworkPolicy.UNMETERED_ONLY) NetworkType.UNMETERED
                             else NetworkType.CONNECTED
                         )
-                        .setRequiresCharging(requiresCharging)
+                        .setRequiresCharging(policy.requiresCharging)
                         .build()
                 )
-                // KEEP, so re-enqueueing an already-scheduled job is idempotent.
                 .build()
-
-        fun enqueue(context: Context, jobId: String, policy: NetworkPolicy, requiresCharging: Boolean) {
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                tag(jobId), ExistingWorkPolicy.KEEP, request(jobId, policy, requiresCharging),
-            )
-        }
-
-        fun enqueueDelayed(context: Context, jobId: String, delayMillis: Long) {
-            val work = OneTimeWorkRequestBuilder<UploadWorker>()
-                .addTag(tag(jobId))
-                .setInputData(workDataOf(KEY_JOB_ID to jobId))
-                .setInitialDelay(delayMillis.coerceAtLeast(0L), java.util.concurrent.TimeUnit.MILLISECONDS)
-                .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                tag(jobId), ExistingWorkPolicy.REPLACE, work,
-            )
+            WorkManager.getInstance(context).enqueueUniqueWork(tag(job.id), existing, work)
         }
     }
 }
 
-enum class SliceOutcome { COMPLETE, SLICE_DONE, RETRY, TERMINAL }
+/**
+ * What a slice left behind. Retry backoff is not here on purpose: the state machine schedules it
+ * through [dev.amphora.model.Effect.ScheduleRetry], and WorkManager's own `Result.retry()` would be
+ * a second, uncoordinated clock.
+ */
+enum class SliceOutcome {
+    /** Nothing more for this worker: finished, blocked, or waiting on an effect already scheduled. */
+    DONE,
+
+    /** The upload is still in flight and wants another slice now. */
+    CONTINUE,
+
+    TERMINAL,
+}

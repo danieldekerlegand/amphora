@@ -7,7 +7,6 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import dev.amphora.core.ReconcileReport
 import dev.amphora.core.Reconciler
 import dev.amphora.core.UploadEngine
-import dev.amphora.governor.NetworkPolicy
 import dev.amphora.governor.SpaceAllocator
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.SourceKind
@@ -57,9 +56,9 @@ class ReconcilerAdoptTest {
 
     @Test
     fun adoptsLiveWorkAndRecoversTheRest() {
-        insert("live", UploadState.UPLOADING)
+        val live = insert("live", UploadState.UPLOADING)
         insert("orphan", UploadState.UPLOADING)
-        UploadWorker.enqueue(context, "live", NetworkPolicy.ANY, requiresCharging = false)
+        UploadWorker.enqueue(context, live)
 
         val report = reconcile()
 
@@ -70,8 +69,8 @@ class ReconcilerAdoptTest {
 
     @Test
     fun adoptsAJobWaitingOutItsBackoff() {
-        insert("waiting", UploadState.RETRY_WAIT)
-        UploadWorker.enqueueDelayed(context, "waiting", delayMillis = 60_000)
+        val waiting = insert("waiting", UploadState.RETRY_WAIT)
+        UploadWorker.enqueueNext(context, waiting, delayMillis = 60_000)
 
         assertEquals(1, reconcile().adopted)
         assertEquals(emptyList<Pair<String, UploadEvent>>(), engine.dispatched)
@@ -79,8 +78,8 @@ class ReconcilerAdoptTest {
 
     @Test
     fun doesNotAdoptCanceledWork() {
-        insert("canceled-work", UploadState.UPLOADING)
-        UploadWorker.enqueue(context, "canceled-work", NetworkPolicy.ANY, requiresCharging = false)
+        val canceled = insert("canceled-work", UploadState.UPLOADING)
+        UploadWorker.enqueue(context, canceled)
         WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag("canceled-work")).result.get()
 
         val report = reconcile()
@@ -90,13 +89,11 @@ class ReconcilerAdoptTest {
     }
 
     private fun insert(id: String, state: UploadState) = runBlocking {
-        database.uploads().insert(
-            UploadJob(
-                id = id, sourceKind = SourceKind.FILE, sourceUri = "file:///source.bin", sizeBytes = 10,
-                contentType = "application/octet-stream", fingerprint = "f",
-                endpoint = "http://127.0.0.1/files/", state = state, createdAt = 0, updatedAt = 0,
-            )
-        )
+        UploadJob(
+            id = id, sourceKind = SourceKind.FILE, sourceUri = "file:///source.bin", sizeBytes = 10,
+            contentType = "application/octet-stream", fingerprint = "f",
+            endpoint = "http://127.0.0.1/files/", state = state, createdAt = 0, updatedAt = 0,
+        ).also { database.uploads().insert(it) }
     }
 
     private fun reconcile(): ReconcileReport = runBlocking {
