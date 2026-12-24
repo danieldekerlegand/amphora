@@ -67,6 +67,10 @@ jobs:
       - name: Build Android library
         # --stacktrace: the kapt worker failures this job has hit print nothing else.
         run: ./gradlew --no-daemon --stacktrace :android:assemble
+      # Lint is the only check that reads the manifest against the code. Missing permissions and an
+      # undeclared foreground-service type compile, pass every JVM test, and crash on a device.
+      - name: Android lint
+        run: ./gradlew --no-daemon :android:lintDebug
       # Room's exported schema belongs in version control — it is the only record of what the
       # table looked like at each version, and a migration that moves rows in place is
       # unreviewable without it. This step is BOTH the gate and the retrieval mechanism: an
@@ -98,7 +102,7 @@ jobs:
       # unreachable. No JDK exists on the machines these stories are written on, so this runner is
       # the only place the Kotlin port can be put on a socket — and ubuntu-latest ships Docker, so
       # there was never a reason it could not be.
-      - name: Start tusd + MinIO
+      - name: Start tusd + S3
         run: |
           docker compose -f integration/tusd/docker-compose.yml up -d
           # No `-f`: GET on the collection answers 405, which is the server being up, not an error.
@@ -119,7 +123,7 @@ jobs:
         run: |
           cat android/build/reports/tusd-real-wire.txt \
             || echo 'NO EVIDENCE LINE — the upload did not reach the end of the test.'
-      - name: Stop tusd + MinIO
+      - name: Stop tusd + S3
         if: always()
         run: docker compose -f integration/tusd/docker-compose.yml down -v --remove-orphans
       # The Kotlin half of the same counterfactual, and the half that matters most here: no JDK
