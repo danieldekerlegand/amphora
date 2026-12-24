@@ -12,9 +12,6 @@ struct UploadPathTests {
         // port drifts, the message worth seeing is the shared row's id, not a port-local case that
         // happens to trip over the same defect one line earlier. A fixture the runner cannot find
         // must fail this suite loudly rather than trap or, worse, be skipped into a green run.
-        #if canImport(Darwin)
-        try await ResumeProbe.run()
-        #endif
         let vectors: Int
         let i6Vectors: Int
         let stagingVectors: Int

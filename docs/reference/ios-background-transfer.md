@@ -70,6 +70,27 @@ We hand the system the original file and it manages the offset internally. No ch
 remainder files, no staging — the configuration that structurally cannot reproduce the original
 corruption bug, because there is nothing on disk for the OS to reclaim.
 
+### What `URLSession` was observed to do
+
+Measured on macOS 15 (Xcode 16.4, Swift 6.1.2) in CI runs `51666438410` and `51666453271` (Intel and
+arm64) and `51667323592` (Intel), with foreground sessions. **Not** measured on iOS, in a background
+session, or on a device. The probe is in commit `122b071`.
+
+| The task | Cut off by the server | Canceled with resume data |
+|---|---|---|
+| Our `PATCH` to a URL we created, which is what this library sends | Fails. No retry, no resume data, whether or not the server answers `104` | not tried |
+| A plain `POST` of the file, where the system creates the upload | Resumes by itself: `HEAD`, then a `PATCH` holding only the remainder. Three cuts in a row, one task, `201` | 2.9 KB of resume data; a new session carries on from the server's offset |
+
+- The system resumes only an upload **it** created. Our transport creates its own, so it never gets this.
+- For its own uploads it sends draft revision **6**, and adds the headers itself. The new URL reaches the
+  delegate in the `104`'s `Location`; no body bytes had been counted as sent by then.
+- If the server cannot be reached to resume, the task fails and its error carries the resume data.
+- tusd **v2.10.4** with `-enable-experimental-protocol` completed a 400 MB upload this way, and one
+  canceled after 58 MB and resumed. Both files compared identical. tusd **v2.4.0**, pinned in
+  `integration/tusd`, refuses revision 6 (`412`).
+- A `PATCH` from an offset with a *streamed* body works, with nothing written to disk. Background
+  sessions do not accept streamed bodies (§1), so it serves only while the app is running.
+
 ---
 
 ## 4. The pre-iOS-17 compromise, stated plainly
@@ -154,8 +175,7 @@ are what makes uploads work is a common and misleading misconfiguration.
 
 - **§3 and §6 say iOS 17+ resumes at an offset by itself.** The transport hands `URLSession` the whole
   file with a mid-file `Upload-Offset`, and an HTTP server that checks lengths answers `413`. That was
-  read from requests captured with Foundation on Linux; what Apple's `URLSession` sends is not yet
-  observed. Also, neither tusd v2.4.0 nor v2.10.4 accepts the pinned draft revision (`8`): `412`. Tracked
+  confirmed on macOS; §3 now records what was observed. Also, neither tusd v2.4.0 nor v2.10.4 accepts the pinned draft revision (`8`): `412`. Tracked
   as `fix-ios-native-wire`.
 - **§3 says the resume data is used.** It is stored and nothing reads it. Tracked as `fix-resume-data`.
 - **§4's fallback failed on a second interruption.** It recorded the remainder as the job's staged copy
