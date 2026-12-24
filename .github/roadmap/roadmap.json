@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T09:19:51+00:00",
+  "updated": "2026-12-24T09:34:26+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -382,6 +382,24 @@
       "status": "todo",
       "category": "fix",
       "source": "found by amphora-main; AmphoraGraph.of"
+    },
+    {
+      "wave": 2,
+      "id": "fix-wire-harness-image",
+      "title": "The tusd wire harness cannot start: quay.io now answers 401 for minio/minio too",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "found by amphora-main; run 51554040103",
+      "note": "Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run."
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-lint",
+      "title": "./gradlew build has never passed: lint reports 4 errors, and CI never runs it",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "found by amphora-main; first ./gradlew build",
+      "note": "Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression."
     }
   ],
   "loops": [

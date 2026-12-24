@@ -2,6 +2,7 @@ package dev.amphora.work
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Context
+import android.os.Build
 import androidx.work.*
 import dev.amphora.AmphoraGraph
 import dev.amphora.model.*
@@ -49,7 +50,12 @@ class UploadWorker(
                 byteCeiling = SLICE_BYTE_CEILING,
                 deadline = deps.clock.now() + SLICE_DURATION_MS,
             ).toWorkResult()
-        } catch (e: ForegroundServiceStartNotAllowedException) {
+        } catch (e: IllegalStateException) {
+            // Caught by its superclass: the specific type exists only from API 31, and naming it in
+            // a catch clause is not safe on the API 26-30 devices this library supports.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                e !is ForegroundServiceStartNotAllowedException
+            ) throw e
             // Android 15: the 6h/24h dataSync budget is spent. Not an error — the job blocks and
             // resumes when the budget refreshes or the user next foregrounds the app.
             deps.engine.dispatch(jobId, UploadEvent.Blocked(BlockReason.FGS_QUOTA_EXHAUSTED))

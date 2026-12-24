@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 40 items done** — 20 todo · 3 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:19.*
+**5 of 42 items done** — 20 todo · 5 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:34.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="5 of 40 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="5 of 42 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -28,7 +28,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 |---|---|---|---|
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="0 of 4"> 0 / 4 |
-| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 14"> 0 / 14 |
+| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="0 of 16"> 0 / 16 |
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 6"> 0 / 6 |
@@ -62,6 +62,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-android-retry-deadline` | Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op | todo | fix | found by amphora-main; DefaultUploadEngine.kt runSlice |
 | 2 | `fix-recover-uncreated` | RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck | todo | fix | found by amphora-main; Reconciler step 4b, both ports |
 | 2 | `fix-android-graph-singleton` | AmphoraGraph.of builds a new graph, database and reconciler per worker run | todo | fix | found by amphora-main; AmphoraGraph.of |
+| 2 | `fix-wire-harness-image` | The tusd wire harness cannot start: quay.io now answers 401 for minio/minio too<br>*Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run.* | in-progress | fix | found by amphora-main; run 51554040103 |
+| 2 | `fix-android-lint` | ./gradlew build has never passed: lint reports 4 errors, and CI never runs it<br>*Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression.* | in-progress | fix | found by amphora-main; first ./gradlew build |
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each | todo | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two | todo | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite | todo | unblock | conformance-vectors §3.3 |
