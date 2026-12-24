@@ -81,7 +81,11 @@ class AmphoraGraph private constructor(context: Context) {
         }
     }
 
-    class Clock { fun now(): Long = System.currentTimeMillis() }
+    class Clock {
+        /** How far tests have moved time on, so that a backoff need not be sat through. */
+        @VisibleForTesting @Volatile internal var ahead = 0L
+        fun now(): Long = System.currentTimeMillis() + ahead
+    }
 
     companion object {
         @Volatile private var instance: AmphoraGraph? = null

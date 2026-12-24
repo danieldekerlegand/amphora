@@ -18,13 +18,18 @@ object UploadStateMachine {
     const val MAX_ATTEMPTS = 12
     private const val LEASE_DURATION_MS = 120_000L
 
+    /** A new process changes nothing for these: they wait for the user or a gate, or are being recovered. */
+    private val WAITING =
+        setOf(UploadState.PAUSED, UploadState.BLOCKED, UploadState.EXPIRED, UploadState.RECOVERING)
+
+    /** Never touches the lease. Only its holder knows when the holder has stopped (I8). */
     fun reduce(job: UploadJob, event: UploadEvent, now: Long): Transition {
         // Cancel and ProcessStart are legal from every non-terminal state, so handle them first
         // rather than repeating them in each branch.
         when (event) {
             is UploadEvent.Cancel -> if (!job.isTerminal) return cancel(job, now)
-            is UploadEvent.ProcessStart -> if (!job.isTerminal && job.state != UploadState.RECOVERING) {
-                return t(job.copy(state = UploadState.RECOVERING, ownerToken = null, updatedAt = now))
+            is UploadEvent.ProcessStart -> if (!job.isTerminal && job.state !in WAITING) {
+                return t(job.copy(state = UploadState.RECOVERING, updatedAt = now))
             }
             is UploadEvent.RemoteCreated -> if (job.state != UploadState.CREATING) return lateRemote(job, event, now)
             else -> Unit
@@ -113,7 +118,6 @@ object UploadStateMachine {
                         serverOffset = job.sizeBytes,
                         completedAt = now,
                         updatedAt = now,
-                        ownerToken = null,
                         remoteTerminated = true,
                     ),
                     Effect.ReleaseReservation, Effect.ReleaseLease,
@@ -251,24 +255,24 @@ object UploadStateMachine {
 
     private fun pause(job: UploadJob, now: Long) = t(
         job.copy(state = UploadState.PAUSED, pauseReason = PauseReason.USER, blockReason = null,
-                 ownerToken = null, updatedAt = now),
+                 updatedAt = now),
         Effect.CancelWorker(job.id), Effect.ReleaseLease, emit(job.id, UploadState.PAUSED),
     )
 
     private fun block(job: UploadJob, reason: BlockReason, now: Long) = t(
-        job.copy(state = UploadState.BLOCKED, blockReason = reason, ownerToken = null, updatedAt = now),
+        job.copy(state = UploadState.BLOCKED, blockReason = reason, updatedAt = now),
         Effect.CancelWorker(job.id), Effect.ReleaseLease, emit(job.id, UploadState.BLOCKED),
     )
 
     private fun expire(job: UploadJob, now: Long) = t(
         job.copy(state = UploadState.EXPIRED, uploadUrl = null, serverOffset = 0, bytesTransferred = 0,
-                 remoteTerminated = true, ownerToken = null, updatedAt = now),
+                 remoteTerminated = true, updatedAt = now),
         Effect.ReleaseReservation, Effect.ReleaseLease, emit(job.id, UploadState.EXPIRED),
     )
 
     private fun fail(job: UploadJob, cls: ErrorClass, detail: String?, now: Long) = t(
         job.copy(state = UploadState.FAILED, errorClass = cls, errorDetail = detail,
-                 ownerToken = null, updatedAt = now),
+                 updatedAt = now),
         Effect.ReleaseReservation, Effect.ReleaseLease, emit(job.id, UploadState.FAILED),
     )
 
@@ -278,7 +282,7 @@ object UploadStateMachine {
         val terminate = job.uploadUrl?.let { listOf(Effect.TerminateRemote(it)) }.orEmpty()
         val staged = job.stagedPath?.let { listOf(Effect.DeleteStagedFile(it)) }.orEmpty()
         return Transition(
-            job.copy(state = UploadState.CANCELED, ownerToken = null, updatedAt = now,
+            job.copy(state = UploadState.CANCELED, updatedAt = now,
                      remoteTerminated = job.uploadUrl == null),
             listOf(Effect.CancelWorker(job.id), Effect.ReleaseReservation, Effect.ReleaseLease) +
                 terminate + staged + emit(job.id, UploadState.CANCELED),

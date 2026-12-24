@@ -181,7 +181,12 @@ class DefaultUploadEngine(
         // hear it first: PENDING and RETRY_WAIT ignore every event the transfer below produces.
         when (job.state) {
             UploadState.PENDING -> apply(jobId, UploadEvent.Schedule, fromWorker = true)
-            UploadState.RETRY_WAIT -> apply(jobId, UploadEvent.DeadlineReached, fromWorker = true)
+            UploadState.RETRY_WAIT -> {
+                // A worker that came back for the lease can be here before the backoff is over.
+                val early = (job.nextAttemptAt ?: 0) - now()
+                if (early > 0) { UploadWorker.enqueue(context, job, early); return SliceOutcome.DONE }
+                apply(jobId, UploadEvent.DeadlineReached, fromWorker = true)
+            }
             UploadState.PREPARING, UploadState.CREATING, UploadState.UPLOADING, UploadState.FINALIZING -> Unit
             // Paused, blocked, finished or being recovered while this worker was queued. Not ours to move.
             else -> return SliceOutcome.DONE
@@ -236,6 +241,8 @@ class DefaultUploadEngine(
         if (!sourceIsIntact(job)) {
             dispatch(jobId, UploadEvent.SourceMissing); return SliceOutcome.DONE
         }
+        // Paused or canceled while the server was answering, and this worker not yet told.
+        if (dao.get(jobId)?.state != UploadState.UPLOADING) return SliceOutcome.DONE
 
         return try {
             sources.open(job).use { file ->

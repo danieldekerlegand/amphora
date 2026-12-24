@@ -99,6 +99,8 @@ class Reconciler(
 
     private suspend fun recoverOne(job: UploadJob): Recovery {
         engine.dispatch(job.id, UploadEvent.ProcessStart)   // → RECOVERING
+        // The host got in first, between the read above and this event. Its command stands.
+        if (dao.get(job.id)?.state != UploadState.RECOVERING) return Recovery.DEFERRED
 
         // a. Never created remotely — nothing to resume, start clean if the source is still there.
         if (job.uploadUrl == null) {

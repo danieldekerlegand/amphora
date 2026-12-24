@@ -274,10 +274,9 @@ public actor DefaultUploadEngine: UploadEngine {
             // Hands the file to the background session and returns. Completion arrives through the
             // delegate, possibly in a future process — which is the whole point.
             let handle = try await transport.startTransfer(job: ready, from: offset)
-            try? await store.update(id: jobId) {
-                $0.taskIdentifier = handle.taskIdentifier
-                $0.stagedPath = handle.stagedRemainderPath ?? $0.stagedPath
-            }
+            // A remainder is not recorded as the job's staged copy. It is only the end of the source, and
+            // the next resume would measure offsets in it as if it were the whole.
+            try? await store.update(id: jobId) { $0.taskIdentifier = handle.taskIdentifier }
             // A pause that landed while the task was being made found nothing to cancel.
             if let row = try? await store.get(id: jobId), row.state != .uploading, row.state != .finalizing {
                 await sessionManager.cancel(jobId: jobId)

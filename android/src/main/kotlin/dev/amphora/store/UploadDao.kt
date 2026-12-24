@@ -24,8 +24,19 @@ interface UploadDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(job: UploadJob)
 
+    /**
+     * Writes everything but the lease, which belongs to the queries below. The row being written was
+     * read earlier, and a lease taken or released since would otherwise be undone.
+     */
+    @Transaction
+    suspend fun update(job: UploadJob) {
+        val current = get(job.id) ?: return
+        write(job.copy(ownerToken = current.ownerToken, leaseExpiresAt = current.leaseExpiresAt))
+    }
+
+    /** For [update] only. */
     @Update
-    suspend fun update(job: UploadJob)
+    suspend fun write(job: UploadJob)
 
     /**
      * Compare-and-set on the lease. Returns rows affected; 0 means another runner holds it.

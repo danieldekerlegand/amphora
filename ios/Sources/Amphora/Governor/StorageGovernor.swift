@@ -49,18 +49,32 @@ public actor StorageGovernor {
     /// Space for a staged copy or a pre-iOS-17 remainder. Returns nil when the device genuinely
     /// cannot host it, which the state machine turns into `.blocked` rather than a failure —
     /// free space is a moving target and this job may well run in ten minutes.
-    public func reserveRemainder(jobId: String, bytes: Int64) throws -> Reservation? {
+    public func reserveRemainder(jobId: String, bytes: Int64, as kind: StagedFile = .remainder) throws -> Reservation? {
         guard bytes + headroom <= availableForImportantUsage() else { return nil }
 
-        let url = try stagingDirectory().appendingPathComponent("\(jobId).part")
+        let url = try stagedURL(jobId, kind)
         let reservation = Reservation(jobId: jobId, url: url, bytes: bytes, acquiredAt: Date())
         reservations[jobId] = reservation
         return reservation
     }
 
+    /// Deletes by name, not by what this process remembers reserving: the copy may have been made by an
+    /// earlier one, or written after its reservation was given up.
     public func release(jobId: String) {
-        guard let reservation = reservations.removeValue(forKey: jobId) else { return }
-        try? FileManager.default.removeItem(at: reservation.url)
+        reservations[jobId] = nil
+        for kind in StagedFile.allCases {
+            if let url = try? stagedURL(jobId, kind) { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    /// A job can hold both: a Photos copy, and below iOS 17 the unsent end of that copy. Under one name
+    /// the second would be written over the first while reading it.
+    public enum StagedFile: String, CaseIterable, Sendable {
+        case copy = "part", remainder
+    }
+
+    private func stagedURL(_ jobId: String, _ kind: StagedFile) throws -> URL {
+        try stagingDirectory().appendingPathComponent("\(jobId).\(kind.rawValue)")
     }
 
     /// Copies `[offset, end)` out of the source. Chunked so a low-storage signal mid-write aborts
@@ -128,14 +142,8 @@ public actor StorageGovernor {
     /// `PhotosAssetSource` for why that direction is load-bearing.
     public func exportPhotosAsset(_ localIdentifier: String, jobId: String) async throws -> URL {
         let bytes = try photos.metadata(forLocalIdentifier: localIdentifier).estimatedSizeBytes
-        let reservation: Reservation
-        if let existing = reservations[jobId] {
-            reservation = existing
-        } else {
-            guard let acquired = try reserveRemainder(jobId: jobId, bytes: bytes) else {
-                throw StorageError.stagingDenied
-            }
-            reservation = acquired
+        guard let reservation = try reserveRemainder(jobId: jobId, bytes: bytes, as: .copy) else {
+            throw StorageError.stagingDenied
         }
 
         try? FileManager.default.removeItem(at: reservation.url)
@@ -156,7 +164,7 @@ public actor StorageGovernor {
     /// Reclaim staged files with no unfinished job. Crash-path cleanup for state-machine I5; called by
     /// the reconciler, which is the only component that knows which jobs are unfinished.
     ///
-    /// Judged by name, `<jobId>.part`, and not by the path a row records: a copy still being made is
+    /// Judged by name, `<jobId>.*`, and not by the path a row records: a copy still being made is
     /// recorded only once it is whole. For the same reason `files` must be listed *before* the jobs
     /// are read. A row always exists before its file does, so a listed file with no job in the later
     /// read really has no owner.

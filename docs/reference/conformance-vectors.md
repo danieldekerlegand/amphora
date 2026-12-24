@@ -18,11 +18,11 @@ Where the vectors run, and the counterfactual that proves they bite, is in
 
 | Section | Rows | What a row is |
 |---|---|---|
-| `vectors` | 60 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
+| `vectors` | 63 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
 | `transportInvariants.i6NoChunkTempFiles` | 3 | A file size and a resume offset → what the transport may do to disk. |
 | `sourceStaging.rows` | 3 | Whether a source can be seeked, and whether the reservation is granted → whether a copy is made, and what reaches the wire. |
 
-The counts (`60`, `1` non-reducing, `59` reduced, `3` I6, `3` staging) live in the two test files,
+The counts (`63`, `1` non-reducing, `62` reduced, `3` I6, `3` staging) live in the two test files,
 not in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
 alongside it. Adding a vector means touching both ports; that friction is the point.
 
@@ -30,7 +30,7 @@ alongside it. Adding a vector means touching both ports; that friction is the po
 
 ## 2. What the vectors DO cover
 
-**Every transition row asserts `state`.** All 60 rows carry an expected state, and both ports check
+**Every transition row asserts `state`.** All 63 rows carry an expected state, and both ports check
 it. That is the bulk of the value: the §2 transition table, the §5 recovery algorithm, and the §6
 cancel-an-orphan path are each exercised end to end through `reduce`.
 
@@ -51,7 +51,7 @@ bytes came straight out of the source at that offset. The observation is necessa
 - **Kotlin** — `RangeRequestBody` must stream exactly `source[resumeFrom, sizeBytes)` to its sink,
   declare that window as `Content-Length`, and leave the source file untouched.
 
-This one earns its keep because a port that stages "just the remainder" satisfies all 60 transition
+This one earns its keep because a port that stages "just the remainder" satisfies all 63 transition
 rows while taking peak extra storage from about zero to the size of the file — and reintroduces the
 class of bug (the OS reclaiming a cache file mid-transfer) that the whole design exists to retire.
 
@@ -83,9 +83,9 @@ through `enqueue` and reads the row it wrote back. One consequence of that split
 
 ### 3.1 Keys
 
-Both ports read every `given`, `event` and `expect` key of the transition rows. Kotlin also rejects an
-unknown key in the I6 and staging rows; Swift does not. `row-01-enqueue` has no job to reduce, so Kotlin
-runs it through the engine in `InvariantsTest`; Swift only counts it.
+Both ports read every `given`, `event` and `expect` key of the transition rows. Both reject a key
+they do not know, there and in the I6 and staging rows. `row-01-enqueue` has no job to reduce, so each
+port runs it through its engine: `InvariantsTest` in Kotlin, `LifecycleTests` in Swift.
 
 ### 3.2 Effects
 
@@ -97,14 +97,14 @@ preparation step reserves inline.
 | Invariant | Kotlin | Swift |
 |---|---|---|
 | I1 — server offset is the only authority | `invariant-i1-resume-head` and every row that resumes | same |
-| I2 — persist before you act | `InvariantsTest`: the row is read as each request reaches the server | nothing |
-| I3 — no bytes in flight without a durable record | the same test | nothing |
+| I2 — persist before you act | `InvariantsTest`: the row is read as each request reaches the server | `LifecycleTests`: the row is read inside `create`, `head` and `startTransfer` |
+| I3 — no bytes in flight without a durable record | the same test | the same test |
 | I4 — terminal states absorb | `noOp` rows | same |
-| I5 — reservation held `PREPARING`→`FINALIZING` | `InvariantsTest`: held at every request, released on completion, failure and cancellation | `stage-01` and `stage-03` only |
+| I5 — reservation held `PREPARING`→`FINALIZING` | `InvariantsTest`: held at every request, released on completion, failure and cancellation | `stage-01`, `stage-03`, and `LifecycleTests`: released on expiry, on a cancel mid-copy, and after a relaunch |
 | I6 — no chunk temp file | §2 above | §2 above |
 | I7 — offsets are monotonic | `invariant-i7-offset-monotonic` | same |
-| I8 — one runner per job, durable lease | `InvariantsTest`: a second worker during a PATCH sends nothing and comes back later, and a running slice renews its lease | nothing |
-| I9 — progress coalesced at the boundary | `InvariantsTest`, over `CoalescingEmitter` and through the graph a worker runs in | nothing |
+| I8 — one runner per job, durable lease | `InvariantsTest`: a second worker during a PATCH sends nothing and comes back later, and a running slice renews its lease | `LifecycleTests`: two runs of one job never overlap, and a live task is adopted, not doubled |
+| I9 — progress coalesced at the boundary | `InvariantsTest`, over `CoalescingEmitter` and through the graph a worker runs in | `LifecycleTests`: one per interval per job, and a flush |
 
 `InvariantsTest` runs on the JVM under Robolectric against an in-memory tus server. It shows ordering
 and storage, not what a device does.
@@ -211,7 +211,7 @@ place** —
 
 ## Corrections
 
-**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 60. The new ones cover transitions that had
+**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 63. The new ones cover transitions that had
 been fixed on Kotlin and could not be shared until Swift had them: gates and pauses before the remote
 exists, a resume with no remote, the retry budget, a late `RemoteCreated`, and recovery of an uncreated
 job. Swift now asserts every key and the ordered effects, so the tables of what it ignored are gone. The

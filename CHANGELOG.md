@@ -56,12 +56,21 @@ Two conventions, both consequences of how this repository treats evidence
   launch cleanup that deleted a copy still being made, and a recovery that read a server error as being
   offline. `LifecycleTests` drives each through the real engine. So far these have run on Swift 6.1 on
   Linux, with stand-ins for Apple's frameworks, and **not** on macOS or a device.
+- **iOS 15 and 16: an upload interrupted twice completes.** The second resume cut its remainder from the
+  first remainder instead of from the source, sent wrong bytes and failed.
+- **More iOS fixes from review:** a relaunch in the middle of a backoff no longer strands a job whose
+  transfer is still running; pausing no longer spends a retry; copies made by an earlier process are
+  deleted when their job ends; a Photos job with a host fingerprint can be restarted.
 - **Known broken: iOS 17+ resume.** An interrupted upload sends the whole file again at a mid-file
   offset, the server answers `413`, and the job fails for good. The last path test shows it, so the
   Swift suite is red until it is fixed. No released tusd accepts the pinned draft revision either.
   Tracked as `fix-ios-native-wire`.
 - **Android launch recovery survives one bad row,** leaves alone a job the user resumes while it runs,
   and treats a request that fails while online as a retry rather than as "offline".
+- **Android: pausing and resuming during a slow copy no longer fails the upload.** Both workers copied to
+  one file and the first deleted it on its way out. Also: a pause during launch recovery is kept, a
+  worker that arrives early no longer cuts a backoff short, and losing Wi-Fi while cellular is up no
+  longer reads as being offline.
 - **CI runs again.** Three outside dependencies had been withdrawn: the SDK package `tools`, the
   `macos-14` runner, and anonymous pulls of MinIO from quay.io.
 

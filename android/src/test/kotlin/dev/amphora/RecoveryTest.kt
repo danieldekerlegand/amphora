@@ -148,14 +148,38 @@ class RecoveryTest {
     fun anOfflineLaunchBlocksTheJobAndKeepsIt() = runBlocking {
         insert("job", UploadState.UPLOADING)
         server.close()
-        shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
-            .forEach { it.onLost(ShadowNetwork.newInstance(1)) }
+        goOffline(context)
 
         reconcile()
 
         val job = database.uploads().get("job")!!
         assertEquals(UploadState.BLOCKED, job.state)
         assertEquals(BlockReason.NETWORK_UNAVAILABLE, job.blockReason)
+    }
+
+    /** The host's pause lands after the row was read and before recovery claims the job. */
+    @Test
+    fun aPauseThatBeatsRecoveryStands() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        val real = database.uploads()
+        var reads = 0
+        reconcilerOver(object : UploadDao by real {
+            // The one read recovery does of a single job is its re-read; the pause follows on its heels.
+            override suspend fun get(id: String) = real.get(id).also { if (++reads == 1) engine.pause("job") }
+        }).reconcile()
+
+        assertEquals(UploadState.PAUSED, state())
+        assertEquals("nothing asked of the server", emptyList<String>(), server.requests.toList())
+    }
+
+    @Test
+    fun losingOneNetworkOfTwoIsNotBeingOffline() {
+        shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
+            .forEach { it.onLost(ShadowNetwork.newInstance(99)) }
+        assertTrue(network.status.value != NetworkStatus.UNAVAILABLE)
+
+        goOffline(context)
+        assertEquals(NetworkStatus.UNAVAILABLE, network.status.value)
     }
 
     /** With a network, waiting for one would be waiting for a change that never comes. */

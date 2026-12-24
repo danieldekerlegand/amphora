@@ -166,10 +166,14 @@ class ReconcilerAdoptTest {
         ).reconcile()
     }
 
-    private class RecordingEngine : UploadEngine {
+    private inner class RecordingEngine : UploadEngine {
         val dispatched = mutableListOf<Pair<String, UploadEvent>>()
 
-        override suspend fun dispatch(jobId: String, event: UploadEvent) { dispatched += jobId to event }
+        override suspend fun dispatch(jobId: String, event: UploadEvent) {
+            dispatched += jobId to event
+            // Recovery goes no further with a job this event did not claim.
+            if (event is UploadEvent.ProcessStart) database.uploads().let { it.update(it.get(jobId)!!.copy(state = UploadState.RECOVERING)) }
+        }
         override suspend fun sourceIsIntact(job: UploadJob) = true
         override suspend fun reevaluateGates(job: UploadJob) = Unit
         override suspend fun awaitReady(): ReconcileReport = error("not used by the reconciler")

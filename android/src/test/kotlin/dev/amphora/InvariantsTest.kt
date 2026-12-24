@@ -37,6 +37,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
@@ -228,6 +230,91 @@ class InvariantsTest {
         assertEquals("reads after the stop", 1, reads)
         assertEquals("a half-made copy is not kept", emptyList<File>(), staged())
         assertEquals("stopping is not a failure", UploadState.PREPARING, state())
+    }
+
+    /**
+     * A provider's read() cannot be interrupted, so a paused worker may be stuck in one for as long as
+     * a cloud download takes. The resumed job's worker must wait for it: both copy to the same file.
+     */
+    @Test
+    fun i8AResumedJobWaitsForThePausedCopyToStop() = runBlocking {
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        var streams = 0
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        openStream = {
+            if (++streams > 1) ByteArrayInputStream(content) else object : ByteArrayInputStream(content) {
+                override fun read(into: ByteArray, at: Int, length: Int): Int {
+                    reading.countDown(); release.await(10, TimeUnit.SECONDS)
+                    return super.read(into, at, length)
+                }
+            }
+        }
+        graph.dao.insert(job("job", SourceKind.CONTENT_URI, "content://test/job"))
+        val real = engineOver(graph.dao)
+        val first = async(Dispatchers.IO) { leased(graph) { real.runSlice("job", it, Long.MAX_VALUE, Long.MAX_VALUE) } }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+
+        real.pause("job")
+        first.cancel()
+        real.resume("job")
+
+        assertEquals("the stuck copy still owns the job", 0,
+            graph.dao.tryAcquireLease("job", "test", "test:2", Long.MAX_VALUE, 1))
+        release.countDown()
+        first.join()
+        leased(graph, "test:2") { real.runSlice("job", it, Long.MAX_VALUE, Long.MAX_VALUE) }
+        assertEquals(UploadState.COMPLETED, graph.dao.get("job")!!.state)
+        assertArrayEquals(content, server.bytes)
+    }
+
+    /** What UploadWorker does around a slice; the real one builds its own engine, without [provider]. */
+    private suspend fun leased(graph: AmphoraGraph, token: String = "test:1", run: suspend (String) -> Unit) {
+        assertEquals(1, graph.dao.tryAcquireLease("job", "test", token, Long.MAX_VALUE, 1))
+        try { run(token) } finally { withContext(NonCancellable) { graph.dao.releaseLease("job", token) } }
+    }
+
+    /** The worker is not stopped at once, and the server's answer to HEAD can arrive after the pause. */
+    @Test
+    fun aWorkerWhoseJobWasPausedDuringHeadSendsNoBytes() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        server.onRequest = { if (it == "HEAD") runBlocking { engine.pause("job") } }
+
+        slice()
+
+        assertEquals(listOf("POST", "HEAD"), server.requests.toList())
+        assertEquals(UploadState.PAUSED, state())
+    }
+
+    /** A stopped worker is out of the way in milliseconds; its successor should not sit out a recheck. */
+    @Test
+    fun i8AWorkerWaitsForAHolderThatIsJustLeaving() = runBlocking {
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        val process = UploadWorker.PROCESS
+        graph.dao.insert(job("job", SourceKind.FILE, sourceFile().toURI().toString())
+            .copy(ownerToken = "$process:old", leaseExpiresAt = Long.MAX_VALUE))
+        val leaving = launch(Dispatchers.IO) { delay(300); graph.dao.releaseLease("job", "$process:old") }
+
+        worker().doWork()
+
+        leaving.join()
+        assertEquals(UploadState.COMPLETED, graph.dao.get("job")!!.state)
+    }
+
+    /** The row being written was read earlier, so it may carry a lease that has since changed hands. */
+    @Test
+    fun i8WritingARowDoesNotUndoTheLease() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val dao = database.uploads()
+        val stale = dao.get("job")!!
+        dao.tryAcquireLease("job", "test", "test:1", 99, 1)
+
+        dao.update(stale.copy(attemptCount = 3))
+
+        val row = dao.get("job")!!
+        assertEquals(Triple(3, "test:1", 99L), Triple(row.attemptCount, row.ownerToken, row.leaseExpiresAt))
     }
 
     @Test
@@ -425,6 +512,31 @@ class InvariantsTest {
         finish.countDown()
         running.await()
         assertTrue("the lease was never extended", renewed != null)
+    }
+
+    /** Stopped, but still waiting for the server to say what it created. The job is not free yet. */
+    @Test
+    fun i8AStoppedWorkerKeepsItsLeaseAliveUntilItIsDone() = runBlocking {
+        UploadWorker.leaseRenewalMs = 20
+        val graph = AmphoraGraph.of(context)
+        graph.uploader.ready()
+        graph.dao.insert(job("job", SourceKind.FILE, sourceFile().toURI().toString()))
+        val creating = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        server.onRequest = { if (it == "POST") { creating.countDown(); finish.await(10, TimeUnit.SECONDS) } }
+        val running = async(Dispatchers.IO) { worker().doWork() }
+        assertTrue(creating.await(10, TimeUnit.SECONDS))
+
+        running.cancel()
+        val atStop = graph.dao.get("job")!!.leaseExpiresAt!!
+        val renewed = withTimeoutOrNull(5_000) {
+            while (graph.dao.get("job")!!.leaseExpiresAt!! <= atStop + 40) delay(5)
+        }
+
+        finish.countDown()
+        running.join()
+        assertTrue("the lease was left to lapse", renewed != null)
+        assertEquals(null, graph.dao.get("job")!!.ownerToken)
     }
 
     @Test

@@ -56,8 +56,11 @@ public actor SourceResolver {
         // (a Photos asset deleted after we exported it) and the upload should still finish.
         if let staged = job.stagedPath { return FileManager.default.fileExists(atPath: staged) }
         guard let probe = try? probe(job.sourceUri) else { return false }
-        // A host that supplied its own fingerprint answers for edits; ours still catches a new size.
-        if job.fingerprintIsHostSupplied == true { return probe.sizeBytes == job.sizeBytes }
+        // A host that supplied its own fingerprint answers for edits; ours still catches a new size. Not
+        // for Photos, whose size is an estimate: the job may already hold the measured one.
+        if job.fingerprintIsHostSupplied == true {
+            return probe.kind == .photosAsset || probe.sizeBytes == job.sizeBytes
+        }
         return probe.fingerprint == job.fingerprint
     }
 
@@ -67,7 +70,7 @@ public actor SourceResolver {
         if let staged = job.stagedPath { return URL(fileURLWithPath: staged) }
         guard job.sourceKind == .photosAsset else { return nil }
 
-        guard try await storage.reserveRemainder(jobId: job.id, bytes: job.sizeBytes) != nil else {
+        guard try await storage.reserveRemainder(jobId: job.id, bytes: job.sizeBytes, as: .copy) != nil else {
             throw TransportError.remainderStagingDenied(needed: job.sizeBytes)
         }
         let localId = String(job.sourceUri.dropFirst("ph://".count))

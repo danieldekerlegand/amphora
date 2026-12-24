@@ -19,7 +19,9 @@ public enum UploadStateMachine {
         switch event {
         case .cancel where !job.isTerminal:
             return cancel(job, now)
-        case .processStart where !job.isTerminal && job.state != .recovering:
+        // A new process changes nothing for the rest: they wait for the user or a gate, or are being
+        // recovered already.
+        case .processStart where !job.isTerminal && ![.paused, .blocked, .expired, .recovering].contains(job.state):
             var j = job
             j.state = .recovering
             j.ownerToken = nil

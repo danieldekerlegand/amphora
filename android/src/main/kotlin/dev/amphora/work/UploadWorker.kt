@@ -41,11 +41,19 @@ class UploadWorker(
         val job = deps.dao.get(jobId) ?: return Result.failure()
 
         // I8: lose the race rather than double-PATCH.
-        val acquired = deps.dao.tryAcquireLease(
+        suspend fun acquire() = deps.dao.tryAcquireLease(
             id = jobId, process = PROCESS, token = runnerToken,
             expiresAt = deps.clock.now() + LEASE_MS, now = deps.clock.now(),
-        )
-        if (acquired == 0) {
+        ) != 0
+        // A pause and a resume in quick succession land here while the paused worker winds down, which
+        // normally takes milliseconds.
+        var acquired = acquire()
+        for (wait in 1..LEASE_WAITS) {
+            if (acquired) break
+            delay(LEASE_WAIT_MS)
+            acquired = acquire()
+        }
+        if (!acquired) {
             // Whoever holds it may be a stopped worker still winding down, which will queue nothing.
             // Come back; if the job finished meanwhile, that run finds nothing to do.
             enqueue(applicationContext, job, LEASE_RECHECK_MS)
@@ -53,7 +61,9 @@ class UploadWorker(
         }
 
         return coroutineScope {
-            val renewal = launch {
+            // Not canceled with the worker: a stopped one can sit in a provider's read(), and until it
+            // is out of there nobody else may touch the job's staged copy.
+            val renewal = launch(NonCancellable) {
                 while (true) {
                     delay(leaseRenewalMs)
                     deps.dao.renewLease(jobId, runnerToken, deps.clock.now() + LEASE_MS)
@@ -103,9 +113,11 @@ class UploadWorker(
         const val KEY_JOB_ID = "jobId"
 
         /** Identifies this process among lease holders. See [dev.amphora.store.UploadDao.tryAcquireLease]. */
-        private val PROCESS = UUID.randomUUID().toString()
+        @VisibleForTesting internal val PROCESS = UUID.randomUUID().toString()
         private const val LEASE_MS = 120_000L
         private const val LEASE_RECHECK_MS = 30_000L
+        private const val LEASE_WAIT_MS = 100L
+        private const val LEASE_WAITS = 20
 
         /** Several renewals per lease, so one slow write does not let it lapse mid-transfer (I8). */
         @VisibleForTesting internal var leaseRenewalMs = LEASE_MS / 4

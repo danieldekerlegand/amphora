@@ -34,7 +34,10 @@ class NetworkGovernor(context: Context) {
         }
 
         override fun onLost(network: Network) {
-            _status.value = NetworkStatus.UNAVAILABLE
+            // One network of several. Losing Wi-Fi while cellular is up is not being offline.
+            _status.value = classify(
+                cm.activeNetwork?.takeIf { it != network }?.let(cm::getNetworkCapabilities)
+            )
         }
     }
 

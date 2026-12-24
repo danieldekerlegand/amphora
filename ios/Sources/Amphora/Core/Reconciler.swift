@@ -48,26 +48,41 @@ public actor Reconciler {
 
         // 3. What is genuinely still running? On iOS this is the strong case: tasks survive
         //    termination, so a job we left mid-transfer is very often still going.
-        let live = await sessionManager.liveTasks()
-        let liveByJob = Dictionary(uniqueKeysWithValues: live.map { ($0.jobId, $0) })
+        var liveByJob: [String: BackgroundSessionManager.LiveTask] = [:]
+        for task in await sessionManager.liveTasks() where task.state == .running || task.state == .suspended {
+            liveByJob[task.jobId] = task
+        }
 
         for job in unfinished {
-            if let task = liveByJob[job.id], task.state == .running || task.state == .suspended {
-                // ADOPT. Do not restart: a live task plus a fresh one is two writers on one upload
-                // URL, which corrupts silently. The lease (I8) would catch it, but not racing in
-                // the first place is cheaper and avoids a wasted round trip.
-                adopted += 1
-                try? await store.update(id: job.id) { $0.taskIdentifier = task.taskIdentifier }
-                log.debug("adopted live task for job \(job.id)")
-                continue
-            }
-
             // Read again: recovery is slow, and commands are open. A job this process has moved or
             // started since is not a leftover of the dead one, and recovering it would start a second
             // writer on its upload URL.
             guard let current = try? await store.get(id: job.id), current.state == job.state,
-                  await !engine.isStarting(id: job.id), await !sessionManager.isTransferring(jobId: job.id)
+                  await !engine.isStarting(id: job.id)
             else { continue }
+
+            if let task = liveByJob[job.id] {
+                switch current.state {
+                case .uploading, .finalizing, .retryWait:
+                    // ADOPT. Do not restart: a live task plus a fresh one is two writers on one upload
+                    // URL, which corrupts silently.
+                    adopted += 1
+                    try? await store.update(id: job.id) { $0.taskIdentifier = task.taskIdentifier }
+                    log.debug("adopted live task for job \(job.id)")
+                    // The backoff's timer died with the process, and RETRY_WAIT would ignore the task's
+                    // completion. Its deadline puts the job where the task is; no second one starts.
+                    if current.state == .retryWait {
+                        await engine.dispatch(jobId: job.id, event: .deadlineReached)
+                    }
+                    continue
+                default:
+                    // The process died between recording a stop and stopping the task, or halfway
+                    // through recovery. Nothing in these states hears a task finish.
+                    await sessionManager.cancel(jobId: job.id)
+                }
+            } else if await sessionManager.isTransferring(jobId: job.id) {
+                continue
+            }
 
             switch current.state {
             case .paused, .expired:
@@ -101,6 +116,8 @@ public actor Reconciler {
 
     private func recover(_ job: UploadJob) async -> Recovery {
         await engine.dispatch(jobId: job.id, event: .processStart)      // → .recovering
+        // The host got in first, between the read above and this event. Its command stands.
+        guard (try? await store.get(id: job.id))?.state == .recovering else { return .deferred }
 
         // a. Never created remotely — nothing to resume, start clean if the source is still there.
         guard let uploadUrl = job.uploadUrl else {

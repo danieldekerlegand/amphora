@@ -126,7 +126,7 @@ Formally, as `(state, event) → state'`:
 | any other but `CREATING` | `RemoteCreated(url, expiresAt)` | unchanged | `DELETE url`; nothing will use it |
 | `RECOVERING`, no `uploadUrl` | `Retry` | `PENDING` | start a runner |
 | any non-terminal | `Cancel` | `CANCELED` | `DELETE uploadUrl` (best-effort, §6), release reservation |
-| any non-terminal | `ProcessStart` | `RECOVERING` | §5 |
+| any non-terminal but `PAUSED`, `BLOCKED`, `EXPIRED` | `ProcessStart` | `RECOVERING` | §5 |
 | `EXPIRED` | `Retry` | `PENDING` | clear offsets, restart from zero |
 | `FAILED` | `Retry` | `PENDING` | reset `attemptCount` |
 
@@ -279,6 +279,13 @@ ports already agreed with each other and with the fixture, and this document was
 also did not verify that §2's table is *complete* with respect to `reduce`; every row in it was
 checked to exist, but a transition the code implements and this table omits would not have been
 caught by reading in this direction.
+
+**2026-12-24, gauntlet loop, second pass.** Two rules changed, on both ports. `ProcessStart` was legal
+from every non-terminal state, so a pause that landed just before recovery claimed the job was undone;
+it is now ignored in `PAUSED`, `BLOCKED` and `EXPIRED`, as §5 step 3 always said. And the Kotlin machine
+cleared the lease on every stop. A stopped worker can still be inside a provider's `read()`, so the
+resumed job's worker took the lease and the two shared one staged file. Only the holder gives a lease up
+now (I8). **What this pass did not check:** §§1, 3 and 6.
 
 **2026-12-24, gauntlet loop, items `fix-android-retry-deadline` and
 `fix-android-schedule-starts-nothing`.** Read from `UploadStateMachine.kt` and

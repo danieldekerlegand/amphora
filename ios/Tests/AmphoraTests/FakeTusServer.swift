@@ -11,6 +11,8 @@ final class FakeTusServer: @unchecked Sendable {
     private var length = 0
     private var log: [String] = []
     private var cuts: [Int] = []
+    private var holding = false
+    private var held = 0
 
     let endpoint: String
 
@@ -20,6 +22,14 @@ final class FakeTusServer: @unchecked Sendable {
 
     /// Drop the connection of the next PATCH once this many bytes of it have been stored.
     func cutNextPatch(after count: Int) { lock.withLock { cuts.append(count) } }
+
+    /// While true, a PATCH is received and not answered. Turned off, those whose client is still there are.
+    var holdsPatches: Bool {
+        get { lock.withLock { holding } }
+        set { lock.withLock { holding = newValue } }
+    }
+    /// PATCH requests that have been held so far.
+    var heldPatches: Int { lock.withLock { held } }
 
     init() throws {
         signal(SIGPIPE, SIG_IGN)
@@ -74,6 +84,12 @@ final class FakeTusServer: @unchecked Sendable {
             return
         }
         while buffer.count < contentLength { if !receive() { return } }
+        if method == "PATCH", holdsPatches {
+            lock.withLock { held += 1 }
+            while holdsPatches { usleep(2_000) }
+            var next: UInt8 = 0
+            if recv(client, &next, 1, Int32(MSG_PEEK) | Int32(MSG_DONTWAIT)) == 0 { return }
+        }
 
         let (status, extra) = lock.withLock { answer(method, headers, buffer) }
         let response = "HTTP/1.1 \(status) Status\r\nContent-Length: 0\r\nConnection: close\r\n\(extra)\r\n"

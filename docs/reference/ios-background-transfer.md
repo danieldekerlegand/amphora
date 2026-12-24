@@ -87,6 +87,8 @@ exists precisely because staged files under storage pressure are what corrupted 
 - Staging goes through `StorageGovernor` and holds a reservation for its lifetime. A refused
   reservation moves the job to `.blocked(.remainderStagingDenied)` — it waits for space rather
   than corrupting.
+- A remainder is always cut from the source, and is a different file from a Photos copy
+  (`<jobId>.remainder`, `<jobId>.part`). It is never recorded as the job's staged copy.
 - Staging lands in **Application Support**, never `Caches`/`tmp`.
 - Offset zero is special-cased: the original file *is* the body, so a first attempt costs nothing.
 
@@ -147,6 +149,19 @@ are what makes uploads work is a common and misleading misconfiguration.
 ---
 
 ## Corrections
+
+**2026-12-24, gauntlet loop.** Three claims here do not hold, and the first is not fixed.
+
+- **§3 and §6 say iOS 17+ resumes at an offset by itself.** The transport hands `URLSession` the whole
+  file with a mid-file `Upload-Offset`, and an HTTP server that checks lengths answers `413`. That was
+  read from requests captured with Foundation on Linux; what Apple's `URLSession` sends is not yet
+  observed. Also, neither tusd v2.4.0 nor v2.10.4 accepts the pinned draft revision (`8`): `412`. Tracked
+  as `fix-ios-native-wire`.
+- **§3 says the resume data is used.** It is stored and nothing reads it. Tracked as `fix-resume-data`.
+- **§4's fallback failed on a second interruption.** It recorded the remainder as the job's staged copy
+  and cut the next one from that, sending wrong bytes before failing. Fixed, and tested on Linux.
+
+**What this pass did not check:** §§1, 2 and 5, and anything on a device.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** Read against
 `ios/Sources/Amphora/Session/BackgroundSessionManager.swift`,

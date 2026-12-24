@@ -30,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
@@ -225,8 +224,7 @@ class UploadLifecycleTest {
             override fun flush(jobId: String) = Unit
         }
         val id = uploader.enqueue(request())
-        val connectivity = shadowOf(context.getSystemService(ConnectivityManager::class.java))
-        connectivity.networkCallbacks.forEach { it.onLost(ShadowNetwork.newInstance(1)) }
+        goOffline(context)
 
         assertEquals(UploadState.BLOCKED, runWorkersUntil(id) { it.state == UploadState.BLOCKED }.state)
 
@@ -256,7 +254,10 @@ class UploadLifecycleTest {
         val id = uploader.enqueue(request())
         val engine = AmphoraGraph.of(context).engine
 
-        repeat(12) { engine.runSlice(id, "test", byteCeiling = Long.MAX_VALUE, deadline = 0) }
+        repeat(12) {
+            skipBackoff(uploader.job(id)!!)
+            engine.runSlice(id, "test", byteCeiling = Long.MAX_VALUE, deadline = 0)
+        }
 
         assertEquals(UploadState.FAILED, uploader.job(id)!!.state)
     }
@@ -343,6 +344,23 @@ class UploadLifecycleTest {
         assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
     }
 
+    /** A worker that comes back for the lease can arrive in the middle of a backoff. */
+    @Test
+    fun aWorkerThatArrivesEarlyDoesNotCutTheBackoffShort() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        server.failPatchesWith += 503
+        val id = uploader.enqueue(request())
+        runWorkersUntil(id) { it.state == UploadState.RETRY_WAIT }
+        val before = server.requests.toList()
+
+        AmphoraGraph.of(context).engine.runSlice(id, "early", Long.MAX_VALUE, Long.MAX_VALUE)
+
+        assertEquals(before, server.requests.toList())
+        assertEquals(UploadState.RETRY_WAIT, uploader.job(id)!!.state)
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+    }
+
     @Test
     fun aStrayWorkerDoesNotMoveAPausedJob() = runBlocking {
         val uploader = AmphoraUploader.get(context)
@@ -381,6 +399,7 @@ class UploadLifecycleTest {
         val driver = WorkManagerTestInitHelper.getTestDriver(context)!!
         withTimeoutOrNull(10_000) {
             while (!done(dao.get(id)!!)) {
+                skipBackoff(dao.get(id)!!)
                 val work = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
                 if (untilIdle && work.all { it.state.isFinished }) break
                 work.filter { it.state == WorkInfo.State.ENQUEUED }
@@ -393,6 +412,18 @@ class UploadLifecycleTest {
         }
         return dao.get(id)!!
     }
+
+    private fun skipBackoff(job: UploadJob) {
+        val clock = AmphoraGraph.of(context).clock
+        job.nextAttemptAt?.let { clock.ahead += (it - clock.now()).coerceAtLeast(0) }
+    }
+}
+
+/** The network the device was using goes away, and there is no other. */
+internal fun goOffline(context: Context) {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val active = connectivity.activeNetwork!!
+    shadowOf(connectivity).networkCallbacks.toList().forEach { it.onLost(active) }
 }
 
 /** Robolectric starts with an active network that has no capabilities, which the governor reads as offline. */

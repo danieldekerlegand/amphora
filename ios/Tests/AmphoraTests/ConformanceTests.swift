@@ -95,7 +95,7 @@ extension UploadPathTests {
     /// in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
     /// along with it. `ConformanceVectorsTest.kt` carries the identical three.
     static let expectedSchemaVersion = 3
-    static let expectedVectorCount = 60
+    static let expectedVectorCount = 63
 
     /// `Enqueue` is the one event that creates a job rather than reducing one, so it has no
     /// `reduce` call to exercise and is counted instead of run. Asserting how many were skipped
@@ -122,6 +122,7 @@ extension UploadPathTests {
             let given = vector["given"] as! [String: Any]
             let event = vector["event"] as! [String: Any]
             let expect = vector["expect"] as! [String: Any]
+            // Run through the engine instead, by `row01EnqueueInsertsAPendingJob`.
             if event["type"] as! String == "Enqueue" { unreduced += 1; continue }
             reduced += 1
             let before = makeJob(given)
@@ -145,7 +146,12 @@ extension UploadPathTests {
         "TERMINATE_REMOTE", "START_TRANSFER", "CANCEL_TRANSFER", "SCHEDULE_RETRY", "EMIT",
     ]
 
-    /// An unknown key fails: a fixture may not state something this port quietly ignores.
+    /// A key this port does not know fails: a fixture may not state something a port quietly ignores.
+    static func requireOnly(_ id: String, _ expect: [String: Any], _ known: Set<String>) {
+        let unknown = Set(expect.keys).subtracting(known)
+        precondition(unknown.isEmpty, "\(id): expect keys not asserted by this port: \(unknown.sorted())")
+    }
+
     private static func assertExpectation(
         _ id: String, _ key: String, _ value: Any, _ before: UploadJob, _ transition: Transition
     ) {
@@ -322,6 +328,7 @@ extension UploadPathTests {
     }
 
     private static func runI6Vector(id: String, sizeBytes: Int64, resumeFrom: Int64, expect: [String: Any]) async throws {
+        requireOnly(id, expect, ["filesCreatedInWorkDir", "bytesFromSource", "stagesRemainder"])
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("amphora-i6-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -477,6 +484,10 @@ extension UploadPathTests {
     private static func runStagingVector(
         id: String, sizeBytes: Int64, sourceSeekable: Bool, reservationGranted: Bool, expect: [String: Any]
     ) async throws {
+        requireOnly(id, expect, [
+            "remoteCreated", "event", "neededEqualsSizeBytes", "staged", "stagedBytesEqualSource",
+            "stagedInReservationDirectory", "stagedBeforeRemoteCreated", "filesCreatedInStagingDirectory",
+        ])
         var sourceBytes = Data(count: Int(sizeBytes))
         for index in 0..<Int(sizeBytes) { sourceBytes[index] = UInt8(index % 251) }
 
@@ -485,8 +496,10 @@ extension UploadPathTests {
         let log = CallLog()
         let photos = FakePhotosAssetSource(log: log, bytes: sourceBytes)
         // A refusal is modelled where iOS actually has one: no room for the reservation. There is
-        // no `allocateBytes` here — the governor compares against available capacity.
-        let storage = StorageGovernor(capacityProvider: { reservationGranted ? .max : 0 }, photos: photos)
+        // no `allocateBytes` here — the governor compares against available capacity. One byte decides
+        // it, which is how this port shows `neededEqualsSizeBytes`: neither machine keeps `needed`.
+        let justEnough = 512 * 1024 * 1024 + sizeBytes
+        let storage = StorageGovernor(capacityProvider: { reservationGranted ? justEnough : justEnough - 1 }, photos: photos)
         let store = try temporaryStore()
         let transport = RecordingTransport(log: log)
         let engine = makeEngine(store: store, transport: transport, storage: storage, photos: photos)

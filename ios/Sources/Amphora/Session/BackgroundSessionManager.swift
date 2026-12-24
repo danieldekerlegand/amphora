@@ -251,6 +251,9 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
             if #available(iOS 17.0, *), let resumeData = error.uploadTaskResumeData {
                 events.storeResumeData(jobId: jobId, data: resumeData)
             }
+            // We stopped it (a pause, a gate), or iOS did while the app was away. The first already moved
+            // the job, which may have been resumed since; the reconciler finds the second.
+            if error.code == .cancelled, error.backgroundTaskCancelledReason != .insufficientSystemResources { return }
             events.send(jobId: jobId, event: .transportError(Self.classify(error), detail: error.localizedDescription))
             return
         }

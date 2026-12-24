@@ -203,6 +203,30 @@
         "effects": [] }
     },
     {
+      "id": "process-start-leaves-paused",
+      "spec": "§2; §5 step 3: everything else is left as persisted",
+      "given": { "state": "PAUSED", "pauseReason": "USER" },
+      "event": { "type": "ProcessStart" },
+      "expect": { "state": "PAUSED", "pauseReason": "USER", "noOp": true,
+        "effects": [] }
+    },
+    {
+      "id": "process-start-leaves-blocked",
+      "spec": "§2; §5 step 3: everything else is left as persisted",
+      "given": { "state": "BLOCKED", "blockReason": "STORAGE_LOW" },
+      "event": { "type": "ProcessStart" },
+      "expect": { "state": "BLOCKED", "blockReason": "STORAGE_LOW", "noOp": true,
+        "effects": [] }
+    },
+    {
+      "id": "process-start-leaves-expired",
+      "spec": "§2; §5 step 3: everything else is left as persisted",
+      "given": { "state": "EXPIRED" },
+      "event": { "type": "ProcessStart" },
+      "expect": { "state": "EXPIRED", "noOp": true,
+        "effects": [] }
+    },
+    {
       "id": "row-26-expired-retry",
       "spec": "§2 transition table: EXPIRED + Retry",
       "given": { "state": "EXPIRED", "serverOffset": 500, "stagedPath": "/staged/vector" },
