@@ -152,7 +152,7 @@ object UploadStateMachine {
             // The reconciler drives this one; it feeds results back as ordinary events.
             UploadState.RECOVERING -> when (event) {
                 // Killed before its remote existed, so there is nothing to HEAD and nothing to lose.
-                is UploadEvent.Retry -> if (job.uploadUrl == null) restart(job, now) else noop(job)
+                is UploadEvent.Retry -> if (job.uploadUrl == null) restart(job, now, copy = job.stagedPath) else noop(job)
                 is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.OffsetAdvanced ->
                     if (event.serverOffset < job.serverOffset) expire(job, now)
@@ -214,12 +214,15 @@ object UploadStateMachine {
         )
     }
 
-    private fun restart(job: UploadJob, now: Long) = t(
-        // Entering FAILED or EXPIRED released the reservation, and with it the staged copy; a killed
-        // process may have left half of one. Go back to the original source either way.
+    /**
+     * [copy]: the staged copy, if there still is one. Entering FAILED or EXPIRED released it, so those go
+     * back to the original source. A killed process left it, and only a whole copy is ever recorded; the
+     * original may be gone by now.
+     */
+    private fun restart(job: UploadJob, now: Long, copy: String? = null) = t(
         job.copy(state = UploadState.PENDING, uploadUrl = null, uploadExpiresAt = null,
-                 stagedPath = null,
-                 sourceKind = if (job.sourceKind == SourceKind.STAGED_COPY) SourceKind.CONTENT_URI
+                 stagedPath = copy,
+                 sourceKind = if (copy == null && job.sourceKind == SourceKind.STAGED_COPY) SourceKind.CONTENT_URI
                               else job.sourceKind,
                  serverOffset = 0, bytesTransferred = 0, attemptCount = 0,
                  errorClass = null, errorDetail = null, blockReason = null, updatedAt = now),

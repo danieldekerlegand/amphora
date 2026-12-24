@@ -27,6 +27,7 @@ fun interface SpaceAllocator {
 class StorageGovernor(
     private val context: Context,
     allocator: SpaceAllocator? = null,
+    private val available: (() -> Long)? = null,
 ) {
 
     private val allocator = allocator ?: SpaceAllocator { fd, bytes -> storageManager.allocateBytes(fd, bytes) }
@@ -48,6 +49,7 @@ class StorageGovernor(
      */
     @RequiresApi(Build.VERSION_CODES.O)
     fun allocatableBytes(): Long {
+        available?.let { return it() }
         val uuid = storageManager.getUuidForPath(context.filesDir)
         return runCatching { storageManager.getAllocatableBytes(uuid) }.getOrDefault(0L)
     }

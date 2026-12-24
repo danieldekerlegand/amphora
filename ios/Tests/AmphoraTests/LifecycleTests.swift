@@ -18,6 +18,9 @@ extension UploadPathTests {
         ("pause and resume in quick succession start one transfer", oneTransferAtATime),
         ("retry runs a failed job again", retryRuns),
         ("completion waits for the server's own count", completionIsConfirmed),
+        ("launch: a finished copy is uploaded, not made again", finishedCopySurvivesRelaunch),
+        ("launch: a paused job's remainder is deleted", pausedRemainderIsDeleted),
+        ("iOS 16: a refused confirmation keeps no remainder", refusedConfirmationKeepsNoRemainder),
         ("launch: killed before the remote existed", recoverUncreated),
         ("launch: the last byte had landed", recoverComplete),
         ("launch: bytes still owed", recoverPartial),
@@ -430,6 +433,45 @@ extension UploadPathTests {
     }
 
     // MARK: - launch
+
+    private static func finishedCopySurvivesRelaunch() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.retryWait, uploadUrl: nil)
+        let copy = try await f.storage.stagingDirectory().appendingPathComponent("\(id).part")
+        try f.content.write(to: copy)
+        try await f.store.update(id: id) {
+            ($0.sourceKind, $0.sourceUri, $0.stagedPath) = (.stagedCopy, "ph://deleted", copy.path)
+        }
+        _ = await f.reconcile()
+        try await f.expect(id, .uploading, calls: ["create", "head", "append:0"])
+        let kept = try await f.staged(id)
+        let kind = try await f.job(id).sourceKind
+        precondition(kept == ["\(id).part"] && kind == .stagedCopy, "\(kept) \(kind)")
+        await f.storage.release(jobId: id)
+    }
+
+    private static func pausedRemainderIsDeleted() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.paused)
+        let left = try await f.storage.stagingDirectory().appendingPathComponent("\(id).remainder")
+        try f.content.write(to: left)
+        _ = await f.reconcile()
+        let files = try await f.staged(id)
+        precondition(files.isEmpty, "\(files)")
+    }
+
+    private static func refusedConfirmationKeepsNoRemainder() async throws {
+        let wire = try Wire(belowIOS17: true)
+        wire.server.cutNextPatch(after: 100_000)
+        wire.server.refuseNextFinalHead()
+        let id = try await wire.engine.enqueue(wire.request)
+        _ = try await wire.wait(for: id) { _ in wire.server.requests.contains("HEAD 503") }
+        _ = try await wire.wait(for: id) { $0.state == .retryWait }
+        let files = try await wire.storage.stagedFiles().filter { $0.lastPathComponent.hasPrefix(id) }
+        precondition(files.isEmpty, "kept through the backoff: \(files)")
+        let job = try await wire.wait(for: id) { $0.isTerminal }
+        precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
+    }
 
     private static func halfMadeCopyIsReplaced() async throws {
         // Room for the copy and one byte: not for the copy beside half of itself.

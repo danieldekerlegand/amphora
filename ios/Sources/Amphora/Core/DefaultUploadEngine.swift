@@ -399,7 +399,10 @@ extension DefaultUploadEngine: UploadEventSink {
 
     public nonisolated func send(jobId: String, event: UploadEvent) {
         Task {
-            if case .transportError = event { await storage.releaseRemainder(jobId: jobId) }
+            switch event {
+            case .transportError, .transportComplete: await storage.releaseRemainder(jobId: jobId)
+            default: break
+            }
             await dispatch(jobId: jobId, event: event)
             if event == .transportComplete { await confirmCompletion(jobId) }
         }

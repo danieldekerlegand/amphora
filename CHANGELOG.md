@@ -73,6 +73,9 @@ Two conventions, both consequences of how this repository treats evidence
 - **A 401 or 403 is always retried once**, on both ports. Any earlier failure used to use that retry up.
 - **Android: a provider that misstates its file's size.** The upload is now created with the size of the
   copy that is sent.
+- **A copy that was already made survives a relaunch**, on both ports. It was deleted and made again, so an
+  upload failed if the original had gone in the meantime.
+- **Android: a resume racing a pause** could have its worker canceled, leaving the job with nothing queued.
 - **iOS: a resume issued right behind a pause.** It could find the paused task still alive and start
   nothing, leaving the job in UPLOADING until a relaunch. A backoff that a pause ended no longer cuts the
   next one short, which could use up a job's retries early.

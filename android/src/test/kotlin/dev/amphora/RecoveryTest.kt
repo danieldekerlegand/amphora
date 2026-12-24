@@ -65,7 +65,7 @@ class RecoveryTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         goOnline(context)
         database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
-        storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
+        storage = StorageGovernor(context, SpaceAllocator { _, _ -> }, available = { Long.MAX_VALUE })
         transport = TusTransport(OkHttpClient())
         network = NetworkGovernor(context).also { it.start() }
         engine = DefaultUploadEngine(
@@ -97,6 +97,39 @@ class RecoveryTest {
         slice()
         assertEquals(UploadState.COMPLETED, state())
         assertArrayEquals(content, server.bytes)
+    }
+
+    /** The original may be gone. The copy is whole, or the row would not name it. */
+    @Test
+    fun aJobKilledAfterItsCopyWasMadeUploadsThatCopy() = runBlocking {
+        insert("job", UploadState.RETRY_WAIT, uploadUrl = null)
+        val copy = storage.reserve("job", content.size.toLong()).file.apply { writeBytes(content) }
+        val dao = database.uploads()
+        dao.update(dao.get("job")!!.copy(sourceKind = SourceKind.STAGED_COPY, sourceUri = "content://gone/1", stagedPath = copy.path))
+
+        assertEquals(1, reconcile().recovered)
+        assertEquals(SourceKind.STAGED_COPY, dao.get("job")!!.sourceKind)
+        slice()
+
+        assertEquals(UploadState.COMPLETED, state())
+        assertArrayEquals(content, server.bytes)
+        assertFalse(copy.exists())
+    }
+
+    /** The pause's row and the resume's are written in order; the pause's effects may still come last. */
+    @Test
+    fun aPausesCancelSparesTheWorkerOfALaterResume() = runBlocking {
+        insert("job", UploadState.PAUSED)
+        reconcile()
+        val paused = database.uploads().get("job")!!
+        engine.resume("job")
+        assertEquals(1, queued())
+
+        engine.runEffect(Effect.CancelWorker("job"), paused)
+        assertEquals("the resume's worker", 1, queued())
+
+        engine.pause("job")
+        assertEquals(0, queued())
     }
 
     /** Step 4d. */

@@ -91,6 +91,8 @@ public actor Reconciler {
 
             switch current.state {
             case .paused, .expired:
+                // The process may have died between recording the pause and clearing up after its task.
+                await storage.releaseRemainder(jobId: job.id)
                 continue                                   // both wait for the user: resume(), retry()
             case .blocked:
                 await engine.reevaluateGates(current)

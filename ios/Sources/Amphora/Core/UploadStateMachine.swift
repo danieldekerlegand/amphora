@@ -169,7 +169,7 @@ public enum UploadStateMachine {
             switch event {
             // Killed before its remote existed, so there is nothing to HEAD and nothing to lose.
             case .retry where job.uploadUrl == nil:
-                return restart(job, now)
+                return restart(job, now, copy: job.stagedPath)
             case .sourceMissing:
                 return fail(job, .sourceGone, "source no longer readable", now)
             case let .offsetAdvanced(offset):
@@ -251,15 +251,16 @@ public enum UploadStateMachine {
         return t(j, .scheduleRetry(at: at), .emit(jobId: job.id, state: .retryWait))
     }
 
-    private static func restart(_ job: UploadJob, _ now: Date) -> Transition {
+    /// `copy`: the staged copy, if there still is one. Entering failed or expired released it, so those go
+    /// back to the original source. A killed process left it, and only a whole copy is ever recorded; the
+    /// original may be gone by now.
+    private static func restart(_ job: UploadJob, _ now: Date, copy: String? = nil) -> Transition {
         var j = job
         j.state = .pending
         j.uploadUrl = nil
         j.uploadExpiresAt = nil
-        // Entering failed or expired released the reservation, and with it the staged copy; a killed
-        // process may have left half of one. Go back to the original source either way.
-        j.stagedPath = nil
-        if job.sourceKind == .stagedCopy { j.sourceKind = .photosAsset }
+        j.stagedPath = copy
+        if copy == nil, job.sourceKind == .stagedCopy { j.sourceKind = .photosAsset }
         j.serverOffset = 0
         j.bytesTransferred = 0
         j.attemptCount = 0

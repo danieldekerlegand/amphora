@@ -7,6 +7,7 @@ import dev.amphora.UploadRequest
 import dev.amphora.governor.NetworkGovernor
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.governor.StoragePressure
+import androidx.annotation.VisibleForTesting
 import dev.amphora.model.*
 import dev.amphora.store.UploadDao
 import dev.amphora.transport.*
@@ -133,14 +134,20 @@ class DefaultUploadEngine(
         }
     }
 
-    private suspend fun runEffect(effect: Effect, job: UploadJob) {
+    @VisibleForTesting
+    internal suspend fun runEffect(effect: Effect, job: UploadJob) {
         when (effect) {
             is Effect.AcquireLease, is Effect.ReleaseLease -> Unit  // owned by the worker's lifecycle
 
             is Effect.EnqueueWorker -> UploadWorker.enqueue(context, job)
 
-            is Effect.CancelWorker ->
-                WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(job.id))
+            // Under the lock, and only if the job is still stopped: a resume may have moved it on since,
+            // and the worker canceled here would be the one it queued.
+            is Effect.CancelWorker -> mutex.withLock {
+                if (dao.get(job.id)?.state in STOPPED) {
+                    WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(job.id))
+                }
+            }
 
             is Effect.ScheduleRetry ->
                 UploadWorker.enqueue(context, job, effect.atEpochMillis - now())
@@ -355,7 +362,12 @@ class DefaultUploadEngine(
         emitter.flush(jobId)
     }
 
-    private companion object { const val TAG = "Amphora" }
+    private companion object {
+        const val TAG = "Amphora"
+
+        /** The states whose transitions cancel the worker. */
+        val STOPPED = setOf(UploadState.PAUSED, UploadState.BLOCKED, UploadState.CANCELED)
+    }
 }
 
 /** Where host-facing events go. Implemented by the RN bridge and by native Android hosts. */

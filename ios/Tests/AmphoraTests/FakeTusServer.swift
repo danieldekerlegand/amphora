@@ -24,6 +24,10 @@ final class FakeTusServer: @unchecked Sendable {
     func cutNextPatch(after count: Int) { lock.withLock { cuts.append(count) } }
 
     /// While true, a PATCH is received and not answered. Turned off, those whose client is still there are.
+    /// Answer the HEAD that confirms a complete upload with 503, once.
+    func refuseNextFinalHead() { lock.withLock { refusesNextFinalHead = true } }
+    private var refusesNextFinalHead = false
+
     var holdsPatches: Bool {
         get { lock.withLock { holding } }
         set { lock.withLock { holding = newValue } }
@@ -104,6 +108,9 @@ final class FakeTusServer: @unchecked Sendable {
             stored = Data()
             length = Int(headers["upload-length"] ?? "0")!
             (status, extra) = (201, "Location: /files/one\r\n")
+        case "HEAD" where refusesNextFinalHead && stored.count == length:
+            refusesNextFinalHead = false
+            status = 503
         case "HEAD":
             (status, extra) = (200, "Upload-Offset: \(stored.count)\r\n")
         case "PATCH" where headers["upload-offset"] != "\(stored.count)": status = 409

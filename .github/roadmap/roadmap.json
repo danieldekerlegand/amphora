@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 63 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T21:47:54+00:00",
+  "updated": "2026-12-24T22:07:01+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -743,6 +743,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 9 at 5e969b8: M1: a relaunch drops a finished staged copy, both ports"
         }
       ]
     },
@@ -889,7 +896,7 @@
       "wave": 2,
       "id": "fix-android-lease-renewal",
       "title": "The 120 s lease is never renewed during an 8-minute slice, so I8 lapses mid-transfer",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; UploadWorker LEASE_MS",
       "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a running slice extends its lease before it lapses.",
@@ -921,8 +928,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T21:53:52+00:00"
     },
     {
       "wave": 2,
@@ -985,6 +1000,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 8 at 34652e0: done-when met; a resume racing a pause can strand, and old retry timers fire into newer backoffs"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
         }
       ]
     },
@@ -1004,7 +1026,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "found by amphora-main",
-      "note": "Half done: recovery re-reads each row, with a test. Still open: engine full-row writes can overwrite a lease update made between their read and write."
+      "note": "Half done: recovery re-reads each row, with a test. Still open: engine full-row writes can overwrite a lease update made between their read and write.",
+      "rounds": [
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1239,7 +1270,7 @@
       "wave": 2,
       "id": "fix-android-staging-stop",
       "title": "Android: a worker stopped while staging keeps the lease, and its re-run gives up",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 3, amphora-main",
       "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a stopped copy ends at once, frees its lease, and a worker that loses the lease comes back.",
@@ -1271,8 +1302,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T21:53:52+00:00"
     },
     {
       "wave": 2,
@@ -1469,7 +1508,7 @@
       "wave": 2,
       "id": "fix-android-early-retry",
       "title": "Android: a worker that comes back after losing the lease can cut a backoff short",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 5",
       "note": "Done when: a worker that reaches a job in RETRY_WAIT before nextAttemptAt sends nothing and comes back when it is due. Built after round 6.",
@@ -1487,8 +1526,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-24T21:53:52+00:00"
     },
     {
       "wave": 3,
@@ -1520,6 +1567,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 8 at 34652e0: a pause while the remainder is staged leaves it; one guard untested"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: a remainder survives a failed confirmation, and a crash during pause"
         }
       ]
     },
@@ -1548,6 +1602,23 @@
       "status": "todo",
       "category": "fix",
       "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-resume-races-pause",
+      "title": "Android: a pause's cancel can remove the worker a racing resume just queued",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "Critic round 9, M2",
+      "note": "Done when: a resume that commits between a pause's row write and its work cancellation still ends with a worker queued, by a deterministic test."
+    },
+    {
+      "wave": 2,
+      "id": "fix-finished-copy-blocked-by-storage",
+      "title": "A finished staged copy is blocked on low storage, though it needs no more space (both ports)",
+      "status": "todo",
+      "category": "fix",
+      "source": "Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath"
     }
   ],
   "loops": [
@@ -1559,8 +1630,8 @@
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 5,
-      "updatedAt": "2026-12-24T21:11:15+00:00",
-      "summary": "Critic round 6 majors fixed, round 7 running; macOS confirms iOS 17+ resume is broken, waiting on decide-ios-upload-path"
+      "updatedAt": "2026-12-24T22:07:01+00:00",
+      "summary": "Critic round 9 fixed on both ports; round 10 running. iOS 17+ resume waits on decide-ios-upload-path"
     }
   ]
 }

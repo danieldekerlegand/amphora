@@ -471,7 +471,7 @@
       "spec": "§2 transition table: RECOVERING + Retry with no uploadUrl",
       "given": { "state": "RECOVERING", "attemptCount": 3, "stagedPath": "/staged/vector" },
       "event": { "type": "Retry" },
-      "expect": { "state": "PENDING", "attemptCount": 0, "stagedPath": null,
+      "expect": { "state": "PENDING", "attemptCount": 0, "stagedPath": "/staged/vector",
         "effects": ["START_TRANSFER", "EMIT:PENDING"] }
     },
     {
