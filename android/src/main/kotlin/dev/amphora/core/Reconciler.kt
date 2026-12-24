@@ -35,7 +35,7 @@ class Reconciler(
         val unfinished = dao.unfinished()
 
         // 3. What is genuinely still running?
-        val live = liveWorkJobIds()
+        val live = unfinished.map { it.id }.filter(::hasLiveWork).toSet()
 
         for (job in unfinished) {
             if (job.id in live) {
@@ -106,18 +106,17 @@ class Reconciler(
         }
     }
 
-    private fun liveWorkJobIds(): Set<String> =
+    /**
+     * Asks by [UploadWorker.tag], the one spelling every work request is written with. WorkManager
+     * matches tags by exact equality and has no prefix query, so there is no way to ask for "all of
+     * ours" and filter; the question has to be put once per job.
+     */
+    private fun hasLiveWork(jobId: String): Boolean =
         WorkManager.getInstance(context)
-            .getWorkInfosByTag(WORK_TAG_PREFIX).get()
-            .filter { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
-            .flatMap { info -> info.tags.mapNotNull { it.removePrefixOrNull("$WORK_TAG_PREFIX:") } }
-            .toSet()
-
-    private fun String.removePrefixOrNull(p: String) = if (startsWith(p)) removePrefix(p) else null
+            .getWorkInfosByTag(UploadWorker.tag(jobId)).get()
+            .any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
 
     private enum class Recovery { RESUMABLE, EXPIRED, FAILED, DEFERRED }
-
-    companion object { private const val WORK_TAG_PREFIX = "amphora-job" }
 }
 
 data class ReconcileReport(

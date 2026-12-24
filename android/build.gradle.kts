@@ -129,4 +129,8 @@ dependencies {
     // org.json ships in android.jar as stubs only; ConformanceVectorsTest parses the shared
     // vector file with it, so the unit tests need a real implementation on the classpath.
     testImplementation("org.json:json:20240303")
+    // ReconcilerAdoptTest needs a WorkManager that really stores and matches tags. A fake would
+    // agree with whatever the reconciler asked it, which is how the adopt path stayed dead.
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("androidx.work:work-testing:2.9.1")
 }
