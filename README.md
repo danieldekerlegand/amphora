@@ -1,6 +1,6 @@
 # Amphora
 
-> **Status:** Draft · **Updated:** 2026-08-27 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
 
 <!-- roadmap:start -->
 <!-- Rendered from .github/roadmap/roadmap.json by scripts/roadmap-tracker.mjs; do not edit by hand. -->
@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**5 of 46 items done** — 19 todo · 10 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:39.*
+**5 of 46 items done** — 18 todo · 11 in-progress · 4 decision owed · 6 blocked · 2 parked · 5 done. *Updated 2026-12-24 09:40.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="5 of 46 items done">
 
@@ -18,7 +18,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
 |---|---|---|---|---|---|---|
-| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-adopt-tag` | 1 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 09:35 | Local Android gate now runs here. CI run 51556717488 is in progress for the CI, wire-harness, lint and adopt-tag fixes. fix-resume-data is Swift-only and needs a Mac lane. |
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-adopt-tag` | 1 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-24 09:40 | Android CI job green in run 51556717488. Android uploads now run enqueue to COMPLETED on the JVM; critic round 1 in progress. fix-resume-data is Swift-only and waits for a Mac lane, which keeps the UI track closed. |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing
 
@@ -52,7 +52,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-android-adopt-tag` | The Android reconciler queries a WorkManager tag nothing writes; adopt never fires<br>*Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.* | in-progress | fix | dead-code-undecidable §1.5 |
 | 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing<br>*Swift only, for a Mac lane: Kotlin has no such table. Done when: the blob is either consumed through uploadTask(withResumeData:) on the next startTransfer and deleted on use and on every terminal state, or the write path, table and loadResumeData are removed and ios-background-transfer.md §3 with them; a path test covers whichever is chosen. The UI track waits on this item.* | todo | fix | dead-code-removal §2.1 |
 | 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150)<br>*Done when: roadmap-ledger.sh exits 0 and names all 17 records.* | in-progress | fix | docs/reference/tasklist-ledger.md |
-| 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27) | todo | fix | README.md |
+| 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27)<br>*Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.* | in-progress | fix | README.md |
 | 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients | todo | fix | docs/README.md |
 | 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model | todo | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
@@ -175,7 +175,7 @@ interruption rather than a simulated one:
 - **Swift**, locally against the Compose stack (`integration/tusd/swift-wire.sh`, exit 0): 8 MiB
   split across a genuine process death — `kill(getpid(), SIGKILL)`, observed exit status 137 — with
   a second OS process handed nothing but the upload URL resuming from server offset 5505024 and
-  completing at 8388608. The object read back out of MinIO matched the source by SHA-256.
+  completing at 8388608. The object read back out of the S3 store matched the source by SHA-256.
 - **Kotlin**, in CI (run `33044191974`, job `android`): 8 MiB across an aborted `PATCH` — the
   production `SliceDeadlineReached` path, with `Content-Length` outstanding — resumed by a brand-new
   client from server offset 6553600, checksum verified.
@@ -200,9 +200,14 @@ calls made without `await`. All five would have failed on iOS too.
 **Android has a Gradle library manifest** with the Room, WorkManager, coroutines, OkHttp, and
 AndroidX dependencies used by the Kotlin sources. The graph, Room enum converters, delayed retry
 work, and `dataSync` foreground notification are also implemented. The target is configured for
-JDK 17, Android SDK Platform 35, and Android Gradle Plugin 8.6.1; the local authoring machine lacks
-Gradle and the Android SDK, so the Android build still needs to run in CI or an Android
- development environment.
+JDK 17, Android SDK Platform 35, and Android Gradle Plugin 8.6.1. `./gradlew build` passes, lint
+included, as of 2026-12-24; on a machine with no JDK that check reports `SKIPPED` and rests on CI.
+
+**The whole Android path runs, on the JVM.** Until 2026-12-24 a real upload through the Android API
+never started: the transport was tested against a real server, the state machine against the shared
+vectors, and nothing drove one through the other. `UploadLifecycleTest` now runs `enqueue` to
+`COMPLETED` through the public API with WorkManager executing the workers, including a slice cut short,
+a retry, and a restart after failure. That is a JVM result, not a device one.
 
 Implemented: both state-machine ports, both engines, both reconcilers, the wire layer in both
 dialects (create / head / append / terminate), the governors' policy logic, the iOS
@@ -223,7 +228,7 @@ typechecks, builds, and is wired to no bytes. That is
 [roadmap phase 6](ROADMAP.md#phase-6--host-adoption-via-the-react-native-turbomodule).
 
 **The conformance vectors exist and both ports run them.** `Tests/Conformance/vectors.json` is one
-file — 40 transition rows plus 3 transport rows — read by Swift and Kotlin alike, and both suites
+file — 40 transition rows, 3 transport rows and 3 source-staging rows — read by Swift and Kotlin alike, and both suites
 run in CI. `Tests/Conformance/drift-control.sh` is the negative control that proves the suite would
 catch a divergence rather than merely report agreement. Scope, including what the vectors do *not*
 cover, is in [Conformance vectors](docs/reference/conformance-vectors.md).
@@ -232,8 +237,10 @@ The real-wire tusd v2 + S3 environment and opt-in Swift/Kotlin integration check
 [`docs/guides/tusd-integration.md`](docs/guides/tusd-integration.md).
 
 **What is still unverified is the larger half.** All 40 cells of the device matrix read
-`NOT YET VERIFIED — physical device`, the CI gate is currently red, and the React Native control
-surface is bound to no native implementation. [`ROADMAP.md`](ROADMAP.md) states the measured
+`NOT YET VERIFIED — physical device`, and the React Native control surface is bound to no native
+implementation. For whether the CI gate is green today, read `gh run list`, not this file: `main` was
+green on 2026-09-12 and went red with no commit, when three outside dependencies were withdrawn
+([Continuous integration](docs/reference/continuous-integration.md#corrections)). [`ROADMAP.md`](ROADMAP.md) states the measured
 position cell by cell, names the phases that remain, and records the non-goals — including the
 no-chunk-temp-files commitment — and the open decisions.
 
