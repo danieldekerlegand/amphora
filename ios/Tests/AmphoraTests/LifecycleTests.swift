@@ -43,6 +43,7 @@ extension UploadPathTests {
         ("launch: a pause that beats recovery stands", pauseBeatsRecovery),
         ("launch: the system is answered in whichever order it speaks", systemIsAnsweredInEitherOrder),
         ("a copy deleted under a run is not recorded", deletedCopyIsNotRecorded),
+        ("iOS is answered once its reports are stored", systemIsAnsweredOnceReportsAreStored),
         ("a waiting upload may be allowed mobile data", mobileDataIsAllowedLater),
         ("a removed job leaves only a completed upload behind", removedJobLeavesOnlyACompletedUpload),
         ("a retry keeps its copy whatever is being cleaned up", retryKeepsItsCopy),
@@ -434,6 +435,7 @@ extension UploadPathTests {
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed, "\(job.state) \(job.errorDetail ?? "") \(wire.server.requests)")
         precondition(wire.server.bytes == wire.content, "the server holds other bytes: \(wire.server.requests)")
+        precondition(wire.server.metadata == ["filetype YS9i"], "the kind of file, a/b: \(wire.server.metadata)")
         // The row says COMPLETED just before its files go.
         var files: [URL] = []
         for _ in 0..<200 {
@@ -1139,6 +1141,36 @@ extension UploadPathTests {
         try await expect(["1", "2", "3", "4", "5"], "the host's call")
         completions.finished()
         try await expect(["1", "2", "3", "4", "5", "6"], "and its end")
+
+        let forgetful = SystemCompletions(late: 0.01)
+        forgetful.finished()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        forgetful.add { Task { await log.record("7") } }
+        try await expect(["1", "2", "3", "4", "5", "6"], "an end nobody heard is not that of a later launch")
+    }
+
+    /// Once iOS is answered it may end the app, so what it reported has to be stored by then.
+    private static func systemIsAnsweredOnceReportsAreStored() async throws {
+        let f = try Fixture()
+        let store = WatchedStore(f.store)
+        let engine = UploadPathTests.makeEngine(store: store, transport: f.transport, storage: f.storage, photos: f.photos)
+        let completions = SystemCompletions(), log = f.transport.log
+        let session = BackgroundSessionManager(
+            events: engine, progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral, completions: completions
+        )
+        let id = try await f.insert(.creating, uploadUrl: nil)
+        completions.add { Task { await log.record("answered") } }
+        store.afterGet = { _ in
+            store.afterGet = nil
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            await log.record("read")
+        }
+        store.afterTransition = { store.afterTransition = nil; await log.record("stored") }
+        engine.send(jobId: id, task: nil, event: .remoteCreated(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
+        session.urlSessionDidFinishEvents(forBackgroundURLSession: .shared)
+        for _ in 0..<200 where await !log.calls.contains("answered") { try await Task.sleep(nanoseconds: 10_000_000) }
+        let calls = await log.calls.filter { ["read", "stored", "answered"].contains($0) }
+        precondition(calls == ["read", "stored", "answered"], "\(calls)")
     }
 
     /// Photos, because only such a job has a copy to lose.
@@ -1168,6 +1200,8 @@ extension UploadPathTests {
             try await f.wait(for: id, .uploading)
             let copies = try await f.staged(id)
             precondition(copies == ["\(id).part"], "cleanup reads first: \(cleanupReadsFirst): \(copies)")
+            let attempts = try await f.job(id).attemptCount, exports = await f.transport.log.calls.filter { $0 == "export" }.count
+            precondition(attempts == 0 && exports == 1, "\(attempts) failed attempts, \(exports) copies")
             await f.storage.release(jobId: id)
         }
     }

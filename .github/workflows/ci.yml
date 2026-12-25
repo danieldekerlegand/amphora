@@ -112,7 +112,12 @@ jobs:
           echo 'android/schemas is clean: the exported schema equals the committed one.'
           find android/schemas -type f -print
       - name: Run Android conformance vectors
-        run: ./gradlew --no-daemon :android:testDebugUnitTest
+        # It takes about a minute. One that hangs says where, rather than sit here until the job's limit.
+        timeout-minutes: 12
+        run: |
+          ( sleep 480 >/dev/null 2>&1; for p in $(pgrep -f 'Gradle Test Executor'); do jstack "$p"; done ) &
+          trap "kill $! || true" EXIT
+          ./gradlew --no-daemon :android:testDebugUnitTest
       # THE REAL WIRE. Tasklist 80 recorded "both platforms complete an upload against a real tusd
       # instance" as passing while its own notes said Android Gradle was unavailable and Docker was
       # unreachable. No JDK exists on the machines these stories are written on, so this runner is

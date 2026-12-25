@@ -274,7 +274,12 @@ class DefaultUploadEngine(
         job = dao.get(jobId) ?: return SliceOutcome.DONE
 
         // Gates first — cheaper to discover here than after opening the file.
-        checkGates(job)?.let { dispatch(jobId, UploadEvent.Blocked(it)); return SliceOutcome.DONE }
+        checkGates(job)?.let {
+            dispatch(jobId, UploadEvent.Blocked(it))
+            // It may have opened before the row said that anyone was waiting for it.
+            if (checkGates(job) == null) dispatch(jobId, UploadEvent.GateCleared)
+            return SliceOutcome.DONE
+        }
 
         // Create on first run. I2: the URL is persisted by the transition before any byte moves.
         if (job.uploadUrl == null) {
@@ -394,7 +399,10 @@ class DefaultUploadEngine(
                 if (row?.state != UploadState.CREATING && (row?.stagedPath == null || row.isTerminal)) storage.releaseFor(job.id)
                 row?.state == UploadState.CREATING
             },
-            create = { transport.create(it.endpoint, it.sizeBytes, decodeMetadata(it.metadataJson)) },
+            create = { 
+                // The name tusd and other tus servers know it by. A host that says otherwise is heard.
+                transport.create(it.endpoint, it.sizeBytes, mapOf("filetype" to it.contentType) + decodeMetadata(it.metadataJson))
+             },
         )
         return if (created) dao.get(job.id) else null
     }

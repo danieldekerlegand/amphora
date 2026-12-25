@@ -45,7 +45,9 @@ public struct TUSKitTransport: UploadTransport {
     // `Tus10Dialect` now covers that in ~40 lines without the dependency or its own scheduler
     // fighting our state machine.
     public func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
-        .created(try await control.create(endpoint: job.endpoint, sizeBytes: job.sizeBytes, metadata: job.metadata))
+        // The name tusd and other tus servers know it by. A host that says otherwise is heard.
+        let metadata = ["filetype": job.contentType].merging(job.metadata) { _, host in host }
+        return .created(try await control.create(endpoint: job.endpoint, sizeBytes: job.sizeBytes, metadata: metadata))
     }
 
     public func head(uploadUrl: String) async throws -> HeadResult {

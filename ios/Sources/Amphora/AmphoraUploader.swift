@@ -178,6 +178,8 @@ private final class EventSinkProxy: UploadEventSink, @unchecked Sendable {
         pass { $0.storeResumeData(jobId: jobId, task: task, data: data) }
     }
 
+    func afterReports(_ then: @escaping @Sendable () -> Void) { pass { $0.afterReports(then) } }
+
     private func pass(_ report: @escaping @Sendable (any UploadEventSink) -> Void) {
         lock.lock()
         defer { lock.unlock() }

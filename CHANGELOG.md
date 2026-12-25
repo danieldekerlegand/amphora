@@ -45,6 +45,8 @@ Two conventions, both consequences of how this repository treats evidence
   new copy, because both have the same name. On Android the job then completed with no bytes.
 - **An Android source that holds more than its provider stated is uploaded whole.** It was cut short and reported
   complete.
+- **The server learns what kind of file it gets**, on Android and on iOS 15 and 16 too: `contentType` was required and
+  never sent there. It goes in the metadata as `filetype`, the name tusd uses.
 - **An upload waits for Wi-Fi by the network in use.** On Android a late report, or one about the mobile network beside
   the Wi-Fi in use, could block a job or let it run on the wrong one.
 - **A waiting upload can be let onto mobile data**, and one that is over taken off the list: `allowMobileData` and

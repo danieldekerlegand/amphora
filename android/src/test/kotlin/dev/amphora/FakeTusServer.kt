@@ -46,6 +46,13 @@ class FakeTusServer : AutoCloseable {
     /** Whether to store the nth PATCH and then answer 503: a connection lost once the bytes landed. */
     @Volatile var dropAnswers: (nth: Int) -> Boolean = { false }
 
+    /** What to say it holds in place of the truth, for as long as it is set. */
+    @Volatile var claimOnHead: Long? = null
+    @Volatile var claimOnPatch: Long? = null
+
+    /** `Upload-Metadata` of each creation. */
+    val metadata = CopyOnWriteArrayList<String>()
+
     val bytes: ByteArray get() = synchronized(stored) { stored.toByteArray() }
     val endpoint: String get() = web.url("/files/").toString()
 
@@ -63,11 +70,12 @@ class FakeTusServer : AutoCloseable {
 
     private fun handle(request: RecordedRequest): MockResponse = when (request.method) {
         "POST" -> failCreatesWith.removeFirstOrNull()?.let { MockResponse().setResponseCode(it) } ?: run {
+            request.getHeader("Upload-Metadata")?.let { metadata += it }
             request.getHeader("Upload-Length")?.let { createdSizes += it.toLong() }
             stored.reset()
             MockResponse().setResponseCode(201).setHeader("Location", "/files/one")
         }
-        "HEAD" -> failHeadsWith?.let { MockResponse().setResponseCode(it) } ?: MockResponse().setResponseCode(200).setHeader("Upload-Offset", stored.size())
+        "HEAD" -> failHeadsWith?.let { MockResponse().setResponseCode(it) } ?: MockResponse().setResponseCode(200).setHeader("Upload-Offset", claimOnHead ?: stored.size())
         "PATCH" -> {
             val failure = failPatchesWith.removeFirstOrNull() ?: alwaysFailPatchesWith
             when {
@@ -79,7 +87,7 @@ class FakeTusServer : AutoCloseable {
                     if (dropAnswers(requests.count { it == "PATCH" })) {
                         MockResponse().setResponseCode(503)
                     } else {
-                        MockResponse().setResponseCode(204).setHeader("Upload-Offset", stored.size())
+                        MockResponse().setResponseCode(204).setHeader("Upload-Offset", claimOnPatch ?: stored.size())
                     }
                 }
             }

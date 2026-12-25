@@ -43,10 +43,13 @@ public protocol UploadEngine: Actor {
 public protocol UploadEventSink: Sendable {
     func send(jobId: String, task: Int?, event: UploadEvent)
     func storeResumeData(jobId: String, task: Int?, data: Data)
+    /// Calls back once everything reported before is dealt with, or after some seconds if that takes long.
+    func afterReports(_ then: @escaping @Sendable () -> Void)
 }
 
 public extension UploadEventSink {
     func send(jobId: String, event: UploadEvent) { send(jobId: jobId, task: nil, event: event) }
+    func afterReports(_ then: @escaping @Sendable () -> Void) { then() }
 }
 
 public struct UploadRequest: Sendable {

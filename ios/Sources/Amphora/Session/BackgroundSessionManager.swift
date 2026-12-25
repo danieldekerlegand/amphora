@@ -248,7 +248,8 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
     /// The system has finished replaying every queued event into a relaunched app. Calling the
     /// stored handler is not optional — skip it and iOS deprioritises, then stops, relaunching us.
     public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        completions.finished()
+        // Not at once: iOS may suspend the app as soon as it is answered, and end it before the reports are stored.
+        events.afterReports { [completions] in completions.finished() }
     }
 
     /// The server has made the resource and says where. This is the first anyone hears of the URL, so it

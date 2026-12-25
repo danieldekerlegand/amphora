@@ -4,8 +4,9 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /**
  * Network state as a policy input, not an error source.
@@ -18,32 +19,44 @@ class NetworkGovernor(context: Context) {
 
     private val cm = context.getSystemService(ConnectivityManager::class.java)
 
-    private val _status = MutableStateFlow(NetworkStatus.UNAVAILABLE)
+    @Volatile private var last = NetworkStatus.UNAVAILABLE
 
-    /** To hear of a change by. It lags what it reports, so a decision asks [current] instead. */
-    val status: StateFlow<NetworkStatus> = _status
+    private val signal = Channel<Unit>(Channel.CONFLATED)
+
+    /** Something about the network changed: ask [current] what. For one listener. */
+    val changes: Flow<Unit> = signal.receiveAsFlow()
 
     /** Of the network the system would use, not of every one it has: cellular stays up beside Wi-Fi. */
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
             // Follows every new default network, and also fires on metered↔unmetered flips (including
             // TEMPORARILY_NOT_METERED) without the network going away, so policy must be re-evaluated here too.
-            _status.value = classify(caps)
+            last = classify(caps)
+            signal.trySend(Unit)
         }
+
+        /** Data Saver or Doze took the network from this app alone, or gave it back. No other call tells. */
+        override fun onBlockedStatusChanged(network: Network, blocked: Boolean) { signal.trySend(Unit) }
 
         /** Not called when another network takes over. */
         override fun onLost(network: Network) {
-            _status.value = NetworkStatus.UNAVAILABLE
+            last = NetworkStatus.UNAVAILABLE
+            signal.trySend(Unit)
         }
     }
 
     fun start() {
-        _status.value = current()
         cm.registerDefaultNetworkCallback(callback)
+        signal.trySend(Unit)
     }
 
-    /** The network in use right now. */
-    fun current(): NetworkStatus = classify(cm.activeNetwork?.let(cm::getNetworkCapabilities))
+    /** The network this app may use right now: none while the system keeps it from one, as Data Saver does. */
+    fun current(): NetworkStatus = try {
+        classify(cm.activeNetwork?.let(cm::getNetworkCapabilities)).also { last = it }
+    } catch (refused: SecurityException) {
+        // Android 11 can throw this for no reason (issue 163342798). What was heard last is the next best.
+        last
+    }
 
     fun stop() = cm.unregisterNetworkCallback(callback)
 

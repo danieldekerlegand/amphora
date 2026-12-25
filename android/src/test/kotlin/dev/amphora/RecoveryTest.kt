@@ -276,12 +276,10 @@ class RecoveryTest {
         val callbacks = shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
         // Late, or about another network than the one in use.
         callbacks.forEach { it.onLost(ShadowNetwork.newInstance(99)) }
-        assertEquals(NetworkStatus.UNAVAILABLE, network.status.value)
         assertFalse(engine.isGateShut("job"))
 
         goOffline(context)
         callbacks.forEach { it.onCapabilitiesChanged(ShadowNetwork.newInstance(99), online()) }
-        assertEquals(NetworkStatus.METERED, network.status.value)
         assertTrue(engine.isGateShut("job"))
     }
 

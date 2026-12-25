@@ -536,6 +536,20 @@ extension DefaultUploadEngine: UploadEventSink {
         }
     }
 
+    public nonisolated func afterReports(_ then: @escaping @Sendable () -> Void) {
+        let reports = reports.all()
+        let once = Once(then)
+        Task {
+            for report in reports { await report.value }
+            once.call()
+        }
+        // What a report leads to can wait for a server. iOS gives a relaunched app about 30 seconds.
+        Task {
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            once.call()
+        }
+    }
+
     /// The row names no task while one is being made, and its first report can beat the name.
     private static func isCurrent(_ task: Int?, _ job: UploadJob) -> Bool {
         task == nil || job.taskIdentifier == nil || job.taskIdentifier == task
@@ -594,10 +608,31 @@ private final class InOrder: @unchecked Sendable {
         })
     }
 
+    func all() -> [Task<Void, Never>] {
+        lock.lock()
+        defer { lock.unlock() }
+        return last.values.map(\.1)
+    }
+
     private func done(_ key: String, _ mine: Int) {
         lock.lock()
         defer { lock.unlock() }
         if last[key]?.0 == mine { last[key] = nil }
+    }
+}
+
+/// The first call counts.
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var work: (@Sendable () -> Void)?
+    init(_ work: @escaping @Sendable () -> Void) { self.work = work }
+
+    func call() {
+        lock.lock()
+        let work = self.work
+        self.work = nil
+        lock.unlock()
+        work?()
     }
 }
 

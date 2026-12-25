@@ -41,6 +41,7 @@ class AmphoraUploader internal constructor(
     suspend fun job(id: String): UploadJob? = dao.get(id)
 
     /** What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
+     *  Offline can also mean that Data Saver or Doze keeps this app alone from the network.
      *  Throws an `IOException` when the system cannot say how much is free. */
     suspend fun conditions(): Conditions =
         withContext(Dispatchers.IO) { Conditions(network.current(), storage.availableBytes()) }

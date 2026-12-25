@@ -11,6 +11,7 @@ final class FakeTusServer: @unchecked Sendable {
     private var length = 0
     private var log: [String] = []
     private var cuts: [Int] = []
+    private var kinds: [String] = []
     private var holding = false
     private var held = 0
 
@@ -19,6 +20,8 @@ final class FakeTusServer: @unchecked Sendable {
     /// What the server holds, and the requests that put it there, as "METHOD status".
     var bytes: Data { lock.withLock { stored } }
     var requests: [String] { lock.withLock { log } }
+    /// `Upload-Metadata` of each request that has it.
+    var metadata: [String] { lock.withLock { kinds } }
 
     /// Drop the connection of the next request with a body once this many bytes of it have been stored.
     func cutNextPatch(after count: Int) { lock.withLock { cuts.append(count) } }
@@ -143,6 +146,7 @@ final class FakeTusServer: @unchecked Sendable {
 
     private func answer(_ method: String, _ headers: [String: String], _ body: Data) -> (Int, String) {
         var status = 204, extra = ""
+        if let kind = headers["upload-metadata"] { kinds.append(kind) }
         switch method {
         // Every request must carry the host's token, the ones the system makes for itself included.
         case _ where headers["authorization"] != "host-token": status = 401

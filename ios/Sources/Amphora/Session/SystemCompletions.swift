@@ -14,15 +14,17 @@ public final class SystemCompletions: @unchecked Sendable {
 
     private let lock = NSLock()
     private var waiting: [Handler] = []
-    private var finishedUnheard = false
+    private var finishedUnheard: Date?
+    /// The two are moments apart in one launch. A handler that comes later than this is for a later launch.
+    private let late: TimeInterval
 
-    public init() {}
+    public init(late: TimeInterval = 30) { self.late = late }
 
     public func add(_ handler: @escaping () -> Void) {
         let handler = Handler(call: handler)
         lock.lock()
-        let isLate = finishedUnheard
-        finishedUnheard = false
+        let isLate = finishedUnheard.map { abs($0.timeIntervalSinceNow) < late } ?? false
+        finishedUnheard = nil
         if !isLate { waiting.append(handler) }
         lock.unlock()
         if isLate { DispatchQueue.main.async { handler.call() } }
@@ -31,7 +33,7 @@ public final class SystemCompletions: @unchecked Sendable {
     /// A handler still to come belongs to these events and not to those that finished before.
     public func eventsArrived() {
         lock.lock()
-        finishedUnheard = false
+        finishedUnheard = nil
         lock.unlock()
     }
 
@@ -39,7 +41,7 @@ public final class SystemCompletions: @unchecked Sendable {
         lock.lock()
         let handlers = waiting
         waiting = []
-        finishedUnheard = handlers.isEmpty
+        finishedUnheard = handlers.isEmpty ? Date() : nil
         lock.unlock()
         for handler in handlers { DispatchQueue.main.async { handler.call() } }
     }

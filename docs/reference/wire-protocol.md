@@ -28,10 +28,11 @@ machine reads as `.expired`.
 Comma-separated pairs; key and value separated by a **space**; the value base64-encoded:
 
 ```
-Upload-Metadata: filename d29ybGRfZG9taW5hdGlvbl9wbGFuLnBkZg==, contentType dmlkZW8vbXA0
+Upload-Metadata: filename d29ybGRfZG9taW5hdGlvbl9wbGFuLnBkZg==, filetype dmlkZW8vbXA0
 ```
 
-Keys must not contain spaces or commas. RUFH has no metadata header — carry it in ordinary
+Keys must not contain spaces or commas. `filetype` is the job's `contentType`, under the name tusd looks for when it
+serves the file; a host that puts its own `filetype` in the metadata overrides it. RUFH has no metadata header — carry it in ordinary
 request headers (iOS 17+ sends `contentType` as `Content-Type` and `metadata["filename"]` as
 `Content-Disposition`; tusd stores both, and **other metadata keys are not sent**) or in the creation URL, which is why `endpoint` is per-job rather than global.
 
@@ -67,6 +68,11 @@ that dialect has not been put on a wire. A server that answers `412` ends the jo
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-content-type-not-sent`.** The `Upload-Metadata` example carried `contentType`. Neither port sent
+that or anything like it below iOS 17: `contentType` was a required field that went nowhere. Both now send it as
+`filetype`, which is where tusd 2.8.0 keeps the type of a draft upload too. Read: tusd's `unrouted_handler.go`, and
+what each port's fake server received. **What this pass did not check:** any other row of this document.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** The dialect table was checked header by header
 against `ios/Sources/Amphora/Transport/WireDialect.swift` and

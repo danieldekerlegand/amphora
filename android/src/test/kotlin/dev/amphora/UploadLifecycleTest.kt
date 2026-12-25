@@ -3,6 +3,7 @@ package dev.amphora
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkInfo
 import androidx.work.NetworkType
@@ -51,6 +52,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowConnectivityManager
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
@@ -476,6 +480,87 @@ class UploadLifecycleTest {
         assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
     }
 
+    @Test
+    fun theServerIsToldTheKindOfFile() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val request = request().copy(contentType = "video/mp4")
+        for (one in listOf(request, request.copy(metadata = mapOf("filetype" to "a/b")))) {
+            runWorkersUntil(uploader.enqueue(one)) { it.state == UploadState.COMPLETED }
+        }
+        assertEquals(listOf("filetype dmlkZW8vbXA0", "filetype YS9i"), server.metadata.toList())
+    }
+
+    /** Neither complete nor lost: the server is wrong about something, and is asked again. */
+    @Test
+    fun anOffsetThatCannotBeIsNotBelieved() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val wrong = listOf<FakeTusServer.(Long?) -> Unit>({ claimOnPatch = it }, { claimOnPatch = it }, { claimOnHead = it })
+        for ((claim, offset) in wrong zip listOf(content.size + 1L, -1L, -1L)) {
+            claim(server, offset)
+            val id = uploader.enqueue(request())
+            val doubted = runWorkersUntil(id) { it.attemptCount > 0 || it.state.isTerminal || it.state == UploadState.EXPIRED }
+            assertEquals("$offset", ErrorClass.PROTOCOL to UploadState.RETRY_WAIT, doubted.errorClass to doubted.state)
+            claim(server, null)
+            assertEquals("$offset", UploadState.COMPLETED, runWorkersUntil(id) { it.state.isTerminal }.state)
+        }
+        assertEquals(0, server.requests.count { it == "DELETE" })
+    }
+
+    /** The clock was set back after the wait began. */
+    @Test
+    fun aRetryLongerAwayThanAnyBackoffIsNotWaitedFor() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(id)).result.get()
+        val dao = AmphoraGraph.of(context).dao
+        dao.update(dao.get(id)!!.copy(state = UploadState.RETRY_WAIT, nextAttemptAt = System.currentTimeMillis() + 86_400_000))
+
+        runWorkerRefusedForeground(id)
+
+        assertEquals(UploadState.COMPLETED, uploader.job(id)!!.state)
+    }
+
+    /** Android 11 does, now and then, and has been seen to for a worker. */
+    @Test
+    @Config(shadows = [RefusingConnectivity::class])
+    fun aSystemThatWillNotSayWhatNetworkThereIsStopsNothing() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        shadowOf(connectivity).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(connectivity.activeNetwork!!, online()) }
+        RefusingConnectivity.refuses = true
+        try {
+            runWorkerRefusedForeground(id)
+        } finally {
+            RefusingConnectivity.refuses = false
+        }
+        assertEquals(UploadState.COMPLETED, uploader.job(id)!!.state)
+    }
+
+    /** Data Saver and Doze take the network from one app, and tell it no other way. */
+    @Test
+    fun aJobResumesWhenTheSystemStopsBlockingTheApp() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val active = connectivity.activeNetwork!!
+        val info = connectivity.activeNetworkInfo
+        shadowOf(connectivity).setActiveNetworkInfo(null)
+        runWorkersUntil(id) { it.state == UploadState.BLOCKED }
+
+        shadowOf(connectivity).setActiveNetworkInfo(info)
+        shadowOf(connectivity).networkCallbacks.toList().forEach { it.onBlockedStatusChanged(active, false) }
+
+        withTimeoutOrNull(5_000) { while (uploader.job(id)!!.state == UploadState.BLOCKED) delay(5) }
+        assertNotEquals(UploadState.BLOCKED, uploader.job(id)!!.state)
+        uploader.cancel(id)
+    }
+
     /** The network here counts as mobile data. */
     @Test
     fun anUploadAllowedMobileDataStopsWaitingForWifi() = runBlocking {
@@ -755,6 +840,14 @@ class UploadLifecycleTest {
         val clock = AmphoraGraph.of(context).clock
         job.nextAttemptAt?.let { clock.ahead += (it - clock.now()).coerceAtLeast(0) }
     }
+}
+
+@Implements(ConnectivityManager::class)
+class RefusingConnectivity : ShadowConnectivityManager() {
+    @Implementation
+    override fun getActiveNetwork(): Network? = if (refuses) throw SecurityException("package does not belong to uid") else super.getActiveNetwork()
+
+    companion object { @Volatile var refuses = false }
 }
 
 private var networkInUse: NetworkInfo? = null

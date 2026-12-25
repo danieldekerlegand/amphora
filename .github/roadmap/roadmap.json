@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T09:06:42+00:00",
+  "updated": "2026-12-25T09:20:26+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2130,6 +2130,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 26 (1b90db5): clean"
+        },
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): clean, the second in a row"
         }
       ]
     },
@@ -2234,7 +2241,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 14, finding 1, reproduced on the JVM",
-      "note": "Done when: on Android a gate is judged by the default network at that moment, with a test in which the last report says otherwise, both ways; on iOS the state kept is the path's latest, whatever order the updates run in."
+      "note": "Done when: on Android a gate is judged by the default network at that moment, with a test in which the last report says otherwise, both ways; on iOS the state kept is the path's latest, whatever order the updates run in.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 27 (6144097): asking the system can throw on Android 11, which stranded the job"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2243,7 +2259,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 14, findings 5 and 6",
-      "note": "Done when: state-machine.md says what makes LOCAL on each port. The two guards were not named on the board and that report is gone; a critic is asked to find Android guards without a test."
+      "note": "Done when: state-machine.md says what makes LOCAL on each port. The two guards were not named on the board and that report is gone; a critic is asked to find Android guards without a test.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:20:26+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): three guards without a test, named and tested since"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2376,6 +2401,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 26 (1b90db5): React Native registers the handler only after the reconcile, when it can be too late"
+        },
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): iOS was answered before its reports were stored"
         }
       ]
     },
@@ -2386,7 +2418,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Found writing the React Native binding, by grep",
-      "note": "Done when: no public setting is stored and read by nothing, on either port or in JavaScript."
+      "note": "Done when: no public setting is stored and read by nothing, on either port or in JavaScript.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:20:26+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 27 (6144097): contentType is never sent on Android or below iOS 17"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2410,6 +2451,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 26 (1b90db5): a run from before the failure could still record a copy being deleted, a tiny window"
+        },
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): clean"
         }
       ]
     },
@@ -2430,6 +2478,24 @@
       "category": "feature",
       "source": "Design judge 2, major 3",
       "note": "Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch."
+    },
+    {
+      "wave": 3,
+      "id": "fix-content-type-not-sent",
+      "title": "contentType is required and never sent, on Android and on iOS 15 and 16",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "Critic round 27 (6144097), item 5",
+      "note": "Done when: a creation request says what kind of file it is on every path, under the name tusd reads."
+    },
+    {
+      "wave": 3,
+      "id": "fix-android-tests-hang",
+      "title": "The Android unit tests can hang: CI's step sat for over half an hour",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "CI run 51757995424",
+      "note": "Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes."
     }
   ],
   "loops": [
