@@ -75,9 +75,10 @@ on both stores, called by nothing on a timer yet. "Did my video actually upload 
 real question, and a registry that forgets successes cannot answer it.
 
 **A host may remove a job that is over**: `remove(id)`, for one that is completed, failed, expired or canceled. The
-file of a completed upload stays on the server, and no other row may name its URL from then on. That matters with a
-server that names uploads after their files, where an earlier canceled job can hold the same URL and would have it
-deleted. What any other job left there is listed as a stray in the same transaction, then deleted.
+file of a completed upload stays on the server, and its URL goes on a list of remotes to keep in the same transaction
+(`kept_remote`, `kept_remotes` on iOS), as it does when `pruneCompleted` drops the row. Every deletion asks that list
+as well as the rows. That matters with a server that names uploads after their files, where a canceled or paused job
+can hold the same URL and would have the file deleted. What any other job left there is listed as a stray, then deleted.
 
 ### Specified here, implemented nowhere: the `upload_event` ring
 

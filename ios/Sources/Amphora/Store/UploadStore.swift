@@ -35,7 +35,8 @@ public protocol UploadStore: Sendable {
     /// when there is no such row.
     func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition?
 
-    /// Take away the row of a job that is over, and remember the remote it leaves behind, both or neither. Returns
+    /// Take away the row of a job that is over, and remember the remote it leaves behind, both or neither: a completed
+    /// upload counts as named from then on, and any other is a stray. Returns
     /// nil, having done nothing, for any other job.
     func remove(id: String) async throws -> UploadJob?
 

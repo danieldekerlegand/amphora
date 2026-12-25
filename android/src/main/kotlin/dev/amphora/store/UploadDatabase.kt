@@ -12,7 +12,7 @@ import dev.amphora.model.UploadJob
  * no enumeration endpoint. See docs/reference/persistence-and-recovery.md §7.
  */
 @Database(
-    entities = [UploadJob::class, StrayRemote::class], version = 2, exportSchema = true,
+    entities = [UploadJob::class, StrayRemote::class, KeptRemote::class], version = 2, exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @TypeConverters(EnumConverters::class)

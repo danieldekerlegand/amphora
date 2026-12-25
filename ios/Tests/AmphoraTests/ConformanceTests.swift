@@ -448,7 +448,7 @@ private final class RecordingBackgroundSession: BackgroundUploadStarting, @unche
         return startUpload(jobId: jobId, request: request, fileURL: fileURL, expectedBytes: expectedBytes)
     }
 
-    func continueUpload(jobId: String, resumeData: Data) -> Int { preconditionFailure("there is no resume data") }
+    func continueUpload(jobId: String, resumeData: Data, policy: UploadPolicy) -> Int? { preconditionFailure("there is no resume data") }
 }
 
 // MARK: - Source staging, the step no transition vector reaches

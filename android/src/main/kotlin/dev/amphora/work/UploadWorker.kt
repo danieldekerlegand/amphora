@@ -59,7 +59,7 @@ class UploadWorker(
         if (!acquired) {
             // Whoever holds it may be a stopped worker still winding down, which will queue nothing.
             // Come back; if the job finished meanwhile, that run finds nothing to do.
-            enqueue(applicationContext, job, LEASE_RECHECK_MS)
+            deps.engine.enqueueWorker(jobId, LEASE_RECHECK_MS)
             return Result.success()
         }
 
@@ -94,7 +94,7 @@ class UploadWorker(
                 byteCeiling = SLICE_BYTE_CEILING,
                 deadline = deps.clock.now() + SLICE_DURATION_MS,
             )
-            if (outcome == SliceOutcome.CONTINUE) enqueue(applicationContext, job)
+            if (outcome == SliceOutcome.CONTINUE) deps.engine.enqueueWorker(jobId)
             Result.success()
         } finally {
             // Android 15 stops the worker when the FGS budget expires mid-run, and there are

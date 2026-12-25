@@ -43,6 +43,12 @@ extension UploadPathTests {
         ("launch: a pause that beats recovery stands", pauseBeatsRecovery),
         ("launch: the system is answered in whichever order it speaks", systemIsAnsweredInEitherOrder),
         ("a copy deleted under a run is not recorded", deletedCopyIsNotRecorded),
+        ("a task held to Wi-Fi is replaced once mobile data is allowed", taskHeldToWiFiIsReplaced),
+        ("a completed upload outlives its row", completedUploadOutlivesItsRow),
+        ("no task runs on without its job", noTaskRunsOnWithoutItsJob),
+        ("a gate that opens as the job is blocked is noticed", gateThatOpensAtOnceIsNoticed),
+        ("a metadata key that cannot be sent is refused at once", badMetadataKeyIsRefused),
+        ("iOS 17 is told the kind of file, and the host has the last word", kindOfFileOnIOS17),
         ("iOS is answered once its reports are stored", systemIsAnsweredOnceReportsAreStored),
         ("a waiting upload may be allowed mobile data", mobileDataIsAllowedLater),
         ("a removed job leaves only a completed upload behind", removedJobLeavesOnlyACompletedUpload),
@@ -367,6 +373,8 @@ extension UploadPathTests {
             try await f.store.storeResumeData(id: id, data: Data("blob".utf8))
             _ = await f.reconcile()
             try await f.expect(id, .creating, calls: ["continue:blob"])
+            f.engine.send(jobId: id, event: .gone)
+            try await f.wait(for: id, .retryWait)
         }
     }
 
@@ -391,6 +399,13 @@ extension UploadPathTests {
         let id = try await f.insert(.creating, uploadUrl: nil), other = try await f.insert(.creating, uploadUrl: nil)
         f.engine.send(jobId: id, event: .transportComplete)
         try await f.wait(for: id, .retryWait)
+        // Its task is of an earlier process. That may have been carrying on with an upload that is gone now.
+        f.engine.send(jobId: other, event: .gone)
+        try await f.wait(for: other, .retryWait)
+        await f.transport.leaveCreationsOpen()
+        await f.engine.dispatch(jobId: other, event: .deadlineReached)
+        try await f.wait(for: other, .creating)
+        // This one was asked to make an upload, so what does not exist is the endpoint.
         f.engine.send(jobId: other, event: .gone)
         try await f.wait(for: other, .failed)
     }
@@ -863,6 +878,116 @@ extension UploadPathTests {
         precondition(job.state == .uploading, "\(job.state)")
     }
 
+    /// iOS waits for Wi-Fi in silence, so the upload goes on being called UPLOADING, or CREATING.
+    private static func taskHeldToWiFiIsReplaced() async throws {
+        for allowedFirst in [false, true] {
+            let network = NetworkGovernor(initialStatus: .unrestricted)
+            let wire = try Wire(network: network)
+            await wire.engine.completeReady(await wire.reconciler.reconcile())
+            wire.server.holdsPatches = true
+            var request = wire.request
+            request.policy.allowsExpensiveNetwork = false
+            let id = try await wire.engine.enqueue(request)
+            try await wire.untilHeld(1)
+            if allowedFirst {
+                await wire.engine.allowMobileData(id: id)
+                try await Task.sleep(nanoseconds: 100_000_000)
+                precondition(wire.server.heldPatches == 1, "disturbed while there was Wi-Fi")
+                await network.changed(to: .expensive)
+            } else {
+                await network.changed(to: .expensive)
+                await wire.engine.allowMobileData(id: id)
+            }
+            try await wire.untilHeld(2)
+            let held = await wire.session.isHeldToWiFi(jobId: id)
+            precondition(!held, "the new task is held to Wi-Fi too")
+            wire.server.holdsPatches = false
+            let done = try await wire.wait(for: id) { $0.isTerminal }
+            precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(wire.server.requests)")
+        }
+    }
+
+    /// The row was what said that the file is wanted. Another job with its URL can end at any time after that.
+    private static func completedUploadOutlivesItsRow() async throws {
+        for pruned in [false, true] {
+            let f = try Fixture()
+            let paused = try await f.insert(.paused), completed = try await f.insert(.completed)
+            try await f.store.update(id: completed) { $0.completedAt = Date(timeIntervalSince1970: 1) }
+            if pruned { try await f.store.pruneCompleted(before: Date()) } else { await f.engine.remove(id: completed) }
+            await f.engine.cancel(id: paused)
+            await f.engine.remove(id: paused)
+            f.engine.send(jobId: completed, task: 7, event: .remoteCreated(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
+            let heard = Emitted()
+            f.engine.afterReports { heard.add("all") }
+            for _ in 0..<200 where heard.progress.isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+            let calls = await f.transport.log.calls, left = try await f.store.all()
+            precondition(left.isEmpty && !calls.contains("terminate"), "pruned \(pruned): \(calls), \(left.count) rows")
+        }
+    }
+
+    private static func noTaskRunsOnWithoutItsJob() async throws {
+        // Canceled and removed while its task is being made.
+        let gone = Hook()
+        let wire = try Wire(beforeTransfer: gone)
+        let id = try await wire.insert(.paused)
+        await gone.set { await wire.engine.cancel(id: id); await wire.engine.remove(id: id) }
+        wire.server.holdsPatches = true
+        await wire.engine.resume(id: id)
+        let runsOn = await wire.session.isTransferring(jobId: id)
+        precondition(!runsOn, "it sends a file nobody can stop")
+
+        // The same, and then the process died.
+        let old = try await wire.engine.enqueue(wire.request)
+        for _ in 0..<200 where await !wire.session.isTransferring(jobId: old) { try await Task.sleep(nanoseconds: 5_000_000) }
+        try await wire.store.update(id: old) { $0.state = .canceled }
+        _ = try await wire.store.remove(id: old)
+        _ = await wire.reconciler.reconcile()
+        let survives = await wire.session.isTransferring(jobId: old)
+        wire.server.holdsPatches = false
+        precondition(!survives, "a launch left it running")
+    }
+
+    /// Whoever watches the network has nobody to wake before the row says BLOCKED.
+    private static func gateThatOpensAtOnceIsNoticed() async throws {
+        let network = NetworkGovernor(initialStatus: .unavailable)
+        let f = try Fixture(network: network)
+        let store = WatchedStore(f.store)
+        let engine = UploadPathTests.makeEngine(
+            store: store, transport: f.transport, storage: f.storage, photos: f.photos, network: network)
+        store.afterTransition = {
+            guard try! await f.store.all()[0].state == .blocked else { return }
+            store.afterTransition = nil
+            await network.changed(to: .unrestricted)
+        }
+        let id = try await engine.enqueue(f.request())
+        try await f.wait(for: id, .uploading)
+    }
+
+    private static func badMetadataKeyIsRefused() async throws {
+        let f = try Fixture()
+        for key in ["file name", "a,b", ""] {
+            var request = f.request()
+            request.metadata[key] = "x"
+            do {
+                _ = try await f.engine.enqueue(request)
+                preconditionFailure("\(key) was taken")
+            } catch is InvalidMetadataKey {}
+        }
+        let rows = try await f.store.all()
+        precondition(rows.isEmpty)
+    }
+
+    private static func kindOfFileOnIOS17() async throws {
+        for (said, sent) in [(nil, "a/b"), ("c/d", "c/d")] as [(String?, String)] {
+            let wire = try Wire()
+            var request = wire.request
+            request.metadata["filetype"] = said
+            let id = try await wire.engine.enqueue(request)
+            _ = try await wire.wait(for: id) { $0.isTerminal }
+            precondition(wire.server.contentTypes.first == sent, "\(wire.server.contentTypes)")
+        }
+    }
+
     private static func removedJobLeavesOnlyACompletedUpload() async throws {
         let f = try Fixture()
         // Some servers name an upload after its file, so an earlier job can have had the URL of a later one.
@@ -1139,14 +1264,18 @@ extension UploadPathTests {
         uploader.handleBackgroundEvents(identifier: "another library's") { Task { await log.record("5") } }
         uploader.handleBackgroundEvents(identifier: BackgroundSessionManager.sessionIdentifier) { Task { await log.record("6") } }
         try await expect(["1", "2", "3", "4", "5"], "the host's call")
-        completions.finished()
+        let answer = completions.finished()
+        completions.add { Task { await log.record("8") } }       // of the next wake, while this one is dealt with
+        answer()
         try await expect(["1", "2", "3", "4", "5", "6"], "and its end")
+        completions.finished()()
+        try await expect(["1", "2", "3", "4", "5", "6", "8"], "and the next one's")
 
         let forgetful = SystemCompletions(late: 0.01)
-        forgetful.finished()
+        forgetful.finished()()
         try await Task.sleep(nanoseconds: 50_000_000)
         forgetful.add { Task { await log.record("7") } }
-        try await expect(["1", "2", "3", "4", "5", "6"], "an end nobody heard is not that of a later launch")
+        try await expect(["1", "2", "3", "4", "5", "6", "8"], "an end nobody heard is not that of a later launch")
     }
 
     /// Once iOS is answered it may end the app, so what it reported has to be stored by then.
@@ -1352,7 +1481,10 @@ private struct Wire {
     let content = Data((0..<300_000).map { UInt8($0 % 251) })
     let request: UploadRequest
 
-    init(belowIOS17: Bool = false, spare: Int64? = nil, beforeTransfer: Hook? = nil, afterTransfer: Hook? = nil) throws {
+    init(
+        belowIOS17: Bool = false, spare: Int64? = nil, network: NetworkGovernor = NetworkGovernor(initialStatus: .unrestricted),
+        beforeTransfer: Hook? = nil, afterTransfer: Hook? = nil
+    ) throws {
         server = try FakeTusServer()
         store = try UploadPathTests.temporaryStore()
         watched = WatchedStore(store)
@@ -1377,7 +1509,7 @@ private struct Wire {
         engine = DefaultUploadEngine(
             store: watched, sessionManager: session,
             transport: transport,
-            storage: storage, network: NetworkGovernor(initialStatus: .unrestricted),
+            storage: storage, network: network,
             sources: SourceResolver(storage: storage), emitter: NoopEventEmitter()
         )
         sink.target = engine
@@ -1423,6 +1555,7 @@ private final class Seen: @unchecked Sendable {
 
 private final class LateSink: UploadEventSink, @unchecked Sendable {
     var target: DefaultUploadEngine!
+    func afterReports(_ then: @escaping @Sendable () -> Void) { target.afterReports(then) }
     func send(jobId: String, task: Int?, event: UploadEvent) { target.send(jobId: jobId, task: task, event: event) }
     func storeResumeData(jobId: String, task: Int?, data: Data) { target.storeResumeData(jobId: jobId, task: task, data: data) }
 }
@@ -1649,6 +1782,9 @@ private actor ScriptedTransport: UploadTransport {
     func onAppend(_ hook: @escaping @Sendable () async -> Void) { appendHook = hook }
     private var refusesDeletes = false
     func refuseDeletes(_ refuses: Bool) { refusesDeletes = refuses }
+    /// As from iOS 17, where the URL comes later, in a report of the task.
+    private var leavesCreationsOpen = false
+    func leaveCreationsOpen() { leavesCreationsOpen = true }
     func setOffset(_ result: Result<Int64, any Error>) { offset = result }
 
     private func call(_ name: String, _ hook: @Sendable () async -> Void = {}) async {
@@ -1665,6 +1801,7 @@ private actor ScriptedTransport: UploadTransport {
             return .uploading(TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil))
         }
         await call("create", createHook)
+        if leavesCreationsOpen { return .uploading(TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil)) }
         return .created(CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
     }
 

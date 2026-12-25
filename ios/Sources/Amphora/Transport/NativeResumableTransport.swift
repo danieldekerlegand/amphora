@@ -18,9 +18,10 @@ import Foundation
 /// requirement is stated where it belongs and the wrapper is gone.
 public protocol BackgroundUploadStarting: AnyObject, Sendable {
     func startUpload(jobId: String, request: URLRequest, fileURL: URL, expectedBytes: Int64) -> Int
-    /// Lets the system carry on with an upload it created, from the server's offset.
+    /// Lets the system carry on with an upload it created, from the server's offset. Nil, having started nothing,
+    /// if that would hold it to fewer networks than `policy` allows by now.
     @available(iOS 17.0, *)
-    func continueUpload(jobId: String, resumeData: Data) -> Int
+    func continueUpload(jobId: String, resumeData: Data, policy: UploadPolicy) -> Int?
     /// Reads the body from the file at `offset`. Background sessions refuse such a body, so this one
     /// ends when the app is suspended.
     func streamUpload(jobId: String, request: URLRequest, fileURL: URL, offset: Int64, expectedBytes: Int64) -> Int
@@ -57,15 +58,14 @@ public struct NativeResumableTransport: UploadTransport {
 
     /// With resume data the upload exists already; only its URL never got here. The system knows it.
     public func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
-        if let resumeData {
-            let taskId = session.continueUpload(jobId: job.id, resumeData: resumeData)
+        if let resumeData, let taskId = session.continueUpload(jobId: job.id, resumeData: resumeData, policy: job.policy) {
             return .uploading(TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil))
         }
         guard let url = URL(string: job.endpoint) else { throw TransportError.missingUploadURL }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue(job.contentType, forHTTPHeaderField: "Content-Type")
-        // The draft has no `Upload-Metadata`. A file name is the one entry HTTP has a place for.
+        // The draft has no `Upload-Metadata`. HTTP has a place for these two entries, and for no other.
+        request.setValue(job.metadata["filetype"] ?? job.contentType, forHTTPHeaderField: "Content-Type")
         if let name = job.metadata["filename"], let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
             request.setValue("attachment; filename*=UTF-8''\(encoded)", forHTTPHeaderField: "Content-Disposition")
         }
@@ -88,8 +88,7 @@ public struct NativeResumableTransport: UploadTransport {
         guard let url = job.uploadUrl.flatMap(URL.init(string:)) else {
             throw TransportError.missingUploadURL
         }
-        if let resumeData {
-            let taskId = session.continueUpload(jobId: job.id, resumeData: resumeData)
+        if let resumeData, let taskId = session.continueUpload(jobId: job.id, resumeData: resumeData, policy: job.policy) {
             return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil)
         }
         let fileURL = job.fileURL

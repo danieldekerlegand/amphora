@@ -290,4 +290,5 @@ struct FakePhotosAssetSource: PhotosAssetSource {
 struct SilentSink: UploadEventSink {
     func send(jobId: String, task: Int?, event: UploadEvent) {}
     func storeResumeData(jobId: String, task: Int?, data: Data) {}
+    func afterReports(_ then: @escaping @Sendable () -> Void) { then() }
 }

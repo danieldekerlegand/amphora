@@ -7,42 +7,76 @@ import Foundation
 /// and either can come before `configure` has finished. So this exists before there is a session.
 public final class SystemCompletions: @unchecked Sendable {
 
-    /// UIKit hands over a bare `() -> Void`. The box is handed on, never shared, and called by one owner once.
-    private struct Handler: @unchecked Sendable {
-        let call: () -> Void
+    /// One end of the events, and the handlers it answers. UIKit hands over a bare `() -> Void`; each is called once.
+    private final class Round: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waiting: [() -> Void] = []
+        private var isOver = false
+        /// The handler and the end are moments apart in one launch. One that comes later is for a later launch.
+        var ended: Date?
+
+        func add(_ handler: @escaping () -> Void) {
+            lock.lock()
+            waiting.append(handler)
+            lock.unlock()
+            callIfOver()
+        }
+
+        func answer() {
+            lock.lock()
+            isOver = true
+            lock.unlock()
+            callIfOver()
+        }
+
+        private func callIfOver() {
+            DispatchQueue.main.async { [self] in
+                lock.lock()
+                let handlers = isOver ? waiting : []
+                if isOver { waiting = [] }
+                lock.unlock()
+                handlers.forEach { $0() }
+            }
+        }
     }
 
     private let lock = NSLock()
-    private var waiting: [Handler] = []
-    private var finishedUnheard: Date?
-    /// The two are moments apart in one launch. A handler that comes later than this is for a later launch.
+    private var current = Round()
+    /// The last end, while no handler has come for it.
+    private var unheard: Round?
     private let late: TimeInterval
 
     public init(late: TimeInterval = 30) { self.late = late }
 
     public func add(_ handler: @escaping () -> Void) {
-        let handler = Handler(call: handler)
         lock.lock()
-        let isLate = finishedUnheard.map { abs($0.timeIntervalSinceNow) < late } ?? false
-        finishedUnheard = nil
-        if !isLate { waiting.append(handler) }
+        let isLate = unheard?.ended.map { abs($0.timeIntervalSinceNow) < late } ?? false
+        let round = isLate ? unheard! : current
+        unheard = nil
+        if !isLate { hasHandler = true }
         lock.unlock()
-        if isLate { DispatchQueue.main.async { handler.call() } }
+        round.add(handler)
     }
+
+    private var hasHandler = false
 
     /// A handler still to come belongs to these events and not to those that finished before.
     public func eventsArrived() {
         lock.lock()
-        finishedUnheard = nil
+        unheard = nil
         lock.unlock()
     }
 
-    public func finished() {
+    /// The events so far are all there are. Returns what answers the handlers that wait for them, for when the app
+    /// has dealt with them. A handler for later events is not among those.
+    public func finished() -> @Sendable () -> Void {
         lock.lock()
-        let handlers = waiting
-        waiting = []
-        finishedUnheard = handlers.isEmpty ? Date() : nil
+        let round = current
+        round.ended = Date()
+        unheard = hasHandler ? nil : round
+        current = Round()
+        hasHandler = false
         lock.unlock()
-        for handler in handlers { DispatchQueue.main.async { handler.call() } }
+        return { round.answer() }
     }
 }

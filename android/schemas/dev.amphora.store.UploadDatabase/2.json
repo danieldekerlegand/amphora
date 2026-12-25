@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "9830b83d0587d70b15006de7ebc46caa",
+    "identityHash": "2deb0568a55c06f91f909033c2b1834b",
     "entities": [
       {
         "tableName": "upload_job",
@@ -223,12 +223,32 @@
         },
         "indices": [],
         "foreignKeys": []
+      },
+      {
+        "tableName": "kept_remote",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uploadUrl` TEXT NOT NULL, PRIMARY KEY(`uploadUrl`))",
+        "fields": [
+          {
+            "fieldPath": "uploadUrl",
+            "columnName": "uploadUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uploadUrl"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
       }
     ],
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9830b83d0587d70b15006de7ebc46caa')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2deb0568a55c06f91f909033c2b1834b')"
     ]
   }
 }

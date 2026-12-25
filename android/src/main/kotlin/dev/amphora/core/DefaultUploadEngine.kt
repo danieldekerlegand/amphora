@@ -70,6 +70,9 @@ class DefaultUploadEngine(
     // ---- commands ------------------------------------------------------------
 
     override suspend fun enqueue(request: UploadRequest): String {
+        for (key in request.metadata.keys) {
+            require(key.isNotEmpty() && ' ' !in key && ',' !in key) { "a metadata key cannot be sent: \"$key\"" }
+        }
         val probe = sources.probe(request.sourceUri)
         val job = UploadJob(
             sourceKind = probe.kind,
@@ -181,7 +184,7 @@ class DefaultUploadEngine(
         when (effect) {
             is Effect.AcquireLease, is Effect.ReleaseLease -> Unit  // owned by the worker's lifecycle
 
-            is Effect.EnqueueWorker -> UploadWorker.enqueue(context, job)
+            is Effect.EnqueueWorker -> enqueueWorker(job.id)
 
             // Under the lock, and only if the job is still stopped: a resume may have moved it on since,
             // and the worker canceled here would be the one it queued.
@@ -225,6 +228,11 @@ class DefaultUploadEngine(
         }
     }
 
+    /** Under the lock, with the row as it is now: its policy decides what the worker waits for, and may have changed. */
+    suspend fun enqueueWorker(jobId: String, delayMillis: Long = 0) = mutex.withLock {
+        dao.get(jobId)?.let { UploadWorker.enqueue(context, it, delayMillis) }
+    }
+
     override suspend fun releaseIfOver(jobId: String): Boolean = mutex.withLock {
         val state = dao.get(jobId)?.state
         (state == null || state.isTerminal || state == UploadState.EXPIRED) && storage.releaseFor(jobId)
@@ -258,7 +266,7 @@ class DefaultUploadEngine(
                 // clock went back; a wait longer than any backoff is that too, and is not honoured.
                 val early = (job.nextAttemptAt ?: 0) - now()
                 if (early in 1..UploadStateMachine.MAX_BACKOFF_MS) {
-                    if (!UploadWorker.isQueued(context, jobId)) UploadWorker.enqueue(context, job, early)
+                    if (!UploadWorker.isQueued(context, jobId)) enqueueWorker(jobId, early)
                     return SliceOutcome.DONE
                 }
                 apply(jobId, UploadEvent.DeadlineReached, fromWorker = true)
@@ -277,7 +285,7 @@ class DefaultUploadEngine(
         checkGates(job)?.let {
             dispatch(jobId, UploadEvent.Blocked(it))
             // It may have opened before the row said that anyone was waiting for it.
-            if (checkGates(job) == null) dispatch(jobId, UploadEvent.GateCleared)
+            if (!isGateShut(jobId)) dispatch(jobId, UploadEvent.GateCleared)
             return SliceOutcome.DONE
         }
 
@@ -306,7 +314,7 @@ class DefaultUploadEngine(
 
         // I1: the server's offset, never our remembered one.
         val offset = try {
-            transport.head(uploadUrl).offset
+            transport.head(uploadUrl).offset.also { if (it > job.sizeBytes) throw UnexpectedOffset(it) }
         } catch (e: UploadGone) {
             dispatch(jobId, UploadEvent.Gone); return SliceOutcome.DONE
         } catch (stopped: CancellationException) {

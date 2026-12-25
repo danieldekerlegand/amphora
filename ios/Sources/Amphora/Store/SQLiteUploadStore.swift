@@ -50,6 +50,7 @@ public actor SQLiteUploadStore: UploadStore {
                 data BLOB NOT NULL
             );
             CREATE TABLE IF NOT EXISTS stray_remotes (upload_url TEXT PRIMARY KEY NOT NULL);
+            CREATE TABLE IF NOT EXISTS kept_remotes (upload_url TEXT PRIMARY KEY NOT NULL);
             """
         guard sqlite3_exec(connection.handle, schema, nil, nil, nil) == SQLITE_OK else {
             throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
@@ -73,7 +74,15 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func isNamed(_ uploadUrl: String) async throws -> Bool {
-        try load("SELECT payload FROM upload_jobs WHERE state NOT IN ('canceled', 'failed')").contains { $0.uploadUrl == uploadUrl }
+        let kept = try prepare("SELECT 1 FROM kept_remotes WHERE upload_url = ?")
+        defer { sqlite3_finalize(kept) }
+        try bind(uploadUrl, at: 1, in: kept)
+        switch sqlite3_step(kept) {
+        case SQLITE_ROW: return true
+        case SQLITE_DONE: break
+        default: throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
+        }
+        return try load("SELECT payload FROM upload_jobs WHERE state NOT IN ('canceled', 'failed')").contains { $0.uploadUrl == uploadUrl }
     }
 
     public func strayRemotes() async throws -> [String] {
@@ -144,19 +153,15 @@ public actor SQLiteUploadStore: UploadStore {
         return job
     }
 
-    /// A completed upload is the host's to keep, and its row was what kept others from deleting it. So nothing else
-    /// may name it from now on: a server that names an upload after its file can have given an earlier job its URL.
+    /// A completed upload is the host's to keep, and its row was what kept others from deleting it. A server that
+    /// names an upload after its file can have given another job the same URL, before or since. So it stays listed.
     private func erase(_ job: UploadJob) throws {
         if let url = job.remoteLeftBehind { try insertStray(url) }
+        if job.state == .completed, let url = job.uploadUrl {
+            try execute("INSERT OR IGNORE INTO kept_remotes (upload_url) VALUES (?)", bindings: [url])
+        }
         try execute("DELETE FROM resume_data WHERE id = ?", bindings: [job.id])
         try execute("DELETE FROM upload_jobs WHERE id = ?", bindings: [job.id])
-        guard job.state == .completed, let url = job.uploadUrl else { return }
-        try execute("DELETE FROM stray_remotes WHERE upload_url = ?", bindings: [url])
-        for var other in try load("SELECT payload FROM upload_jobs WHERE state IN ('canceled', 'failed')") where other.uploadUrl == url {
-            other.uploadUrl = nil
-            other.remoteTerminated = true
-            try write(other)
-        }
     }
 
     /// The row and what goes with it, all or nothing.
@@ -239,7 +244,10 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func pruneCompleted(before date: Date) async throws {
-        try execute("DELETE FROM upload_jobs WHERE state = 'completed' AND completed_at IS NOT NULL AND completed_at < ?", bindings: [date.timeIntervalSince1970])
+        for job in try load("SELECT payload FROM upload_jobs WHERE state = 'completed' AND completed_at IS NOT NULL AND completed_at < ?",
+                            bindings: [date.timeIntervalSince1970]) {
+            _ = try await remove(id: job.id)
+        }
     }
 
     public enum StoreError: Error, LocalizedError {

@@ -58,6 +58,10 @@ export interface UploadRequest {
   sourceUri: string;
   endpoint: string;
   contentType: string;
+  /**
+   * For the server. A key has no space or comma in it. `filetype` is sent as `contentType` unless you give another. From
+   * iOS 17 only `filename` and `filetype` are sent, because the protocol the system speaks has no place for the rest.
+   */
   metadata?: Record<string, string>;
   groupId?: string;
   /** On iOS neither overrides Low Data Mode, which always holds an upload back. */

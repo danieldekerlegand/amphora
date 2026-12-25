@@ -52,6 +52,8 @@ public actor Reconciler {
         for task in await sessionManager.liveTasks() where task.state == .running || task.state == .suspended {
             liveByJob[task.jobId] = task
         }
+        // Its job was removed while the task was being made. Nothing else could stop it.
+        for id in liveByJob.keys where await isUnknown(id) { await sessionManager.cancel(jobId: id) }
 
         // Once for all of them, or a batch the user force-quit would hold up the launch job by job.
         let replayed = DispatchTime.now() + 2
@@ -135,6 +137,11 @@ public actor Reconciler {
         }
     }
 
+    /// False when the registry cannot be read: that is not to know, rather than to know of none.
+    private func isUnknown(_ id: String) async -> Bool {
+        do { return try await store.get(id: id) == nil } catch { return false }
+    }
+
     private func recover(_ job: UploadJob) async -> Recovery {
         await engine.dispatch(jobId: job.id, event: .processStart)      // → .recovering
         // The host got in first, between the read above and this event. Its command stands.
@@ -154,6 +161,7 @@ public actor Reconciler {
         // c. Ask the only authority there is.
         do {
             let head = try await transport.head(uploadUrl: uploadUrl)
+            if head.offset > job.sizeBytes { throw TransportError.unexpectedOffset(actual: head.offset) }
             if head.offset < job.serverOffset {              // I7: never resume downward
                 await engine.dispatch(jobId: job.id, event: .offsetDiverged(serverOffset: head.offset))
                 return .expired

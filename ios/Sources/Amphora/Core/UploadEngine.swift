@@ -49,7 +49,6 @@ public protocol UploadEventSink: Sendable {
 
 public extension UploadEventSink {
     func send(jobId: String, event: UploadEvent) { send(jobId: jobId, task: nil, event: event) }
-    func afterReports(_ then: @escaping @Sendable () -> Void) { then() }
 }
 
 public struct UploadRequest: Sendable {
@@ -67,4 +66,10 @@ public struct UploadRequest: Sendable {
         self.endpoint = endpoint
         self.contentType = contentType
     }
+}
+
+/// tus separates keys with commas and ends them with a space. Refused at `enqueue`, not at every attempt after it.
+public struct InvalidMetadataKey: Error, LocalizedError {
+    public let key: String
+    public var errorDescription: String? { "a metadata key cannot be sent: \"\(key)\"" }
 }

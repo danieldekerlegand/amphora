@@ -36,8 +36,9 @@ public actor DefaultUploadEngine: UploadEngine {
     @TaskLocal private static var startingJob: String?
     /// Tasks being stopped. A new one for the same job waits, for what the old one leaves to resume with.
     private var stopping: [String: Task<Void, Never>] = [:]
-    /// Jobs in CREATING whose task carries on with an upload from resume data, instead of making one.
-    private var continued: Set<String> = []
+    /// Jobs in CREATING whose task makes a new upload, rather than carry on with one from resume data. A task
+    /// of an earlier process is not among them: nothing says which kind it is.
+    private var making: Set<String> = []
     /// What the session's delegate reported, per job, in the order it did.
     private let reports = InOrder()
 
@@ -81,6 +82,9 @@ public actor DefaultUploadEngine: UploadEngine {
     // MARK: - Commands
 
     public func enqueue(_ request: UploadRequest) async throws -> String {
+        for key in request.metadata.keys where key.isEmpty || key.contains(" ") || key.contains(",") {
+            throw InvalidMetadataKey(key: key)
+        }
         let probe = try await sources.probe(request.sourceUri)
         var job = UploadJob(
             id: UUID().uuidString,
@@ -122,7 +126,16 @@ public actor DefaultUploadEngine: UploadEngine {
 
     public func allowMobileData(id: String) async {
         try? await store.update(id: id) { $0.policy.allowsExpensiveNetwork = true }
-        if let job = try? await store.get(id: id), job.state == .blocked { await reevaluateGates(job) }
+        await lookAgain(id)
+        await replaceIfHeldToWiFi(id)
+    }
+
+    /// iOS holds a task to the networks its request allowed when it was made, and says nothing while it waits for one.
+    private func replaceIfHeldToWiFi(_ id: String) async {
+        guard let job = try? await store.get(id: id), Self.transferring.contains(job.state), job.policy.allowsExpensiveNetwork,
+              await network.status() == .expensive, await sessionManager.isHeldToWiFi(jobId: id) else { return }
+        await dispatch(jobId: id, event: .blocked(.networkDisallowed))
+        await lookAgain(id)
     }
 
     public func remove(id: String) async {
@@ -297,12 +310,19 @@ public actor DefaultUploadEngine: UploadEngine {
     private func transfer(_ jobId: String) async {
         await stopping[jobId]?.value
         _ = await releasing[jobId]?.value
+        // A job in PREPARING has no task yet, so one that is there is left from before a pause that did not get to
+        // stop it. Nothing would hear it end.
+        if (try? await store.get(id: jobId))?.state == .preparing, await sessionManager.isTransferring(jobId: jobId) {
+            await stopTransfer(id: jobId, keepingPlace: true)
+        }
         guard var job = try? await store.get(id: jobId) else { return }
         guard Self.transferring.contains(job.state),
               await !sessionManager.isTransferring(jobId: jobId) else { return }
 
         if let reason = await checkGates(job) {
             await dispatch(jobId: jobId, event: .blocked(reason))
+            // It may have opened before the row said that anyone was waiting for it.
+            await lookAgain(jobId)
             return
         }
 
@@ -379,9 +399,12 @@ public actor DefaultUploadEngine: UploadEngine {
 
     private func started(_ handle: TransferHandle, for jobId: String) async {
         try? await store.update(id: jobId) { $0.taskIdentifier = handle.taskIdentifier }
-        // A pause that landed while the task was being made found nothing to cancel.
-        guard let state = (try? await store.get(id: jobId))?.state,
-              !Self.transferring.contains(state), state != .finalizing else { return }
+        // A pause that landed while the task was being made found nothing to cancel. Nor did a cancel, after which
+        // the job may even have been removed.
+        let state: UploadState
+        do { state = try await store.get(id: jobId)?.state ?? .canceled } catch { return }
+        if Self.transferring.contains(state) { return await replaceIfHeldToWiFi(jobId) }
+        guard state != .finalizing else { return }
         await stopTransfer(id: jobId, keepingPlace: state != .canceled)
         await storage.releaseRemainder(jobId: jobId)
     }
@@ -434,7 +457,7 @@ public actor DefaultUploadEngine: UploadEngine {
         var resumeData = try? await store.takeResumeData(id: job.id)
         if staged != nil, !hadCopy { resumeData = nil }
         try? await store.update(id: job.id) { $0.taskIdentifier = nil }
-        if resumeData == nil { continued.remove(job.id) } else { continued.insert(job.id) }
+        if resumeData == nil { making.insert(job.id) } else { making.remove(job.id) }
         switch try await transport.create(job: row!, resumeData: resumeData) {
         case let .created(remote):
             await dispatch(jobId: job.id, event: .remoteCreated(uploadUrl: remote.uploadUrl, expiresAt: remote.expiresAt))
@@ -486,9 +509,11 @@ public actor DefaultUploadEngine: UploadEngine {
     }
 
     private func networkChanged() async {
-        for job in (try? await store.unfinished()) ?? [] where job.state == .blocked
-            && (job.blockReason == .networkUnavailable || job.blockReason == .networkDisallowed) {
-            await reevaluateGates(job)
+        for job in (try? await store.unfinished()) ?? [] {
+            if job.state == .blocked, job.blockReason == .networkUnavailable || job.blockReason == .networkDisallowed {
+                await reevaluateGates(job)
+            }
+            await replaceIfHeldToWiFi(job.id)
         }
     }
 
@@ -503,6 +528,10 @@ public actor DefaultUploadEngine: UploadEngine {
 
     private func lookAtGate(_ jobId: String) async {
         gateTimers[jobId] = nil
+        await lookAgain(jobId)
+    }
+
+    private func lookAgain(_ jobId: String) async {
         guard let job = try? await store.get(id: jobId), job.state == .blocked else { return }
         await reevaluateGates(job)
     }
@@ -568,9 +597,9 @@ extension DefaultUploadEngine: UploadEventSink {
             // that could delete the finished upload.
             return
         case .gone where job.state == .creating:
-            // It was the half sent upload that is gone: make another. Otherwise there was none to be
-            // gone, and it is the endpoint that does not exist.
-            if continued.remove(jobId) != nil {
+            // When a new one was asked for, it is the endpoint that does not exist. Otherwise it may be the half
+            // sent upload that is gone: ask for a new one, which will tell.
+            if making.remove(jobId) == nil {
                 await dispatch(jobId: jobId, event: .transportError(.transient, detail: "the upload to resume is gone"))
                 return
             }

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T09:35:39+00:00",
+  "updated": "2026-12-25T09:49:05+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2112,7 +2112,7 @@
       "wave": 3,
       "id": "fix-android-understated-seekable",
       "title": "Android: a seekable provider that understates its size is uploaded short and reported complete",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 11",
       "note": "Done when: a seekable source holding more than its provider stated is uploaded whole, with a test that fails without it; one that states more fails and is not reported complete.",
@@ -2138,7 +2138,8 @@
           "majors": 0,
           "note": "Critic round 27 (6144097): clean, the second in a row"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T09:49:05+00:00"
     },
     {
       "wave": 3,
@@ -2249,6 +2250,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 27 (6144097): asking the system can throw on Android 11, which stranded the job"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): the second look has no test"
         }
       ]
     },
@@ -2267,6 +2275,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 27 (6144097): three guards without a test, named and tested since"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 28 (ab66d82): the state machine document is wrong about LOCAL on iOS"
         }
       ]
     },
@@ -2274,9 +2289,10 @@
       "wave": 3,
       "id": "fix-continued-gone-after-relaunch",
       "title": "iOS 17+: a continued upload that proves gone after a relaunch fails instead of being made again",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Critic round 16, finding 7, by reading"
+      "source": "Critic round 16, finding 7, by reading",
+      "note": "Done when: on iOS 17+, a 404 for an upload an earlier process was carrying on with leads to a new upload, and a 404 for one this process asked for still fails; tested."
     },
     {
       "wave": 3,
@@ -2408,6 +2424,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 27 (6144097): iOS was answered before its reports were stored"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): a handler for the next wake can be answered by the last one's end"
         }
       ]
     },
@@ -2426,6 +2449,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 27 (6144097): contentType is never sent on Android or below iOS 17"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): nothing is accepted and then unread; see fix-content-type-not-sent"
         }
       ]
     },
@@ -2433,7 +2463,7 @@
       "wave": 3,
       "id": "fix-swift-release-after-retry",
       "title": "Swift: a finished job's release may delete the copy a quick retry just made",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 23; Kotlin half done, Swift by reading",
       "note": "Done when: neither a finished job's release nor launch cleanup can delete a copy made by a run begun since; read and delete are one step to such a run.",
@@ -2458,8 +2488,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 27 (6144097): clean"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): clean, the second in a row"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T09:49:05+00:00"
     },
     {
       "wave": 4,
@@ -2468,7 +2506,16 @@
       "status": "in-progress",
       "category": "feature",
       "source": "Design judge 1 of the example app",
-      "note": "Done when: a job waiting for Wi-Fi moves on mobile data as soon as the host allows it, on both ports and from JavaScript, and one already queued or retrying is not held to Wi-Fi by its old worker."
+      "note": "Done when: a job waiting for Wi-Fi moves on mobile data as soon as the host allows it, on both ports and from JavaScript, and one already queued or retrying is not held to Wi-Fi by its old worker.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 28 (ab66d82): the next slice on Android keeps the old policy; a running iOS task does too"
+        }
+      ]
     },
     {
       "wave": 4,
@@ -2477,7 +2524,16 @@
       "status": "in-progress",
       "category": "feature",
       "source": "Design judge 2, major 3",
-      "note": "Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch."
+      "note": "Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:39:53+00:00",
+          "score": 3,
+          "blockers": 1,
+          "majors": 1,
+          "note": "Critic round 28 (ab66d82): once its row is gone, a finished upload's URL can be deleted for another; a task made as its job is removed runs on"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2486,7 +2542,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 27 (6144097), item 5",
-      "note": "Done when: a creation request says what kind of file it is on every path, under the name tusd reads."
+      "note": "Done when: a creation request says what kind of file it is on every path, under the name tusd reads.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): iOS 17 ignores a host's own filetype"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2496,6 +2561,15 @@
       "category": "fix",
       "source": "CI run 51757995424",
       "note": "Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes. Cause: Room deadlocks if closed while another thread opens it, which only the tests' reset() did. Creating and resetting in a loop hung within 73 rounds; with the database opened first, 9,804 rounds passed."
+    },
+    {
+      "wave": 3,
+      "id": "fix-resume-during-launch",
+      "title": "iOS: a job resumed during the launch after a crash in mid-pause is stranded",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "Found by noTaskRunsOnWithoutItsJob's timing, round 28 fixes",
+      "note": "Done when: a resume that finds the dead process's task alive stops it and carries on; tested by 'a resume that beats the old task's end'."
     }
   ],
   "loops": [

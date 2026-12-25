@@ -12,6 +12,8 @@ final class FakeTusServer: @unchecked Sendable {
     private var log: [String] = []
     private var cuts: [Int] = []
     private var kinds: [String] = []
+    private var types: [String] = []
+    var contentTypes: [String] { lock.withLock { types } }
     private var holding = false
     private var held = 0
 
@@ -147,6 +149,7 @@ final class FakeTusServer: @unchecked Sendable {
     private func answer(_ method: String, _ headers: [String: String], _ body: Data) -> (Int, String) {
         var status = 204, extra = ""
         if let kind = headers["upload-metadata"] { kinds.append(kind) }
+        if let type = headers["content-type"] { types.append(type) }
         switch method {
         // Every request must carry the host's token, the ones the system makes for itself included.
         case _ where headers["authorization"] != "host-token": status = 401

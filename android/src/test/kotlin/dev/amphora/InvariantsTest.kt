@@ -1,5 +1,7 @@
 package dev.amphora
 
+import org.robolectric.Shadows.shadowOf
+import android.net.ConnectivityManager
 import android.content.Context
 import androidx.room.Room
 import androidx.work.ListenableWorker
@@ -548,6 +550,27 @@ class InvariantsTest {
 
         val job = database.uploads().get("job")!!
         assertEquals(UploadState.UPLOADING to 0, job.state to job.attemptCount)
+    }
+
+    /** Whoever watches the network has nobody to wake before the row says BLOCKED. */
+    @Test
+    fun aGateThatOpensAsTheJobIsBlockedIsNoticed() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val real = database.uploads()
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val info = connectivity.activeNetworkInfo
+        shadowOf(connectivity).setActiveNetworkInfo(null)
+        val engine = engineOver(object : UploadDao by real {
+            override suspend fun transition(job: UploadJob, strays: List<String>) {
+                if (job.state == UploadState.BLOCKED) shadowOf(connectivity).setActiveNetworkInfo(info)
+                real.transition(job, strays)
+            }
+        })
+
+        engine.runSlice("job", "test:1", Long.MAX_VALUE, Long.MAX_VALUE)
+
+        assertTrue("$events", "BLOCKED" in events)
+        assertEquals(UploadState.PREPARING, state())
     }
 
     /** The host resumes and pauses again at once. What it hears last must be what is so. */

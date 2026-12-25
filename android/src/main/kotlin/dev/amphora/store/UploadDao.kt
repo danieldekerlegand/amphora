@@ -21,8 +21,14 @@ interface UploadDao {
     @Query("SELECT * FROM upload_job WHERE state = 'CANCELED' AND remoteTerminated = 0")
     suspend fun pendingTerminations(): List<UploadJob>
 
-    /** By a job that still has a use for it. A failed one has none: its retry starts over with another. */
-    @Query("SELECT EXISTS (SELECT 1 FROM upload_job WHERE uploadUrl = :uploadUrl AND state NOT IN ('CANCELED', 'FAILED'))")
+    /**
+     * By a job that still has a use for it, or as a completed upload whose job is gone. A failed job has no use for
+     * it: its retry starts over with another.
+     */
+    @Query("""
+        SELECT EXISTS (SELECT 1 FROM upload_job WHERE uploadUrl = :uploadUrl AND state NOT IN ('CANCELED', 'FAILED'))
+            OR EXISTS (SELECT 1 FROM kept_remote WHERE uploadUrl = :uploadUrl)
+    """)
     suspend fun isNamed(uploadUrl: String): Boolean
 
     @Query("SELECT uploadUrl FROM stray_remote")
@@ -48,23 +54,16 @@ interface UploadDao {
     @Query("DELETE FROM upload_job WHERE id = :id")
     suspend fun delete(id: String)
 
-    /**
-     * The row goes, and the remote it leaves behind is remembered, both or neither. A [completed] upload is the
-     * host's to keep, and its row was what kept others from deleting it. So nothing else may name it from now on:
-     * a server that names an upload after its file can have given an earlier job the same URL.
-     */
+    /** The row goes, and the remote it leaves behind is remembered, to be deleted or to be [KeptRemote]. */
     @Transaction
     suspend fun remove(id: String, stray: String?, completed: String?) {
         if (stray != null) addStrays(listOf(StrayRemote(stray)))
+        if (completed != null) keep(KeptRemote(completed))
         delete(id)
-        if (completed != null) {
-            forgetStray(completed)
-            disown(completed)
-        }
     }
 
-    @Query("UPDATE upload_job SET uploadUrl = NULL, remoteTerminated = 1 WHERE uploadUrl = :uploadUrl AND state IN ('CANCELED', 'FAILED')")
-    suspend fun disown(uploadUrl: String)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun keep(remote: KeptRemote)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(job: UploadJob)
@@ -109,6 +108,19 @@ interface UploadDao {
     suspend fun breakStaleLeases(now: Long)
 
     /** Completed rows are retained, not deleted — "did it upload last Tuesday?" is a real question. */
+    @Transaction
+    suspend fun pruneCompleted(before: Long) {
+        keepCompleted(before)
+        deleteCompleted(before)
+    }
+
+    /** For [pruneCompleted] only, like the next. */
+    @Query("""
+        INSERT OR IGNORE INTO kept_remote (uploadUrl) SELECT uploadUrl FROM upload_job
+        WHERE state = 'COMPLETED' AND completedAt < :before AND uploadUrl IS NOT NULL
+    """)
+    suspend fun keepCompleted(before: Long)
+
     @Query("DELETE FROM upload_job WHERE state = 'COMPLETED' AND completedAt < :before")
-    suspend fun pruneCompleted(before: Long)
+    suspend fun deleteCompleted(before: Long)
 }

@@ -174,8 +174,13 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
     }
 
     @available(iOS 17.0, *)
-    public func continueUpload(jobId: String, resumeData: Data) -> Int {
+    public func continueUpload(jobId: String, resumeData: Data, policy: UploadPolicy) -> Int? {
         let task = session.uploadTask(withResumeData: resumeData)
+        // The request in there is the one the upload was made with.
+        if policy.allowsExpensiveNetwork, Self.isHeldToWiFi(task) {
+            task.cancel()
+            return nil
+        }
         task.taskDescription = jobId
         task.resume()
         return task.taskIdentifier
@@ -227,6 +232,14 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         await task(for: jobId) != nil
     }
 
+    public func isHeldToWiFi(jobId: String) async -> Bool {
+        await task(for: jobId).map(Self.isHeldToWiFi) ?? false
+    }
+
+    private static func isHeldToWiFi(_ task: URLSessionTask) -> Bool {
+        (task.currentRequest ?? task.originalRequest)?.allowsExpensiveNetworkAccess == false
+    }
+
     private func task(for jobId: String) async -> URLSessionTask? {
         let tasks = await session.allTasks + streaming.allTasks
         return tasks.first { task in
@@ -249,7 +262,7 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
     /// stored handler is not optional — skip it and iOS deprioritises, then stops, relaunching us.
     public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         // Not at once: iOS may suspend the app as soon as it is answered, and end it before the reports are stored.
-        events.afterReports { [completions] in completions.finished() }
+        events.afterReports(completions.finished())
     }
 
     /// The server has made the resource and says where. This is the first anyone hears of the URL, so it

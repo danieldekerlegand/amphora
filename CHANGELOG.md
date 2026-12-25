@@ -45,6 +45,14 @@ Two conventions, both consequences of how this repository treats evidence
   new copy, because both have the same name. On Android the job then completed with no bytes.
 - **An Android source that holds more than its provider stated is uploaded whole.** It was cut short and reported
   complete.
+- **A completed upload whose job was removed or pruned stays on the server**, whatever happens to other jobs that a
+  server gave the same URL.
+- **Mobile data allowed during an upload counts from then on**, not only for one that already waits for Wi-Fi.
+- **iOS: no upload runs on after its job was removed**, and none is stranded if it is resumed during a launch after the
+  app died in the middle of a pause.
+- **A metadata key with a space or a comma is refused at `enqueue`.** On iOS 15 and 16 it crashed the app later.
+- **iOS: an upload whose half sent file is gone from the server starts over** even if the app was restarted in
+  between. It used to fail as if the endpoint did not exist.
 - **The server learns what kind of file it gets**, on Android and on iOS 15 and 16 too: `contentType` was required and
   never sent there. It goes in the metadata as `filetype`, the name tusd uses.
 - **An upload waits for Wi-Fi by the network in use.** On Android a late report, or one about the mobile network beside

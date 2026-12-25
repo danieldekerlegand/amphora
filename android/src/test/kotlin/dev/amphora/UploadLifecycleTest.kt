@@ -1,5 +1,6 @@
 package dev.amphora
 
+import org.junit.Assert.assertNull
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.ConnectivityManager
@@ -496,8 +497,9 @@ class UploadLifecycleTest {
     fun anOffsetThatCannotBeIsNotBelieved() = runBlocking {
         val uploader = AmphoraUploader.get(context)
         uploader.ready()
-        val wrong = listOf<FakeTusServer.(Long?) -> Unit>({ claimOnPatch = it }, { claimOnPatch = it }, { claimOnHead = it })
-        for ((claim, offset) in wrong zip listOf(content.size + 1L, -1L, -1L)) {
+        val wrong = listOf<FakeTusServer.(Long?) -> Unit>(
+            { claimOnPatch = it }, { claimOnPatch = it }, { claimOnHead = it }, { claimOnHead = it })
+        for ((claim, offset) in wrong zip listOf(content.size + 1L, -1L, -1L, content.size + 1L)) {
             claim(server, offset)
             val id = uploader.enqueue(request())
             val doubted = runWorkersUntil(id) { it.attemptCount > 0 || it.state.isTerminal || it.state == UploadState.EXPIRED }
@@ -610,6 +612,62 @@ class UploadLifecycleTest {
         assertEquals(emptyList<UploadJob>(), uploader.jobs().first())
         assertEquals("the completed upload is not deleted", emptyList<String>(), server.requests.toList())
         assertEquals(emptyList<String>(), dao.strayRemotes())
+    }
+
+    /** The row was what said that the file is wanted. Another job with its URL can end at any time after that. */
+    @Test
+    fun aCompletedUploadOutlivesItsRow() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        val dao = AmphoraGraph.of(context).dao
+        uploader.ready()
+        val forget = listOf<suspend (String) -> Unit>({ uploader.remove(it) }, { dao.pruneCompleted(Long.MAX_VALUE) })
+        for (way in forget) {
+            server.acceptAtMost = 100_000
+            val paused = uploader.enqueue(request())
+            runWorkersUntil(paused) { it.serverOffset > 0 }
+            uploader.pause(paused)
+            server.acceptAtMost = Int.MAX_VALUE
+            val completed = uploader.enqueue(request())
+            assertEquals(UploadState.COMPLETED, runWorkersUntil(completed) { it.state.isTerminal }.state)
+
+            way(completed)
+            assertNull(uploader.job(completed))
+            uploader.cancel(paused)
+            uploader.remove(paused)
+
+            assertEquals(0, server.requests.count { it == "DELETE" })
+            assertArrayEquals(content, server.bytes)
+        }
+    }
+
+    /** A slice reads the job once, and what it queues at its end has to know what was decided since. */
+    @Test
+    fun mobileDataAllowedDuringASliceIsAllowedForTheNext() = runBlocking {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val wifi = online().also { shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
+        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, wifi)
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        server.acceptAtMost = 100_000
+        val id = uploader.enqueue(request().copy(networkPolicy = NetworkPolicy.UNMETERED_ONLY))
+        server.onRequest = { if (it == "PATCH") runBlocking { uploader.allowMobileData(id) } }
+
+        runWorkersUntil(id) { it.serverOffset > 0 }
+
+        val work = { WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get() }
+        withTimeoutOrNull(5_000) { while (work().none { it.state == WorkInfo.State.ENQUEUED }) delay(5) }
+        assertEquals(NetworkType.CONNECTED, work().single { !it.state.isFinished }.constraints.requiredNetworkType)
+        uploader.cancel(id)
+    }
+
+    /** It would fail at every attempt, long after whoever chose the name has gone. */
+    @Test
+    fun aMetadataKeyThatCannotBeSentIsRefusedAtOnce() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        for (key in listOf("file name", "a,b", "")) {
+            assertTrue(key, runCatching { uploader.enqueue(request().copy(metadata = mapOf(key to "x"))) }.exceptionOrNull() is IllegalArgumentException)
+        }
+        assertEquals(emptyList<UploadJob>(), uploader.jobs().first())
     }
 
     @Test

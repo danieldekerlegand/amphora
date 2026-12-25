@@ -32,7 +32,10 @@ export const resume = (id: string) => NativeAmphora.resume(id);
 export const cancel = (id: string) => NativeAmphora.cancel(id);
 export const retry = (id: string) => NativeAmphora.retry(id);
 
-/** From now on this upload may use mobile data too. One that waits for Wi-Fi goes on at once. */
+/**
+ * From now on this upload may use mobile data too. One that waits for Wi-Fi goes on at once. On iOS, if Wi-Fi goes
+ * later and the app is suspended, an upload already under way waits until the app is next opened.
+ */
 export const allowMobileData = (id: string) => NativeAmphora.allowMobileData(id);
 
 /**

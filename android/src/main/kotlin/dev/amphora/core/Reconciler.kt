@@ -7,6 +7,7 @@ import dev.amphora.model.*
 import dev.amphora.store.UploadDao
 import dev.amphora.transport.TusTransport
 import dev.amphora.work.UploadWorker
+import dev.amphora.transport.UnexpectedOffset
 import dev.amphora.transport.UploadGone
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -111,6 +112,7 @@ class Reconciler(
         // c. Ask the only authority there is.
         return try {
             val head = transport.head(job.uploadUrl)
+            if (head.offset > job.sizeBytes) throw UnexpectedOffset(head.offset)
             when {
                 head.offset < job.serverOffset -> {            // I7: never resume downward
                     engine.dispatch(job.id, UploadEvent.OffsetDiverged(head.offset)); Recovery.EXPIRED
