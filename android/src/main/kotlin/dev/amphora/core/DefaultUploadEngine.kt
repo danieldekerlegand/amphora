@@ -359,6 +359,8 @@ class DefaultUploadEngine(
         return null
     }
 
+    suspend fun isGateShut(jobId: String): Boolean = dao.get(jobId)?.let(::checkGates) != null
+
     /** For whoever found the gate still shut: its worker may have been the last, or never queued. */
     suspend fun keepWatchingGate(jobId: String) = mutex.withLock {
         val job = dao.get(jobId)

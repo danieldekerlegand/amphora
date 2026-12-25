@@ -86,7 +86,8 @@ class UploadWorker(
 
     private suspend fun runLeased(deps: AmphoraGraph, job: UploadJob): Result {
         return try {
-            setForeground(deps.notifications.foregroundInfo(job))
+            // Nothing to show the user while the gate is shut: the slice only looks at it.
+            if (!deps.engine.isGateShut(jobId)) showProgress(deps, job)
             val outcome = deps.engine.runSlice(
                 jobId = jobId,
                 runnerToken = runnerToken,
@@ -94,17 +95,6 @@ class UploadWorker(
                 deadline = deps.clock.now() + SLICE_DURATION_MS,
             )
             if (outcome == SliceOutcome.CONTINUE) enqueue(applicationContext, job)
-            Result.success()
-        } catch (e: IllegalStateException) {
-            // Caught by its superclass: the specific type exists only from API 31, and naming it in
-            // a catch clause is not safe on the API 26-30 devices this library supports.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                e !is ForegroundServiceStartNotAllowedException
-            ) throw e
-            // Android 15: the 6h/24h dataSync budget is spent. Not an error — the job blocks and
-            // resumes when the budget refreshes or the user next foregrounds the app.
-            deps.engine.dispatch(jobId, UploadEvent.Blocked(BlockReason.FGS_QUOTA_EXHAUSTED))
-            deps.engine.keepWatchingGate(jobId)
             Result.success()
         } finally {
             // Android 15 stops the worker when the FGS budget expires mid-run, and there are
@@ -118,6 +108,24 @@ class UploadWorker(
                 deps.engine.flushOffset(jobId)
                 deps.dao.releaseLease(jobId, runnerToken)
             }
+        }
+    }
+
+    /**
+     * Android refuses a foreground service to an app in the background (12 and later), and to one that has
+     * spent its 6 hours of dataSync for the day (15). That is no reason to stop: a slice is shorter than the
+     * ten minutes any worker may run, so it goes ahead as an ordinary one.
+     */
+    private suspend fun showProgress(deps: AmphoraGraph, job: UploadJob) {
+        try {
+            setForeground(deps.notifications.foregroundInfo(job))
+        } catch (e: IllegalStateException) {
+            // Caught by its superclass: the specific type exists only from API 31, and naming it in
+            // a catch clause is not safe on the API 26-30 devices this library supports.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                e !is ForegroundServiceStartNotAllowedException
+            ) throw e
+            Log.i("Amphora", "$jobId runs without a foreground service", e)
         }
     }
 

@@ -20,6 +20,7 @@ import dev.amphora.work.SliceOutcome
 import dev.amphora.work.UploadWorker
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -238,24 +239,65 @@ class UploadLifecycleTest {
         assertEquals(UploadState.BLOCKED, heard.last())
     }
 
-    /** The second refusal changes no state, so nothing but the worker itself can leave a successor. */
+    /** Android 12 and later refuse one to an app in the background, which is where uploads mostly run. */
     @Test
-    fun aJobRefusedItsForegroundServiceTwiceIsStillWatched() = runBlocking {
+    fun anUploadRefusedItsForegroundServiceGoesOnWithoutOne() = runBlocking {
         val uploader = AmphoraUploader.get(context)
         uploader.ready()
         val id = uploader.enqueue(request())
+        WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(id)).result.get()
+
+        assertEquals("asked for one", 1, runWorkerRefusedForeground(id))
+
+        assertEquals(UploadState.COMPLETED, uploader.job(id)!!.state)
+        assertArrayEquals(content, server.bytes)
+    }
+
+    @Test
+    fun aWorkerThatFindsTheGateShutShowsNoNotification() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        goOffline(context)
         repeat(2) {
             WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(id)).result.get()
-            TestListenableWorkerBuilder<UploadWorker>(context)
-                .setInputData(workDataOf(UploadWorker.KEY_JOB_ID to id))
-                .setForegroundUpdater { _, _, _ ->
-                    SettableFuture.create<Void>().apply {
-                        setException(ForegroundServiceStartNotAllowedException("budget spent"))
-                    }
-                }.build().doWork()
-            assertEquals(BlockReason.FGS_QUOTA_EXHAUSTED, uploader.job(id)!!.blockReason)
-            assertTrue("refusal ${it + 1}", UploadWorker.isQueued(context, id))
+            assertEquals("look ${it + 1}", 0, runWorkerRefusedForeground(id))
+            assertEquals(BlockReason.NETWORK_UNAVAILABLE, uploader.job(id)!!.blockReason)
+            assertTrue("look ${it + 1}", UploadWorker.isQueued(context, id))
         }
+    }
+
+    /** Killed between the last byte's answer and the acknowledgement, and run again without a network. */
+    @Test
+    fun aFinalizingJobWhoseGateIsShutIsStillWatched() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        runWorkersUntil(id) { it.state == UploadState.COMPLETED }
+        val dao = AmphoraGraph.of(context).dao
+        dao.update(dao.get(id)!!.copy(state = UploadState.FINALIZING, completedAt = null))
+        goOffline(context)
+
+        runWorkerRefusedForeground(id)
+
+        assertEquals(UploadState.BLOCKED, uploader.job(id)!!.state)
+        assertTrue(UploadWorker.isQueued(context, id))
+        networkReturns(context)
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+    }
+
+    /** Returns how often the worker asked for a foreground service. */
+    private suspend fun runWorkerRefusedForeground(id: String): Int {
+        val asked = AtomicInteger()
+        TestListenableWorkerBuilder<UploadWorker>(context)
+            .setInputData(workDataOf(UploadWorker.KEY_JOB_ID to id))
+            .setForegroundUpdater { _, _, _ ->
+                asked.incrementAndGet()
+                SettableFuture.create<Void>().apply {
+                    setException(ForegroundServiceStartNotAllowedException("in the background"))
+                }
+            }.build().doWork()
+        return asked.get()
     }
 
     @Test
@@ -463,8 +505,14 @@ class UploadLifecycleTest {
                 if (untilIdle && work.all { it.state.isFinished }) break
                 work.filter { it.state == WorkInfo.State.ENQUEUED }
                     .forEach {
-                        driver.setAllConstraintsMet(it.id)
-                        driver.setInitialDelayMet(it.id)
+                        try {
+                            driver.setAllConstraintsMet(it.id)
+                            driver.setInitialDelayMet(it.id)
+                        } catch (replaced: RuntimeException) {
+                            // By a resume, since the line above listed it. An OS has nothing to start then either.
+                            val now = WorkManager.getInstance(context).getWorkInfoById(it.id).get()
+                            if (now?.state == WorkInfo.State.ENQUEUED) throw replaced
+                        }
                     }
                 delay(20)
             }

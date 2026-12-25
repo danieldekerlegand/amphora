@@ -126,7 +126,7 @@ swift run --package-path ios AmphoraPathTests
 ```
 
 which is what `.chief/verify.sh` and the `ios` CI job both invoke: upload-path and
-lifecycle cases, 71 state-machine vectors, 3 I6 transport vectors, 3 source-staging vectors. The second executable
+lifecycle cases, 72 state-machine vectors, 3 I6 transport vectors, 3 source-staging vectors. The second executable
 target,
 `AmphoraTusdIntegration`, is opt-in and SKIPs unless `TUSD_ENDPOINT` is set.
 
@@ -163,7 +163,7 @@ integration/tusd/        the real-wire harness: tusd v2 + S3 via Docker Compose
 - **One `vectors.json`, no per-platform copy.** A second copy keeps both suites green while they
   describe two different state machines — the exact drift the fixture exists to catch, made
   invisible. `Tests/Conformance/check-single-fixture.sh` gates it from the git index.
-- **The vector counts (72 / 71 / 1 / 3 / 3) live in both ports' test code, not in the fixture.** That is
+- **The vector counts (73 / 72 / 1 / 3 / 3) live in both ports' test code, not in the fixture.** That is
   deliberate: a fixture cannot rewrite its own expectations, and adding a vector requires touching
   both ports. `BUILD SUCCESSFUL` on a task that ran zero vectors is a failure here.
 - **Licence.** Root `LICENSE` (MIT) is authoritative; each *distributable manifest* carries
@@ -275,7 +275,7 @@ That was the `macos-14` runner, which GitHub has retired; the `ios` job now runs
 run `51556717488` printed Swift 6.1.2 / Xcode 16.4. The corollary's point stands: it is still not the
 compiler on the authoring machines. §5 said the wire harness uses MinIO; it uses versitygw.
 
-§6's vector counts are `72 / 71 / 1 / 3 / 3`: thirty-two transition rows were added once both ports passed
+§6's vector counts are `73 / 72 / 1 / 3 / 3`: thirty-three transition rows were added once both ports passed
 them. §4 no longer quotes a total, which moved with every new case.
 
 **What this pass did not check:** §§1, 2, 7 and 8 were not re-read against the tree.

@@ -73,6 +73,10 @@ Two conventions, both consequences of how this repository treats evidence
   content type and `metadata["filename"]`, and no other metadata. Progress after a resume counts from the
   start of the file. Tested with an ordinary session on macOS, **not** a background one or a device.
 - **iOS: every request carries the host's token.** The one that sent the bytes did not.
+- **Android: an upload refused its foreground service goes on without it**, instead of waiting for a gate that
+  only time opened. Android 12 and later refuse one to an app in the background. A worker that finds its
+  gate shut no longer shows the upload notification, and a job killed just before its last acknowledgement
+  is no longer left without a worker when the network is gone too.
 - **iOS on a nearly full device.** A leftover staged file no longer counts against the job that is about
   to replace it, and a pre-iOS-17 remainder is deleted as soon as its request ends. A retry whose
   deadline passed while the app was suspended now runs.

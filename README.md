@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**44 of 81 items done** — 17 todo · 4 in-progress · 2 review · 5 decision owed · 7 blocked · 2 parked · 44 done. *Updated 2026-12-25 01:36.*
+**44 of 81 items done** — 15 todo · 6 in-progress · 2 review · 5 decision owed · 7 blocked · 2 parked · 44 done. *Updated 2026-12-25 01:44.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="44 of 81 items done">
 
@@ -93,8 +93,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-android-token-provider` | Android hosts cannot supply a token provider, so no request carries credentials | todo | fix | Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default |
 | 2 | `fix-android-resume-races-pause` | Android: a pause's cancel can remove the worker a racing resume just queued<br>*Done when: a resume that commits between a pause's row write and its work cancellation still ends with a worker queued, by a deterministic test.* · rounds 9 → 9 | done | fix | Critic round 9, M2 |
 | 2 | `fix-finished-copy-blocked-by-storage` | A finished staged copy is blocked on low storage, though it needs no more space (both ports)<br>*Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).* · rounds 9 → 9 | done | fix | Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath |
-| 2 | `fix-finalizing-ignores-gates` | Android: a FINALIZING job whose gate is shut ends with no worker queued | todo | fix | Critic round 14, finding 2, reproduced on the JVM |
-| 2 | `fix-gate-before-foreground` | Android: a blocked job's worker asks for its foreground service before looking at the gate, and a refusal hides the real reason; opening the app does not resume a refused job, though the docs say so | todo | fix | Critic round 14, findings 3 and 4, and its unscored risk |
+| 2 | `fix-finalizing-ignores-gates` | Android: a FINALIZING job whose gate is shut ends with no worker queued<br>*Done when: a FINALIZING job whose gate is shut has a worker queued and completes once the network returns, with a shared row on both ports.* | in-progress | fix | Critic round 14, finding 2, reproduced on the JVM |
+| 2 | `fix-gate-before-foreground` | Android: a blocked job's worker asks for its foreground service before looking at the gate, and a refusal hides the real reason; opening the app does not resume a refused job, though the docs say so<br>*Done when: a worker refused its foreground service uploads anyway, one that finds its gate shut never asks for it, and the docs say what happens. The refusal itself on a device stays unverified.* | in-progress | fix | Critic round 14, findings 3 and 4, and its unscored risk |
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each<br>*Its one clean round since the last major needs a second, in a later session (five-round cap). The ios job is green.* · rounds 9 → 9 → 9 → 5 → 9 | review | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two<br>*Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).* · rounds 9 → 9 → 9 → 9 → 9 | done | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite<br>*Needs two clean rounds, in a later session (five-round cap). The ios job is green.* · rounds 7 → 8 → 9 → 4 → 8 | review | unblock | conformance-vectors §3.3 |
@@ -267,7 +267,7 @@ typechecks, builds, and is wired to no bytes. That is
 [roadmap phase 6](ROADMAP.md#phase-6--host-adoption-via-the-react-native-turbomodule).
 
 **The conformance vectors exist and both ports run them.** `Tests/Conformance/vectors.json` is one
-file — 72 transition rows, 3 transport rows and 3 source-staging rows — read by Swift and Kotlin alike, and both suites
+file — 73 transition rows, 3 transport rows and 3 source-staging rows — read by Swift and Kotlin alike, and both suites
 run in CI. `Tests/Conformance/drift-control.sh` is the negative control that proves the suite would
 catch a divergence rather than merely report agreement. Scope, including what the vectors do *not*
 cover, is in [Conformance vectors](docs/reference/conformance-vectors.md).

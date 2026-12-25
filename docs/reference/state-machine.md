@@ -57,7 +57,7 @@ declares the other's:
 | `STORAGE_LOW` | yes | yes |
 | `POWER_LOW` | yes | yes |
 | `CONCURRENCY_LIMIT` | yes | yes |
-| `FGS_QUOTA_EXHAUSTED` — Android only, see `platform-constraints.md` §2 | yes | — |
+| `FGS_QUOTA_EXHAUSTED` — Android only and no longer written, see `platform-constraints.md` §2 | yes | — |
 | `REMAINDER_STAGING_DENIED` — iOS only, pre-17 background resume needed a staged remainder and the reservation was refused; see `ios-background-transfer.md` §4 | — | yes |
 
 Read from `dev.amphora.model.BlockReason` and `Amphora.BlockReason` on 2026-09-03. A reason one
@@ -121,6 +121,7 @@ Formally, as `(state, event) → state'`:
 | `UPLOADING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7 |
 | `FINALIZING` | `ServerAck` | `COMPLETED` | release reservation, delete staged copy, `completedAt` |
 | `FINALIZING` | `TransportError(retryable)` | `RETRY_WAIT` | re-`HEAD` on next attempt |
+| `FINALIZING` | `Blocked(reason)` | `BLOCKED` | the missing acknowledgement cannot be asked for now |
 | `RETRY_WAIT` | `DeadlineReached` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
 | `RETRY_WAIT` | `AttemptsExhausted` | `FAILED` | release reservation |
 | `BLOCKED` | `GateCleared` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |

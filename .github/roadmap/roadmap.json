@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T01:36:35+00:00",
+  "updated": "2026-12-25T01:44:08+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -1870,17 +1870,19 @@
       "wave": 2,
       "id": "fix-finalizing-ignores-gates",
       "title": "Android: a FINALIZING job whose gate is shut ends with no worker queued",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Critic round 14, finding 2, reproduced on the JVM"
+      "source": "Critic round 14, finding 2, reproduced on the JVM",
+      "note": "Done when: a FINALIZING job whose gate is shut has a worker queued and completes once the network returns, with a shared row on both ports."
     },
     {
       "wave": 2,
       "id": "fix-gate-before-foreground",
       "title": "Android: a blocked job's worker asks for its foreground service before looking at the gate, and a refusal hides the real reason; opening the app does not resume a refused job, though the docs say so",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Critic round 14, findings 3 and 4, and its unscored risk"
+      "source": "Critic round 14, findings 3 and 4, and its unscored risk",
+      "note": "Done when: a worker refused its foreground service uploads anyway, one that finds its gate shut never asks for it, and the docs say what happens. The refusal itself on a device stays unverified."
     },
     {
       "wave": 3,

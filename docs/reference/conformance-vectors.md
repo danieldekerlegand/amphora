@@ -18,11 +18,11 @@ Where the vectors run, and the counterfactual that proves they bite, is in
 
 | Section | Rows | What a row is |
 |---|---|---|
-| `vectors` | 72 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
+| `vectors` | 73 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
 | `transportInvariants.i6NoChunkTempFiles` | 3 | A file size and a resume offset → what the transport may do to disk. |
 | `sourceStaging.rows` | 3 | Whether a source can be seeked, and whether the reservation is granted → whether a copy is made, and what reaches the wire. |
 
-The counts (`72`, `1` non-reducing, `71` reduced, `3` I6, `3` staging) live in the two test files,
+The counts (`73`, `1` non-reducing, `72` reduced, `3` I6, `3` staging) live in the two test files,
 not in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
 alongside it. Adding a vector means touching both ports; that friction is the point.
 
@@ -30,7 +30,7 @@ alongside it. Adding a vector means touching both ports; that friction is the po
 
 ## 2. What the vectors DO cover
 
-**Every transition row asserts `state`.** All 72 rows carry an expected state, and both ports check
+**Every transition row asserts `state`.** All 73 rows carry an expected state, and both ports check
 it. That is the bulk of the value: the §2 transition table, the §5 recovery algorithm, and the §6
 cancel-an-orphan path are each exercised end to end through `reduce`.
 
@@ -51,7 +51,7 @@ bytes came straight out of the source at that offset. The observation is necessa
 - **Kotlin** — `RangeRequestBody` must stream exactly `source[resumeFrom, sizeBytes)` to its sink,
   declare that window as `Content-Length`, and leave the source file untouched.
 
-This one earns its keep because a port that stages "just the remainder" satisfies all 72 transition
+This one earns its keep because a port that stages "just the remainder" satisfies all 73 transition
 rows while taking peak extra storage from about zero to the size of the file — and reintroduces the
 class of bug (the OS reclaiming a cache file mid-transfer) that the whole design exists to retire.
 
@@ -186,7 +186,8 @@ and since tasklist `140` both halves actually execute there. The `ios` job used 
 step on pre-existing Swift-concurrency errors, which meant the Swift half ran only on a developer's
 machine; run `34677544162` (head `2f8119e`, `chief/150-photos-assets-staged-before-upload`) prints
 `drift-control: 3 control(s) ran, 0 skipped, 0 failure(s)` in the `ios` job **and** in the `android`
-job. **Where the two toolchains still disagree is stated in exactly one
+job. The Swift half has four since 2026-12-25 (run `51701412650`): iOS 17+ sends a file in two ways, and each has
+an I6 control. **Where the two toolchains still disagree is stated in exactly one
 place** —
 [Continuous integration § known divergence](continuous-integration.md#known-divergence-verifysh-is-not-identical-to-ci)
 — because a second copy of that drifts.
@@ -211,7 +212,7 @@ place** —
 
 ## Corrections
 
-**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 72. The new ones cover transitions that had
+**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 73. The new ones cover transitions that had
 been fixed on Kotlin and could not be shared until Swift had them: gates and pauses before the remote
 exists, a resume with no remote, the retry budget, a late `RemoteCreated`, and recovery of an uncreated
 job. Swift now asserts every key and the ordered effects, so the tables of what it ignored are gone. The

@@ -443,6 +443,14 @@
         "effects": ["CANCEL_TRANSFER", "RELEASE_LEASE", "EMIT:BLOCKED"] }
     },
     {
+      "id": "finalizing-blocked",
+      "spec": "§2 transition table: FINALIZING + Blocked",
+      "given": { "state": "FINALIZING" },
+      "event": { "type": "Blocked", "blockReason": "NETWORK_UNAVAILABLE" },
+      "expect": { "state": "BLOCKED", "blockReason": "NETWORK_UNAVAILABLE",
+        "effects": ["CANCEL_TRANSFER", "RELEASE_LEASE", "EMIT:BLOCKED"] }
+    },
+    {
       "id": "preparing-paused",
       "spec": "§2 transition table: PREPARING + Pause",
       "given": { "state": "PREPARING" },

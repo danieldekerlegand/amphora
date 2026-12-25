@@ -138,6 +138,8 @@ public enum UploadStateMachine {
                 return Transition(job: j, effects: effects)
             case let .transportError(cls, detail): return classify(job, cls, detail, now)
             case .gone: return expire(job, now)
+            // Only the question whether everything arrived is left, and it cannot be asked now.
+            case let .blocked(reason): return block(job, reason, now)
             default: return noop(job)
             }
 

@@ -121,6 +121,8 @@ object UploadStateMachine {
                 )
                 is UploadEvent.TransportError -> classify(job, event, now)
                 is UploadEvent.Gone -> expire(job, now)
+                // Only the question whether everything arrived is left, and it cannot be asked now.
+                is UploadEvent.Blocked -> block(job, event.reason, now)
                 else -> noop(job)
             }
 

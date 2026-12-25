@@ -61,10 +61,11 @@ foreground service until the 40 GB upload finishes." The response:
 
 - Each `UploadWorker` execution is **bounded** — it uploads until a byte ceiling or a time
   ceiling, persists the acked offset, and re-enqueues its successor.
-- Track cumulative FGS seconds; approaching the cap, stop cleanly and move the job to
-  `BLOCKED(FGS_QUOTA_EXHAUSTED)`.
-- `onTimeout()` is a first-class event, not a crash path: persist offset, stop, block the job.
-- Resume when the budget refreshes or the user next foregrounds the app.
+- **A refused foreground service does not stop an upload.** The slice (8 minutes at most) runs as an ordinary
+  worker, which may run for about 10. The same covers Android 12 and later, where an app in the background
+  may not start one at all. What is lost is the notification and some priority: the system may defer or
+  stop ordinary work, and the next worker carries on from the server's offset. Not verified on a device.
+- WorkManager answers `onTimeout()` by stopping the worker, which releases its lease on the way out.
 
 Bounded workers happen to solve WorkManager's own ~10-minute execution expectation too, so the
 same mechanism covers both limits.
@@ -129,6 +130,12 @@ failure.
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-gate-before-foreground`.** §2 said a spent budget moves the job to
+`BLOCKED(FGS_QUOTA_EXHAUSTED)`, that seconds are tracked, and that opening the app resumes it. No seconds were
+ever tracked and opening the app resumed nothing. Refused jobs now run without the service, so nothing writes
+that reason any more; a row from an earlier version is resumed at its next look. Read from `UploadWorker`; the
+rest of §2, including Android's own limits, was not re-checked.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §1's iOS configuration list, §2's Android 15
 `dataSync` budget and the bounded-worker response, §3, and §5's interop-version pin were read
