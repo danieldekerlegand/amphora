@@ -24,6 +24,10 @@ on:
         type: choice
         options: [macos-15, macos-15-intel]
         default: macos-15
+      shots-in-log:
+        description: Also print the example app's screenshots, in base64, in the job logs.
+        type: boolean
+        default: false
 
 jobs:
   ios:
@@ -235,6 +239,10 @@ jobs:
           name: shots-android
           path: shots
           if-no-files-found: ignore
+      # For whoever can read a log but not GitHub's artifact storage.
+      - if: ${{ inputs.shots-in-log }}
+        working-directory: shots
+        run: for shot in *.png; do echo "SHOT $shot $(base64 <"$shot" | tr -d '\n')"; done
 
   react-native-ios:
     runs-on: ${{ inputs.macos-runner || 'macos-15' }}
@@ -275,3 +283,7 @@ jobs:
           name: shots-ios
           path: shots
           if-no-files-found: ignore
+      # For whoever can read a log but not GitHub's artifact storage.
+      - if: ${{ inputs.shots-in-log }}
+        working-directory: shots
+        run: for shot in *.png; do echo "SHOT $shot $(base64 <"$shot" | tr -d '\n')"; done
