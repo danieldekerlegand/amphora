@@ -107,6 +107,7 @@ struct AmphoraTusdIntegration {
 
     private final class Sink: UploadEventSink, @unchecked Sendable {
         var target: DefaultUploadEngine!
+        func afterReports(_ then: @escaping @Sendable () -> Void) { target.afterReports(then) }
         func send(jobId: String, task: Int?, event: UploadEvent) { target.send(jobId: jobId, task: task, event: event) }
         func storeResumeData(jobId: String, task: Int?, data: Data) {
             target.storeResumeData(jobId: jobId, task: task, data: data)
