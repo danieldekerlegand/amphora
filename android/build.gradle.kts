@@ -38,6 +38,10 @@ android {
             isReturnDefaultValues = true
 
             all {
+                // Robolectric fetches its Android jar itself, past settings.gradle.kts and its mirror.
+                it.systemProperty("robolectric.dependency.repo.id", "google-mirror")
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+
                 // Both ports read the SAME Tests/Conformance/vectors.json — one file, no
                 // per-platform copy, because a second copy would reintroduce exactly the drift
                 // the vectors exist to catch. Tell the tests where the repository root is
