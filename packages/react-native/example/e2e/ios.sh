@@ -17,7 +17,7 @@ xcrun simctl install booted "$1"
 documents="$(xcrun simctl get_app_container booted $app data)/Documents"
 mkdir -p "$documents"
 cp "$work/source.bin" "$documents/source.bin"
-xcrun simctl spawn booted log stream --level debug --predicate 'process == "AmphoraExample"' >"$work/app.log" &
+xcrun simctl spawn booted log stream --level debug --predicate 'process == "AmphoraExample" OR (process == "nsurlsessiond" AND messageType == error)' >"$work/app.log" &
 sleep 2
 xcrun simctl launch booted $app -source "file://$documents/source.bin" -endpoint http://127.0.0.1:18091/files/
 wait_for_verdict

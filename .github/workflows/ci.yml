@@ -267,8 +267,12 @@ jobs:
           set -o pipefail
           xcodebuild -workspace AmphoraExample.xcworkspace -scheme AmphoraExample -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS="$(uname -m)" \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tee build.log | grep -E 'error:|warning: .*[Aa]mphora|BUILD' \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS="$PWD/../e2e/simulator.entitlements" \
+            ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO build | tee build.log | grep -E 'error:|warning: .*[Aa]mphora|BUILD' \
             || { tail -60 build.log; exit 1; }
+          # Without this no background upload leaves the simulator. See e2e/simulator.entitlements.
+          app=build/Build/Products/Debug-iphonesimulator/AmphoraExample.app/AmphoraExample
+          segedit "$app" -extract __TEXT __entitlements /dev/stdout | grep -A1 application-identifier
       - name: An upload from JavaScript, on a simulator
         env:
           SHOTS: ${{ github.workspace }}/shots

@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**55 of 89 items done** — 10 todo · 6 in-progress · 4 review · 5 decision owed · 7 blocked · 2 parked · 55 done. *Updated 2026-12-25 08:47.*
+**55 of 89 items done** — 10 todo · 6 in-progress · 4 review · 5 decision owed · 7 blocked · 2 parked · 55 done. *Updated 2026-12-25 08:48.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="55 of 89 items done">
 

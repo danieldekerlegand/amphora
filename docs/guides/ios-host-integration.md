@@ -45,6 +45,11 @@ Info.plist needs no `UIBackgroundModes` entry for this. Background `URLSession` 
 managed by the system daemon, not by app background execution — a common misconfiguration is
 adding `fetch`/`processing` modes and concluding they are what makes uploads work.
 
+On a simulator, a build without code signing (`CODE_SIGNING_ALLOWED=NO`, common in CI) has no
+`application-identifier`, and the system refuses all its background uploads: every one fails with
+`NSURLErrorDomain -1` before a request is sent. Sign it ad hoc with that entitlement, as
+[the example does](../../packages/react-native/example/e2e/simulator.entitlements). Seen in CI, Xcode 16.4.
+
 ## What your server needs
 
 On iOS 17+ uploads speak the IETF draft. tusd does so only when started with
