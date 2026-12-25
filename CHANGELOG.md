@@ -77,7 +77,9 @@ Two conventions, both consequences of how this repository treats evidence
 - **iOS: every request carries the host's token.** The one that sent the bytes did not.
 - **Android: `AmphoraUploader.setTokenProvider`.** Requests carried no credentials, and a host had no way to
   supply any. Call it from `Application.onCreate`, because the system also starts the process just to upload.
+  A provider that throws or times out is asked again later.
 - **Retrying a failed upload deletes the old one from the server**, on both ports, instead of leaving it behind.
+  If the server cannot be reached, or refuses, later launches ask again. The Android database moves to version 2.
 - **Android: an upload refused its foreground service goes on without it**, instead of waiting for a gate that
   only time opened. Android 12 and later refuse one to an app in the background. A worker that finds its
   gate shut no longer shows the upload notification, and a job killed just before its last acknowledgement

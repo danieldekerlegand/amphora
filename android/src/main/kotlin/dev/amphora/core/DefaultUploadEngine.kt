@@ -118,7 +118,8 @@ class DefaultUploadEngine(
             next = transition.job
             effects = transition.effects
 
-            if (next != current) dao.update(next)
+            val strays = effects.filterIsInstance<Effect.TerminateRemote>().map { it.uploadUrl } - setOfNotNull(next.uploadUrl)
+            if (next != current || strays.isNotEmpty()) dao.transition(next, strays)
             else if (effects.isEmpty()) {
                 // Logged, never thrown. A machine that crashes on a surprising event is a machine
                 // that loses uploads in the field.
@@ -163,10 +164,11 @@ class DefaultUploadEngine(
             is Effect.DeleteStagedFile -> storage.deleteStaged(effect.path)
 
             is Effect.TerminateRemote -> {
-                // Best-effort. Offline, the row keeps remoteTerminated=false and the reconciler
-                // retries on a later launch — the resource is never silently abandoned.
+                // Offline, or refused, a later launch asks again: for the row's own remote because it keeps
+                // remoteTerminated=false, for any other because the transition listed it as a stray.
                 val ok = runCatching { transport.terminate(effect.uploadUrl) }.getOrDefault(false)
                 if (ok) mutex.withLock {
+                    dao.forgetStray(effect.uploadUrl)
                     // The remote just deleted is not always the row's own; see `lateRemote`.
                     dao.get(job.id)?.takeIf { it.uploadUrl == effect.uploadUrl }
                         ?.let { dao.update(it.copy(remoteTerminated = true, updatedAt = now())) }

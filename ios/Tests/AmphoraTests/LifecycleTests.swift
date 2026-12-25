@@ -73,6 +73,7 @@ extension UploadPathTests {
         ("an upload whose URL never arrived is carried on with", uploadWithoutItsURLIsContinued),
         ("a creation redirected to a page is made again", redirectedCreationIsRetried),
         ("launch: creations are heard out together", creationsAreHeardOutTogether),
+        ("launch: a remote whose DELETE was refused is asked about again", refusedDeleteIsAskedAgain),
     ]
 
     // MARK: - on the wire
@@ -139,17 +140,20 @@ extension UploadPathTests {
     /// The system can have begun the upload while the app was not running, and then the row has no URL.
     private static func uploadWithoutItsURLIsContinued() async throws {
         #if canImport(Darwin)
-        let wire = try Wire()
-        wire.server.stallNextBody(after: 100_000)
-        let id = try await wire.engine.enqueue(wire.request)
-        try await wire.untilHeld(1)
-        await wire.engine.pause(id: id)
-        try await wire.store.update(id: id) { $0.uploadUrl = nil }
-        await wire.engine.resume(id: id)
-        let done = try await wire.wait(for: id) { $0.isTerminal || $0.state == .retryWait }
-        precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(done.errorDetail ?? "") \(wire.server.requests)")
-        precondition(done.uploadUrl == wire.server.endpoint + "one", "\(done.uploadUrl ?? "no URL")")
-        onlyOneCreation(wire)
+        // The second time the server has it all, and only the answer was lost.
+        for sent in [100_000, 300_000] {
+            let wire = try Wire()
+            wire.server.stallNextBody(after: sent)
+            let id = try await wire.engine.enqueue(wire.request)
+            try await wire.untilHeld(1)
+            await wire.engine.pause(id: id)
+            try await wire.store.update(id: id) { $0.uploadUrl = nil }
+            await wire.engine.resume(id: id)
+            let done = try await wire.wait(for: id) { $0.isTerminal || $0.state == .retryWait }
+            precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(done.errorDetail ?? "") \(wire.server.requests)")
+            precondition(done.uploadUrl == wire.server.endpoint + "one", "\(done.uploadUrl ?? "no URL")")
+            onlyOneCreation(wire)
+        }
         #endif
 
         let f = try Fixture()
@@ -249,6 +253,28 @@ extension UploadPathTests {
             f.engine.send(jobId: id, event: .transportComplete)
             try await f.wait(for: id, .completed)
         }
+    }
+
+    /// The row names the next upload by then, so nothing else would remember the old one.
+    private static func refusedDeleteIsAskedAgain() async throws {
+        let f = try Fixture()
+        await f.transport.refuseDeletes(true)
+        let id = try await f.insert(.failed)
+        await f.engine.retry(id: id)
+        try await f.wait(for: id, .uploading)
+        try await f.store.update(id: id) { $0.taskIdentifier = 2 }
+        f.engine.send(jobId: id, task: 1, event: .remoteCreated(uploadUrl: "https://example.test/uploads/old", expiresAt: nil))
+        let both = ["https://example.test/uploads/1", "https://example.test/uploads/old"]
+        for _ in 0..<500 where try await f.store.strayRemotes() != both { try await Task.sleep(nanoseconds: 10_000_000) }
+        let strays = try await f.store.strayRemotes()
+        precondition(strays == both, "\(strays)")
+
+        await f.transport.refuseDeletes(false)
+        await f.engine.pause(id: id)
+        _ = await f.reconcile()
+        _ = await f.reconcile()
+        let left = try await f.store.strayRemotes(), deletes = await f.transport.log.calls.filter { $0 == "terminate" }.count
+        precondition(left.isEmpty && deletes == 4, "\(left), \(deletes) deletes")
     }
 
     private static func replacedTasksAreIgnored() async throws {
@@ -783,9 +809,11 @@ extension UploadPathTests {
             if let left { try Data(left.utf8).write(to: copy) } else { try FileManager.default.removeItem(at: copy) }
             if !created {
                 try await f.store.update(id: id) { ($0.state, $0.uploadUrl, $0.remoteTerminated) = (.creating, nil, true) }
+                try await f.store.storeResumeData(id: id, data: Data("of the damaged copy".utf8))
             }
             _ = await f.reconcile()
-            let job = try await f.job(id)
+            let job = try await f.job(id), calls = await f.transport.log.calls
+            precondition(!calls.contains { $0.hasPrefix("continue") }, "the old upload was continued with another file: \(calls)")
             if created {
                 precondition(job.state == .failed && job.errorClass == .sourceGone, "\(job.state)")
             } else {
@@ -1323,6 +1351,9 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     }
     func all() async throws -> [UploadJob] { try await real.all() }
     func pendingTerminations() async throws -> [UploadJob] { try await real.pendingTerminations() }
+    func strayRemotes() async throws -> [String] { try await real.strayRemotes() }
+    func addStray(_ uploadUrl: String) async throws { try await real.addStray(uploadUrl) }
+    func forgetStray(_ uploadUrl: String) async throws { try await real.forgetStray(uploadUrl) }
     func insert(_ job: UploadJob) async throws { try await real.insert(job) }
     func update(id: String, _ mutate: @Sendable (inout UploadJob) -> Void) async throws { try await real.update(id: id, mutate) }
     func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition? {
@@ -1357,6 +1388,8 @@ private actor ScriptedTransport: UploadTransport {
     func onCreate(_ hook: @escaping @Sendable () async -> Void) { createHook = hook }
     func onHead(_ hook: @escaping @Sendable () async -> Void) { headHook = hook }
     func onAppend(_ hook: @escaping @Sendable () async -> Void) { appendHook = hook }
+    private var refusesDeletes = false
+    func refuseDeletes(_ refuses: Bool) { refusesDeletes = refuses }
     func setOffset(_ result: Result<Int64, any Error>) { offset = result }
 
     private func call(_ name: String, _ hook: @Sendable () async -> Void = {}) async {
@@ -1390,6 +1423,7 @@ private actor ScriptedTransport: UploadTransport {
     func terminate(uploadUrl: String) async throws {
         await call("terminate")
         try Task.checkCancellation()
+        if refusesDeletes { throw TransportError.http(503) }
     }
 }
 

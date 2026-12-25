@@ -150,13 +150,16 @@ class Reconciler(
         engine.dispatch(job.id, UploadEvent.SourceMissing); return Recovery.FAILED
     }
 
-    /** Cancelations whose DELETE never landed, because the device was offline at the time. */
+    /** Remotes whose DELETE never landed, because the device was offline at the time. */
     private suspend fun retryPendingTerminations() {
         for (job in dao.pendingTerminations()) {
             val url = job.uploadUrl ?: continue
             // False is the server refusing, and the remote is still there to be asked about next time.
             val gone = runCatching { transport.terminate(url) }.getOrDefault(false)
             if (gone) dao.update(job.copy(remoteTerminated = true, updatedAt = now()))
+        }
+        for (url in dao.strayRemotes()) {
+            if (runCatching { transport.terminate(url) }.getOrDefault(false)) dao.forgetStray(url)
         }
     }
 

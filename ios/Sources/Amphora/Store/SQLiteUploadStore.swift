@@ -49,6 +49,7 @@ public actor SQLiteUploadStore: UploadStore {
                 id TEXT PRIMARY KEY NOT NULL REFERENCES upload_jobs(id) ON DELETE CASCADE,
                 data BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS stray_remotes (upload_url TEXT PRIMARY KEY NOT NULL);
             """
         guard sqlite3_exec(connection.handle, schema, nil, nil, nil) == SQLITE_OK else {
             throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
@@ -69,6 +70,24 @@ public actor SQLiteUploadStore: UploadStore {
 
     public func pendingTerminations() async throws -> [UploadJob] {
         try load("SELECT payload FROM upload_jobs WHERE state = 'canceled' AND remote_terminated = 0 ORDER BY rowid")
+    }
+
+    public func strayRemotes() async throws -> [String] {
+        let statement = try prepare("SELECT upload_url FROM stray_remotes ORDER BY rowid")
+        defer { sqlite3_finalize(statement) }
+        var urls: [String] = []
+        while sqlite3_step(statement) == SQLITE_ROW { urls.append(String(cString: sqlite3_column_text(statement, 0))) }
+        return urls
+    }
+
+    public func addStray(_ uploadUrl: String) async throws { try insertStray(uploadUrl) }
+
+    public func forgetStray(_ uploadUrl: String) async throws {
+        try execute("DELETE FROM stray_remotes WHERE upload_url = ?", bindings: [uploadUrl])
+    }
+
+    private func insertStray(_ uploadUrl: String) throws {
+        try execute("INSERT OR IGNORE INTO stray_remotes (upload_url) VALUES (?)", bindings: [uploadUrl])
     }
 
     public func insert(_ job: UploadJob) async throws {
@@ -96,6 +115,8 @@ public actor SQLiteUploadStore: UploadStore {
     public func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition? {
         guard let job = try read(id) else { return nil }
         let transition = reduce(job)
+        // First: if the row were written and this were not, nobody would know the remote.
+        for case let .terminateRemote(url) in transition.effects where url != transition.job.uploadUrl { try insertStray(url) }
         if transition.job != job { try write(transition.job) }
         if Self.withoutResource.contains(transition.job.state), !Self.withoutResource.contains(job.state) {
             try execute("DELETE FROM resume_data WHERE id = ?", bindings: [id])

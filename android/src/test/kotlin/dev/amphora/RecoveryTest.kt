@@ -21,7 +21,9 @@ import dev.amphora.transport.HttpFailure
 import dev.amphora.transport.TusTransport
 import dev.amphora.work.UploadWorker
 import java.io.File
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -56,6 +58,7 @@ class RecoveryTest {
     private lateinit var storage: StorageGovernor
     private lateinit var transport: TusTransport
     private lateinit var network: NetworkGovernor
+    private var token: suspend () -> String? = { null }
     private val server = FakeTusServer()
     private val content = ByteArray(300_000) { (it % 251).toByte() }
 
@@ -66,7 +69,7 @@ class RecoveryTest {
         goOnline(context)
         database = Room.inMemoryDatabaseBuilder(context, UploadDatabase::class.java).allowMainThreadQueries().build()
         storage = StorageGovernor(context, SpaceAllocator { _, _ -> })
-        transport = TusTransport(OkHttpClient())
+        transport = TusTransport(OkHttpClient(), tokenProvider = { token() })
         network = NetworkGovernor(context).also { it.start() }
         engine = DefaultUploadEngine(
             context, database.uploads(), transport, storage, network,
@@ -434,6 +437,37 @@ class RecoveryTest {
         server.failDeletesWith = null
         reconcile()
         assertTrue(database.uploads().get("job")!!.remoteTerminated)
+    }
+
+    /** The row names the next upload by then, so nothing else would remember the old one. */
+    @Test
+    fun aRetriedUploadsRemoteIsDeletedNextLaunchIfItCouldNotBeAtOnce() = runBlocking {
+        insert("job", UploadState.FAILED)
+        reconcile()     // commands wait for it
+        server.failDeletesWith = 503
+        engine.retry("job")
+        assertEquals(null, database.uploads().get("job")!!.uploadUrl)
+        assertEquals(listOf(server.endpoint + "one"), database.uploads().strayRemotes())
+
+        server.failDeletesWith = null
+        reconcile()
+        reconcile()
+
+        assertEquals(emptyList<String>(), database.uploads().strayRemotes())
+        assertEquals("refused, then done, then not asked for again", 2, server.requests.count { it == "DELETE" })
+    }
+
+    /** One slow token refresh must not cost the other jobs their recovery. */
+    @Test
+    fun aTokenProviderThatTimesOutDoesNotEndTheLaunch() = runBlocking {
+        insert("first", UploadState.UPLOADING)
+        insert("second", UploadState.UPLOADING)
+        token = { token = { null }; withTimeout(1) { awaitCancellation() } }
+
+        reconcile()
+
+        assertEquals(1, server.requests.count { it == "HEAD" })
+        assertEquals(emptyList<String>(), listOf("first", "second").filter { state(it) == UploadState.RECOVERING })
     }
 
     /** tusd holds an upload's lock briefly after cutting a PATCH off. */

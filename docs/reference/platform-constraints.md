@@ -30,7 +30,8 @@ manual-offset transport, not the TUSKit library, which is not a dependency here 
 - `isDiscretionary = true` lets the system pick a good moment — but uploads may be deferred for
   hours. Ship it `true`; force `false` in debug builds or nothing is testable.
 - `waitsForConnectivity` is ignored on background sessions (they always wait).
-- `allowsConstrainedNetworkAccess = false` respects Low Data Mode.
+- `allowsConstrainedNetworkAccess` is `true` on both sessions, and each request states what its job
+  allows. A session that refuses Low Data Mode overrules a request that permits it.
 - `countOfBytesClientExpectsToSend` improves scheduling for large uploads.
 
 **Storage:** stage into **Application Support**, never `Caches` or `tmp`. Apple's "the Caches
@@ -130,6 +131,9 @@ failure.
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-ios-native-wire`.** §1 said the session refuses constrained networks. That overruled hosts
+that allow Low Data Mode, so the choice moved to each request. **Not checked:** the other settings.
 
 **2026-12-25, `fix-gate-before-foreground`.** §2 said a spent budget moves the job to
 `BLOCKED(FGS_QUOTA_EXHAUSTED)`, that seconds are tracked, and that opening the app resumes it. No seconds were

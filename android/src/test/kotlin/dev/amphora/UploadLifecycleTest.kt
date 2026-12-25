@@ -21,8 +21,10 @@ import dev.amphora.work.UploadWorker
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -83,6 +85,21 @@ class UploadLifecycleTest {
         assertEquals("${job.errorDetail}", UploadState.COMPLETED, job.state)
         assertEquals(listOf("POST", "POST", "HEAD", "PATCH"), server.requests.toList())
         uploader.cancel(uploader.enqueue(request()))
+    }
+
+    /** A refresh that fails says nothing about the upload. */
+    @Test
+    fun aTokenProviderThatFailsIsAskedAgain() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val failures = ArrayDeque<suspend () -> String?>(listOf(
+            { withTimeout(1) { awaitCancellation() } }, { error("refresh answered 503") }))
+        AmphoraUploader.setTokenProvider { failures.removeFirstOrNull()?.invoke() }
+
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state.isTerminal }
+
+        assertEquals("${job.errorDetail}", UploadState.COMPLETED, job.state)
+        assertEquals(listOf("POST", "HEAD", "PATCH"), server.requests.toList())
     }
 
     @Test

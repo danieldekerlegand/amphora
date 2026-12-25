@@ -185,9 +185,10 @@ public actor DefaultUploadEngine: UploadEngine {
             try? FileManager.default.removeItem(atPath: path)
 
         case let .terminateRemote(uploadUrl):
-            // Best-effort. Offline, the row keeps remoteTerminated=false and the reconciler retries
-            // on a later launch — the resource is never silently abandoned.
+            // Offline, or refused, a later launch asks again: for the row's own remote because it keeps
+            // remoteTerminated=false, for any other because the transition listed it as a stray.
             if (try? await transport.terminate(uploadUrl: uploadUrl)) != nil {
+                try? await store.forgetStray(uploadUrl)
                 // The remote just deleted is not always the row's own; see `lateRemote`.
                 try? await store.update(id: job.id) { if $0.uploadUrl == uploadUrl { $0.remoteTerminated = true } }
             }
@@ -347,6 +348,7 @@ public actor DefaultUploadEngine: UploadEngine {
     /// Returns false when there is nothing left to start: the job stopped here, or its bytes are on the way.
     private func prepare(_ job: UploadJob) async throws -> Bool {
         let staged: URL?
+        let hadCopy = SourceResolver.stagedCopy(job) != nil
         do {
             staged = try await sources.stageIfRequired(job)
         } catch let TransportError.remainderStagingDenied(needed) {
@@ -381,7 +383,7 @@ public actor DefaultUploadEngine: UploadEngine {
         // had it from the server while the app was not running. What it left names one file, so a new copy
         // is a new upload.
         var resumeData = try? await store.takeResumeData(id: job.id)
-        if row?.stagedPath != job.stagedPath { resumeData = nil }
+        if staged != nil, !hadCopy { resumeData = nil }
         try? await store.update(id: job.id) { $0.taskIdentifier = nil }
         if resumeData == nil { continued.remove(job.id) } else { continued.insert(job.id) }
         switch try await transport.create(job: row!, resumeData: resumeData) {
@@ -494,7 +496,10 @@ extension DefaultUploadEngine: UploadEventSink {
         guard let job = try? await store.get(id: jobId) else { return }
         guard Self.isCurrent(task, job) else {
             // Nobody else will ever know of it.
-            if case let .remoteCreated(url, _) = event, url != job.uploadUrl { try? await transport.terminate(uploadUrl: url) }
+            if case let .remoteCreated(url, _) = event, url != job.uploadUrl {
+                try? await store.addStray(url)
+                if (try? await transport.terminate(uploadUrl: url)) != nil { try? await store.forgetStray(url) }
+            }
             return
         }
         switch event {

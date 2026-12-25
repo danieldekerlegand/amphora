@@ -3,6 +3,8 @@ package dev.amphora.transport
 import dev.amphora.core.SeekableSource
 import dev.amphora.model.ErrorClass
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -155,7 +157,14 @@ class TusTransport(
     }
 
     private suspend fun authorize(builder: Request.Builder) {
-        tokenProvider()?.let { builder.header("Authorization", it) }
+        val token = try {
+            tokenProvider()
+        } catch (error: Exception) {
+            // A provider's own timeout is a CancellationException too. Only ours means the worker is stopping.
+            currentCoroutineContext().ensureActive()
+            throw IOException("the token provider failed: ${error.message}", error)
+        }
+        token?.let { builder.header("Authorization", it) }
     }
 
     /**

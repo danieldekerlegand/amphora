@@ -21,6 +21,22 @@ interface UploadDao {
     @Query("SELECT * FROM upload_job WHERE state = 'CANCELED' AND remoteTerminated = 0")
     suspend fun pendingTerminations(): List<UploadJob>
 
+    @Query("SELECT uploadUrl FROM stray_remote")
+    suspend fun strayRemotes(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addStrays(remotes: List<StrayRemote>)
+
+    @Query("DELETE FROM stray_remote WHERE uploadUrl = :uploadUrl")
+    suspend fun forgetStray(uploadUrl: String)
+
+    /** [update], and the remotes the row stops naming, both or neither. */
+    @Transaction
+    suspend fun transition(job: UploadJob, strays: List<String>) {
+        update(job)
+        addStrays(strays.map(::StrayRemote))
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(job: UploadJob)
 

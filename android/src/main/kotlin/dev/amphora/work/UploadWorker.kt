@@ -114,7 +114,8 @@ class UploadWorker(
     /**
      * Android refuses a foreground service to an app in the background (12 and later), and to one that has
      * spent its 6 hours of dataSync for the day (15). That is no reason to stop: a slice is shorter than the
-     * ten minutes any worker may run, so it goes ahead as an ordinary one.
+     * ten minutes any worker may run, so it goes ahead as an ordinary one. Copying a source that cannot be
+     * seeked has no such bound: one that takes longer is stopped, and starts over with the next worker.
      */
     private suspend fun showProgress(deps: AmphoraGraph, job: UploadJob) {
         try {

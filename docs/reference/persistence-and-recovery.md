@@ -63,6 +63,10 @@ every field below.
 | `createdAt`, `updatedAt`, `completedAt` | |
 | `schemaVersion` | migration guard across app updates. `1` in both ports |
 
+A second table, `stray_remote` (`stray_remotes` in Swift), lists the URLs of remotes no row names any more:
+the one a retry gives up, and one created by a request that had been superseded. The URL is listed when the
+row lets go of it and struck off once its `DELETE` lands. Neither port gives up on a server that always refuses.
+
 **Completed jobs are retained**, not deleted, for a configurable window — `pruneCompleted(before:)`
 on both stores, called by nothing on a timer yet. "Did my video actually upload last Tuesday?" is a
 real question, and a registry that forgets successes cannot answer it.
@@ -153,7 +157,7 @@ reconcile():
   5. garbage collect
        staged files with no owning row         → delete
        storage reservations with no owning row → release
-       CANCELED rows with remoteTerminated=false → retry DELETE, best effort
+       CANCELED rows with remoteTerminated=false, and stray remotes → retry DELETE
   6. emit `ready`; host app may now call getJobs()
 ```
 
@@ -188,6 +192,11 @@ in-flight server resource, since `uploadUrl` lives nowhere else on the device (�
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-retry-orphans-remote`.** §2 said "one table". There are two since a refused `DELETE` was
+found to lose the URL for good: only `CANCELED` rows were asked about again. Android's Room database is at
+version 2, and a test opens a version 1 file with it. Read: both stores and both reconcilers.
+**Not checked:** the rest of this document.
 
 **2026-12-24, `fix-android-adopt-tag`.** §5 step 3 showed `getWorkInfosByTag("amphora-job:*")`.
 WorkManager has no wildcard: tags match by exact equality, and the Kotlin code written from that line

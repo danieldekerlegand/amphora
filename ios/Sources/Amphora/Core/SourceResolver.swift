@@ -83,7 +83,7 @@ public actor SourceResolver {
     }
 
     /// The recorded copy, if it is all there.
-    private static func stagedCopy(_ job: UploadJob) -> URL? {
+    static func stagedCopy(_ job: UploadJob) -> URL? {
         guard let path = job.stagedPath,
               let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
               size.int64Value == job.sizeBytes else { return nil }

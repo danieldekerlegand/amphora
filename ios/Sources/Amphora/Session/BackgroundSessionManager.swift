@@ -302,10 +302,17 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
     }
 
     /// Called before the task's end. An upload the system resumed gives the endpoint as its URL everywhere,
-    /// its response included. Only the requests it was made of name the upload.
+    /// its response included. Only the requests it was made of name the upload: a `HEAD`, and a `PATCH`
+    /// unless the server turned out to have every byte.
     public func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
         guard let jobId = task.taskDescription,
-              let rest = metrics.transactionMetrics.last(where: { $0.request.httpMethod == "PATCH" }),
+              let rest = metrics.transactionMetrics.last(where: { transaction in
+                  switch transaction.request.httpMethod {
+                  case "PATCH": return true
+                  case "HEAD": return (task.response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+                  default: return false
+                  }
+              }),
               let url = rest.request.url else { return }
         report(created: url, as: rest.response as? HTTPURLResponse, by: task, in: session, jobId: jobId)
     }

@@ -254,7 +254,8 @@ or `FAILED(SOURCE_GONE)`.
 A job canceled while orphaned still needs its server resource reclaimed. Because `uploadUrl`
 was persisted before the first byte (I2), `DELETE uploadUrl` (tus Termination extension) is
 always issuable. If the device is offline at cancel time, the job moves to `CANCELED` with
-`remoteTerminated = false` and the termination is retried opportunistically on later launches.
+`remoteTerminated = false` and the termination is retried opportunistically on later launches. A remote the
+row no longer names, such as the one a retry gives up, is listed in a table of its own and retried likewise.
 
 Server-side backstop, since tusd will not do this for you: an S3 lifecycle rule with
 `AbortIncompleteMultipartUpload` bounds the cost of terminations that never arrive.

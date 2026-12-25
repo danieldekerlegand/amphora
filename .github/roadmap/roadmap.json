@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T02:02:30+00:00",
+  "updated": "2026-12-25T02:44:59+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -211,6 +211,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Round 15 at 66d297e: a blob is thrown away when the row has no URL yet"
+        },
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): earlier major fixed; a copy made again is not told apart from the old one"
         }
       ]
     },
@@ -1098,7 +1105,7 @@
       "status": "blocked",
       "category": "unblock",
       "source": "found by amphora-main, critic round 1",
-      "note": "Needs a physical device. A refusal maps to BLOCKED(FGS_QUOTA_EXHAUSTED) in code; unverified on hardware."
+      "note": "Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware."
     },
     {
       "wave": 2,
@@ -1133,7 +1140,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "critic round 2, amphora-main",
-      "note": "Done when: on both ports a retry of a FAILED job with a remote deletes it before asking for the next, with a shared row."
+      "note": "Done when: on both ports a retry of a FAILED job with a remote deletes it before asking for the next, with a shared row.",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 16 (86cdbdf): a refused DELETE forgets the remote"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1659,6 +1675,13 @@
           "blockers": 0,
           "majors": 3,
           "note": "Round 15 at 66d297e: the launch wait is 2 s per job in turn; a redirect to a page is taken for the upload; streaming ignores a host that allows Low Data Mode"
+        },
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): earlier majors fixed; an upload the server already holds whole loses its URL"
         }
       ]
     },
@@ -1699,9 +1722,10 @@
       "wave": 3,
       "id": "fix-stray-remote-delete",
       "title": "A stray remote is deleted once; if that DELETE fails no row records its URL",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Critic round 5"
+      "source": "Critic round 5",
+      "note": "Done when: on both ports a remote no row names stays listed until its DELETE lands, tested through the real store and reconciler, and rows from the previous Android schema survive."
     },
     {
       "wave": 2,
@@ -1814,7 +1838,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default",
-      "note": "Done when: a host can supply the Authorization header, every request carries it, and a refusal asks for it again, through the real graph. Code and tests written; awaits its critic rounds."
+      "note": "Done when: a host can supply the Authorization header, every request carries it, and a refusal asks for it again, through the real graph. Code and tests written; awaits its critic rounds.",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 16 (86cdbdf): a provider that times out or throws strands or fails the upload"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1889,10 +1922,10 @@
       "wave": 3,
       "id": "fix-swift-drift-anchor",
       "title": "The Swift staging drift control looks for a line that is gone, so it cannot run",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Found while reading drift-control.sh; the control has never run in CI",
-      "note": "Done when: all three Swift drift controls go red for the named reason in macOS CI.",
+      "note": "Done: all four Swift drift controls go red for the named reason in macOS CI (run 51709136843); two consecutive clean rounds.",
       "rounds": [
         {
           "at": "2026-12-25T01:52:23+00:00",
@@ -1900,8 +1933,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 15 at 66d297e"
+        },
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): second clean round, 4 controls red for the named reason in run 51709136843"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T02:37:41+00:00"
     },
     {
       "wave": 2,
@@ -1910,7 +1951,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 14, finding 2, reproduced on the JVM",
-      "note": "Done when: a FINALIZING job whose gate is shut has a worker queued and completes once the network returns, with a shared row on both ports."
+      "note": "Done when: a FINALIZING job whose gate is shut has a worker queued and completes once the network returns, with a shared row on both ports.",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): clean"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1919,7 +1969,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 14, findings 3 and 4, and its unscored risk",
-      "note": "Done when: a worker refused its foreground service uploads anyway, one that finds its gate shut never asks for it, and the docs say what happens. The refusal itself on a device stays unverified."
+      "note": "Done when: a worker refused its foreground service uploads anyway, one that finds its gate shut never asks for it, and the docs say what happens. The refusal itself on a device stays unverified.",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): two documents still describe the old behaviour"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -1936,6 +1995,22 @@
       "status": "todo",
       "category": "fix",
       "source": "Critic round 14, findings 5 and 6"
+    },
+    {
+      "wave": 3,
+      "id": "fix-continued-gone-after-relaunch",
+      "title": "iOS 17+: a continued upload that proves gone after a relaunch fails instead of being made again",
+      "status": "todo",
+      "category": "fix",
+      "source": "Critic round 16, finding 7, by reading"
+    },
+    {
+      "wave": 3,
+      "id": "fix-long-copy-without-service",
+      "title": "Android: a copy that takes over ten minutes without a foreground service starts over each time",
+      "status": "todo",
+      "category": "fix",
+      "source": "Critic round 16, finding 10, by reading"
     }
   ],
   "loops": [

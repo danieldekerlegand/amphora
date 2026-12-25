@@ -186,7 +186,7 @@ public actor Reconciler {
         return .failed
     }
 
-    /// Cancelations whose DELETE never landed, because the device was offline at the time.
+    /// Remotes whose DELETE never landed, because the device was offline at the time.
     private func retryPendingTerminations() async {
         let pending = (try? await store.pendingTerminations()) ?? []
         for job in pending {
@@ -194,6 +194,9 @@ public actor Reconciler {
             if (try? await transport.terminate(uploadUrl: url)) != nil {
                 try? await store.update(id: job.id) { $0.remoteTerminated = true }
             }
+        }
+        for url in (try? await store.strayRemotes()) ?? [] where (try? await transport.terminate(uploadUrl: url)) != nil {
+            try? await store.forgetStray(url)
         }
     }
 
