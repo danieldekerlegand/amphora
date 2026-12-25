@@ -91,7 +91,7 @@ public struct ControlPlaneClient: Sendable {
         }
     }
 
-    public func terminate(uploadUrl: String) async throws {
+    public func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool = { false }) async throws {
         guard let url = URL(string: uploadUrl) else { throw TransportError.missingUploadURL }
 
         var request = URLRequest(url: url)
@@ -99,6 +99,7 @@ public struct ControlPlaneClient: Sendable {
         request.setValue("0", forHTTPHeaderField: "Content-Length")
         dialect.decorate(&request)
         await authorize(&request)
+        if try await unless() { return }
 
         let (_, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw TransportError.badResponse }

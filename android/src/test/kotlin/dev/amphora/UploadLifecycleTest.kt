@@ -565,6 +565,30 @@ class UploadLifecycleTest {
         uploader.cancel(id)
     }
 
+    /** Blocking a job cancels its worker, and here that is the one that has to take the second look. */
+    @Test
+    fun aGateThatOpensAsItsWorkerBlocksTheJobIsNoticed() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val info = connectivity.activeNetworkInfo
+        val id = uploader.enqueue(request())
+        shadowOf(connectivity).setActiveNetworkInfo(null)
+        val states = CopyOnWriteArrayList<UploadState>()
+        AmphoraGraph.of(context).tap = object : EventEmitter {
+            override fun stateChanged(job: UploadJob) {
+                states += job.state
+                if (job.state == UploadState.BLOCKED) shadowOf(connectivity).setActiveNetworkInfo(info)
+            }
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+        }
+        runWorkersUntil(id) { UploadState.BLOCKED in states }
+        withTimeoutOrNull(5_000) { while (uploader.job(id)!!.state == UploadState.BLOCKED) delay(5) }
+
+        assertNotEquals("$states", UploadState.BLOCKED, uploader.job(id)!!.state)
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state.isTerminal }.state)
+    }
+
     /** Otherwise the job looks again only every quarter of an hour. */
     @Test
     fun aJobWaitingForSpaceGoesOnWhenTheSystemHasSome() = runBlocking {
@@ -643,6 +667,8 @@ class UploadLifecycleTest {
         uploader.ready()
         val forget = listOf<suspend (String) -> Unit>({ uploader.remove(it) }, { dao.pruneCompleted(Long.MAX_VALUE) })
         for (way in forget) {
+            // A URL is remembered for good, and here there is only one.
+            AmphoraGraph.of(context).database.openHelper.writableDatabase.execSQL("DELETE FROM kept_remote")
             server.acceptAtMost = 100_000
             val paused = uploader.enqueue(request())
             runWorkersUntil(paused) { it.serverOffset > 0 }

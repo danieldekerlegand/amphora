@@ -240,9 +240,30 @@ Swift compilers, and they run different Gradle tasks.
 A green `verify.sh` therefore does not predict a green run. Check `gh run list` before believing a
 branch is clean.
 
+## The React Native module runs on both platforms
+
+| Job | What it does |
+|---|---|
+| `react-native-android` | Builds `packages/react-native/example` against `:amphora` from source, runs the module's tests, then has the app upload 60 MiB from JavaScript to a pinned tusd on an emulator |
+| `react-native-ios` | The same on a simulator. The build alone takes about half an hour |
+
+Both compare the bytes tusd stored with the source, and both then photograph each screen in light and dark. The pictures
+are artifacts. Dispatched with `shots-in-log`, a run also prints them in its log in base64, for a reader whose network
+does not reach the artifact host; `macos-runner` picks another Mac when the default one is not to be had.
+
+The Android test steps end after twelve minutes, and after eight print the stack of every thread, because a test JVM that
+hung once held the job for forty minutes and said nothing.
+
+`pins.yml` is a workflow of its own: every Monday, and on a pull request that touches `integration/tusd`, it asks the registry
+for each pinned image, then checks that it would notice one that is gone. Scheduled runs only happen on the default branch.
+
 ---
 
 ## Corrections
+
+**2026-12-25, lane `amphora-main`.** The two React Native device jobs, the watchdog and `pins.yml` were not described here.
+Read to write it: `ci.yml`, `pins.yml` and the logs of run `51763372201`. **What this pass did not check:** the rest of this
+document.
 
 **2026-12-24, lane `amphora-main`.** `main` was red again and nothing in the tree had changed: three
 things this workflow borrows from other people were withdrawn.

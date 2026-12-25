@@ -283,9 +283,12 @@ class DefaultUploadEngine(
 
         // Gates first — cheaper to discover here than after opening the file.
         checkGates(job)?.let {
-            dispatch(jobId, UploadEvent.Blocked(it))
-            // It may have opened before the row said that anyone was waiting for it.
-            if (!isGateShut(jobId)) dispatch(jobId, UploadEvent.GateCleared)
+            // Blocking the job cancels its worker, which is this one, and that must not keep it from the second look.
+            withContext(NonCancellable) {
+                dispatch(jobId, UploadEvent.Blocked(it))
+                // It may have opened before the row said that anyone was waiting for it.
+                if (!isGateShut(jobId)) dispatch(jobId, UploadEvent.GateCleared)
+            }
             return SliceOutcome.DONE
         }
 

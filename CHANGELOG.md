@@ -32,8 +32,8 @@ Two conventions, both consequences of how this repository treats evidence
 #### Added
 
 - **The React Native module has its native halves**, a podspec and a Gradle module, and
-  [`example/`](packages/react-native/example) is a host app for both platforms. On Android it is built and its
-  mapping tests pass; whether an upload from JavaScript completes is for the two new CI jobs to say.
+  [`example/`](packages/react-native/example) is a host app for both platforms. In CI run
+  `51763372201` it uploaded 60 MiB from JavaScript to a real tusd on an emulator and on a simulator.
 - **An Android host can listen for events** with `AmphoraUploader.addListener`. The last state it hears of a job
   is the one the job is in, and it hears of a cancellation without waiting for the server.
 - **`conditions()` on both ports, `getConditions()` in JavaScript**: the network as the upload policy sees it, and
@@ -50,6 +50,8 @@ Two conventions, both consequences of how this repository treats evidence
 - **Mobile data allowed during an upload counts from then on**, not only for one that already waits for Wi-Fi.
 - **iOS: no upload runs on after its job was removed**, and none is stranded if it is resumed during a launch after the
   app died in the middle of a pause.
+- **Allowing mobile data on iOS, for an upload under way, makes it need the app open**, which the documentation now says.
+- **A registry that cannot be written no longer costs an iOS upload its remote.**
 - **Android: an upload that waits for space goes on when the system has some again**, rather than at its next look a
   quarter of an hour later.
 - **Android: a long copy that is stopped is continued**, not started over, by the next worker.

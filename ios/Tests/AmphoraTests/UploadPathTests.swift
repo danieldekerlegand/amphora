@@ -265,7 +265,8 @@ actor RecordingTransport: UploadTransport {
         return TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil)
     }
 
-    func terminate(uploadUrl: String) async throws {
+    func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws {
+        if try await unless() { return }
         await log.record("terminate")
     }
 }

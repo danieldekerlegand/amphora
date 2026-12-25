@@ -142,13 +142,14 @@ class TusTransport(
 
     /**
      * tus Termination extension. Always issuable, because the URL was persisted before the first
-     * byte — that is what makes an orphaned job cancelable.
+     * byte — that is what makes an orphaned job cancelable. [unless] is asked last, right before the request goes out.
      */
-    suspend fun terminate(uploadUrl: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun terminate(uploadUrl: String, unless: suspend () -> Boolean = { false }): Boolean = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url(uploadUrl).delete()
             .header("Content-Length", "0")
         dialect.decorate(builder)
         authorize(builder)
+        if (unless()) return@withContext true
 
         client.newCall(builder.build()).await().use { response ->
             // Already gone is success, not failure — the resource is reclaimed either way.

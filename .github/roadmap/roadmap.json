@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T09:54:07+00:00",
+  "updated": "2026-12-25T10:19:10+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2260,6 +2260,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 28 (ab66d82): the second look has no test"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): the second look is canceled with its worker"
         }
       ]
     },
@@ -2285,6 +2292,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 28 (ab66d82): the state machine document is wrong about LOCAL on iOS"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 29 (0a7c65d): recovery's check of an impossible offset has no test"
         }
       ]
     },
@@ -2295,7 +2309,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 16, finding 7, by reading",
-      "note": "Done when: on iOS 17+, a 404 for an upload an earlier process was carrying on with leads to a new upload, and a 404 for one this process asked for still fails; tested."
+      "note": "Done when: on iOS 17+, a 404 for an upload an earlier process was carrying on with leads to a new upload, and a 404 for one this process asked for still fails; tested.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2435,6 +2458,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 28 (ab66d82): a handler for the next wake can be answered by the last one's end"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
         }
       ]
     },
@@ -2460,6 +2490,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 28 (ab66d82): nothing is accepted and then unread; see fix-content-type-not-sent"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
         }
       ]
     },
@@ -2518,6 +2555,13 @@
           "blockers": 0,
           "majors": 2,
           "note": "Critic round 28 (ab66d82): the next slice on Android keeps the old policy; a running iOS task does too"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 29 (0a7c65d): the main iOS case passes without its fix; hosts are not told that it then needs the app open"
         }
       ]
     },
@@ -2536,6 +2580,13 @@
           "blockers": 1,
           "majors": 1,
           "note": "Critic round 28 (ab66d82): once its row is gone, a finished upload's URL can be deleted for another; a task made as its job is removed runs on"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 4,
+          "blockers": 1,
+          "majors": 2,
+          "note": "Critic round 29 (0a7c65d): a URL can be taken over while its DELETE waits for a token; a failed registry write on iOS deletes a healthy upload"
         }
       ]
     },
@@ -2554,6 +2605,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 28 (ab66d82): iOS 17 ignores a host's own filetype"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
         }
       ]
     },
@@ -2564,7 +2622,16 @@
       "status": "review",
       "category": "fix",
       "source": "CI run 51757995424",
-      "note": "Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes. Cause: Room deadlocks if closed while another thread opens it, which only the tests' reset() did. Creating and resetting in a loop hung within 73 rounds; with the database opened first, 9,804 rounds passed."
+      "note": "Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes. Cause: Room deadlocks if closed while another thread opens it, which only the tests' reset() did. Creating and resetting in a loop hung within 73 rounds; with the database opened first, 9,804 rounds passed.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): the real-wire step has no watchdog"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2573,7 +2640,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Found by noTaskRunsOnWithoutItsJob's timing, round 28 fixes",
-      "note": "Done when: a resume that finds the dead process's task alive stops it and carries on; tested by 'a resume that beats the old task's end'."
+      "note": "Done when: a resume that finds the dead process's task alive stops it and carries on; tested by 'a resume that beats the old task's end'.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
+        }
+      ]
     }
   ],
   "loops": [

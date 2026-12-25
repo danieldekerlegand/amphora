@@ -27,6 +27,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -176,6 +177,44 @@ class RecoveryTest {
         assertEquals(0L, delayOf("job"))
     }
 
+    /** The job failed again since, and waits for another time. */
+    @Test
+    fun aLateRetryDoesNotReplaceTheWorkerOfANewerOne() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        engine.dispatch("job", UploadEvent.TransportError(ErrorClass.TRANSIENT, null))
+        val worker = work("job").single().id
+        val job = database.uploads().get("job")!!
+        assertEquals(UploadState.RETRY_WAIT, job.state)
+
+        engine.runEffect(Effect.ScheduleRetry(job.nextAttemptAt!! - 1), job)
+
+        assertEquals(worker, work("job").single().id)
+    }
+
+    /** One of its workers looked too early; the other is right. */
+    @Test
+    fun aRetryLookedAtTooEarlyKeepsItsWorker() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        engine.dispatch("job", UploadEvent.TransportError(ErrorClass.TRANSIENT, null))
+        val worker = work("job").single().id
+
+        slice()
+
+        assertEquals(UploadState.RETRY_WAIT to worker, state() to work("job").single().id)
+    }
+
+    @Test
+    fun onlyABlockedJobWithoutAWorkerIsGivenOneToWatchItsGate() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        engine.keepWatchingGate("job")
+        assertEquals("not blocked", 0, queued())
+
+        engine.dispatch("job", UploadEvent.Blocked(BlockReason.STORAGE_LOW))
+        val worker = work("job").single().id
+        engine.keepWatchingGate("job")
+        assertEquals("has one", worker, work("job").single().id)
+    }
+
     @Test
     fun aWorkerThatFindsTheGateShutLeavesAnother() = runBlocking {
         insert("job", UploadState.BLOCKED)
@@ -220,6 +259,32 @@ class RecoveryTest {
         reconcile()
 
         assertEquals(UploadState.COMPLETED, state())
+    }
+
+    /** A server that is wrong is not a server that has the file. */
+    @Test
+    fun aLaunchDoesNotBelieveAnOffsetPastTheEnd() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        server.claimOnHead = content.size + 1L
+
+        reconcile()
+
+        val job = database.uploads().get("job")!!
+        assertEquals(ErrorClass.PROTOCOL to UploadState.RETRY_WAIT, job.errorClass to job.state)
+    }
+
+    /** Another upload was given the same URL while the host was still fetching the token for this one's DELETE. */
+    @Test
+    fun aRemoteTakenOverWhileItsDeleteWaitsForATokenIsLeft() = runBlocking {
+        insert("job", UploadState.PAUSED)
+        reconcile()
+        token = { if (database.uploads().get("other") == null) insert("other", UploadState.COMPLETED); null }
+
+        engine.cancel("job")
+
+        assertNotNull(database.uploads().get("other"))
+        assertEquals(0, server.requests.count { it == "DELETE" })
+        assertTrue(database.uploads().get("job")!!.remoteTerminated)
     }
 
     @Test

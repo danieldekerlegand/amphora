@@ -67,8 +67,9 @@ A second table, `stray_remote` (`stray_remotes` in Swift), lists the URLs of rem
 the one a retry gives up, one whose server lost bytes, and one created by a request that had been superseded.
 The URL is listed when the row lets go of it and struck off once its `DELETE` lands. Neither port gives up on
 a server that always refuses. No remote is deleted while a job other than a canceled or failed one names it,
-because a server that names uploads after their files hands the same URL out again. One gap is left: from the
-moment the server hands it out until the row has recorded it, a `DELETE` for the old upload may still go out.
+because a server that names uploads after their files hands the same URL out again. That is asked
+when the `DELETE` is ready to go, after the host has given its token. One gap is left: from the moment the server
+hands the URL out until the row has recorded it, a `DELETE` for the old upload may still go out or be on its way.
 
 **Completed jobs are retained**, not deleted, for a configurable window — `pruneCompleted(before:)`
 on both stores, called by nothing on a timer yet. "Did my video actually upload last Tuesday?" is a

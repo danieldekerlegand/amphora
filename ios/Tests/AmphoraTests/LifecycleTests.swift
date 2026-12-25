@@ -44,6 +44,9 @@ extension UploadPathTests {
         ("launch: the system is answered in whichever order it speaks", systemIsAnsweredInEitherOrder),
         ("a copy deleted under a run is not recorded", deletedCopyIsNotRecorded),
         ("a task held to Wi-Fi is replaced once mobile data is allowed", taskHeldToWiFiIsReplaced),
+        ("so is one that was being made just then", mobileDataAllowedAsTheTaskIsMade),
+        ("a remote taken over while its DELETE waits for a token is left", remoteTakenOverIsLeft),
+        ("a registry that cannot be written deletes no remote", failedWriteDeletesNothing),
         ("a completed upload outlives its row", completedUploadOutlivesItsRow),
         ("no task runs on without its job", noTaskRunsOnWithoutItsJob),
         ("a gate that opens as the job is blocked is noticed", gateThatOpensAtOnceIsNoticed),
@@ -896,6 +899,8 @@ extension UploadPathTests {
                 await network.changed(to: .expensive)
             } else {
                 await network.changed(to: .expensive)
+                // Or that change would be what replaces it.
+                try await Task.sleep(nanoseconds: 300_000_000)
                 await wire.engine.allowMobileData(id: id)
             }
             try await wire.untilHeld(2)
@@ -905,6 +910,52 @@ extension UploadPathTests {
             let done = try await wire.wait(for: id) { $0.isTerminal }
             precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(wire.server.requests)")
         }
+    }
+
+    /// The task's request was written before the change, and nobody could replace a task that was not there yet.
+    private static func mobileDataAllowedAsTheTaskIsMade() async throws {
+        let network = NetworkGovernor(initialStatus: .unrestricted), making = Hook()
+        let wire = try Wire(network: network, beforeTransfer: making)
+        let id = try await wire.insert(.paused)
+        try await wire.store.update(id: id) { $0.policy.allowsExpensiveNetwork = false }
+        await making.set {
+            await making.set {}
+            await network.changed(to: .expensive)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            await wire.engine.allowMobileData(id: id)
+        }
+        wire.server.holdsPatches = true
+        await wire.engine.resume(id: id)
+        for _ in 0..<200 where await !wire.session.isTransferring(jobId: id) { try await Task.sleep(nanoseconds: 5_000_000) }
+        let runs = await wire.session.isTransferring(jobId: id), held = await wire.session.isHeldToWiFi(jobId: id)
+        wire.server.holdsPatches = false
+        precondition(runs && !held, "running \(runs), held to Wi-Fi \(held)")
+    }
+
+    /// Another upload was given the same URL while the host was still fetching the token for this one's DELETE.
+    private static func remoteTakenOverIsLeft() async throws {
+        let fetching = Hook()
+        let wire = try Wire(beforeToken: fetching)
+        let id = try await wire.insert(.paused)
+        await fetching.set { await fetching.set {}; _ = try! await wire.insert(.completed) }
+        await wire.engine.cancel(id: id)
+        let rows = try await wire.store.all(), job = try await wire.store.get(id: id)
+        precondition(rows.count == 2, "nobody asked for a token")
+        precondition(!wire.server.requests.contains { $0.hasPrefix("DELETE") }, "\(wire.server.requests)")
+        precondition(job?.remoteTerminated == true)
+    }
+
+    /// As when the disk is full. The job is still there, and so must its remote be.
+    private static func failedWriteDeletesNothing() async throws {
+        let f = try Fixture()
+        let store = WatchedStore(f.store)
+        let engine = UploadPathTests.makeEngine(
+            store: store, transport: f.transport, storage: f.storage, photos: f.photos, network: NetworkGovernor(initialStatus: .unrestricted))
+        let id = try await f.insert(.creating)
+        store.refusesTransitions = true
+        await engine.dispatch(jobId: id, event: .remoteCreated(uploadUrl: "https://example.test/uploads/new", expiresAt: nil))
+        let calls = await f.transport.log.calls
+        precondition(!calls.contains("terminate"), "\(calls)")
     }
 
     /// The row was what said that the file is wanted. Another job with its URL can end at any time after that.
@@ -936,15 +987,17 @@ extension UploadPathTests {
         let runsOn = await wire.session.isTransferring(jobId: id)
         precondition(!runsOn, "it sends a file nobody can stop")
 
-        // The same, and then the process died.
-        let old = try await wire.engine.enqueue(wire.request)
-        for _ in 0..<200 where await !wire.session.isTransferring(jobId: old) { try await Task.sleep(nanoseconds: 5_000_000) }
-        try await wire.store.update(id: old) { $0.state = .canceled }
-        _ = try await wire.store.remove(id: old)
-        _ = await wire.reconciler.reconcile()
-        let survives = await wire.session.isTransferring(jobId: old)
+        // The process died between recording the cancel and stopping the task, removed since or not.
+        for removed in [false, true] {
+            let old = try await wire.engine.enqueue(wire.request)
+            for _ in 0..<200 where await !wire.session.isTransferring(jobId: old) { try await Task.sleep(nanoseconds: 5_000_000) }
+            try await wire.store.update(id: old) { $0.state = .canceled }
+            if removed { _ = try await wire.store.remove(id: old) }
+            _ = await wire.reconciler.reconcile()
+            let survives = await wire.session.isTransferring(jobId: old)
+            precondition(!survives, "a launch left it running, removed: \(removed)")
+        }
         wire.server.holdsPatches = false
-        precondition(!survives, "a launch left it running")
     }
 
     /// Whoever watches the network has nobody to wake before the row says BLOCKED.
@@ -1483,7 +1536,7 @@ private struct Wire {
 
     init(
         belowIOS17: Bool = false, spare: Int64? = nil, network: NetworkGovernor = NetworkGovernor(initialStatus: .unrestricted),
-        beforeTransfer: Hook? = nil, afterTransfer: Hook? = nil
+        beforeTransfer: Hook? = nil, afterTransfer: Hook? = nil, beforeToken: Hook? = nil
     ) throws {
         server = try FakeTusServer()
         store = try UploadPathTests.temporaryStore()
@@ -1500,7 +1553,7 @@ private struct Wire {
         storage = UploadPathTests.governor(spare: spare)
         let dialect: any WireDialect = belowIOS17 ? Tus10Dialect() : RufhDialect()
         let control = ControlPlaneClient(
-            session: URLSession(configuration: .ephemeral), dialect: dialect, tokenProvider: { "host-token" })
+            session: URLSession(configuration: .ephemeral), dialect: dialect, tokenProvider: { await beforeToken?.run(); return "host-token" })
         let real: any UploadTransport = belowIOS17
             ? TUSKitTransport(session: session, storage: storage, dialect: dialect, control: control)
             : NativeResumableTransport(session: session, dialect: dialect, control: control)
@@ -1682,7 +1735,9 @@ private struct HookedTransport: UploadTransport {
         await after?.run()
         return handle
     }
-    func terminate(uploadUrl: String) async throws { try await real.terminate(uploadUrl: uploadUrl) }
+    func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws {
+        try await real.terminate(uploadUrl: uploadUrl, unless: unless)
+    }
 }
 
 /// Every look at it finds a minute gone, which is longer than a first backoff.
@@ -1728,6 +1783,7 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     private let real: SQLiteUploadStore
     var afterGet: (@Sendable (String) async -> Void)?
     var afterTransition: (@Sendable () async -> Void)?
+    var refusesTransitions = false
 
     init(_ real: SQLiteUploadStore) { self.real = real }
 
@@ -1748,6 +1804,7 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     func insert(_ job: UploadJob) async throws { try await real.insert(job) }
     func update(id: String, _ mutate: @Sendable (inout UploadJob) -> Void) async throws { try await real.update(id: id, mutate) }
     func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition? {
+        if refusesTransitions { throw CocoaError(.fileWriteOutOfSpace) }
         let transition = try await real.transition(id: id, reduce)
         await afterTransition?()
         return transition
@@ -1816,7 +1873,8 @@ private actor ScriptedTransport: UploadTransport {
         return TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil)
     }
 
-    func terminate(uploadUrl: String) async throws {
+    func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws {
+        if try await unless() { return }
         await call("terminate")
         try Task.checkCancellation()
         if refusesDeletes { throw TransportError.http(503) }

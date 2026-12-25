@@ -135,7 +135,11 @@ jobs:
           # Turns "no endpoint, skipping" into a failure. This step exists to produce evidence, and
           # a step that can pass without producing any is how the false record got written.
           AMPHORA_REQUIRE_DOCKER: '1'
-        run: ./gradlew --no-daemon :android:testDebugUnitTest --tests 'dev.amphora.TusdIntegrationTest'
+        timeout-minutes: 12
+        run: |
+          ( sleep 480 >/dev/null 2>&1; for p in $(pgrep -f 'Gradle Test Executor'); do jstack "$p"; done ) &
+          trap "kill $! || true" EXIT
+          ./gradlew --no-daemon :android:testDebugUnitTest --tests 'dev.amphora.TusdIntegrationTest'
       # The observation itself, in the log. The step above going green says an upload finished;
       # this says how many bytes, from which resumed offset, and how much disk it took — which is
       # what a later reader needs in order to believe it without rerunning it.

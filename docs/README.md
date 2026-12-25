@@ -86,6 +86,8 @@ documentation still greps as current.
 
 - [iOS host integration](guides/ios-host-integration.md) — the two mandatory app-delegate call
   sites.
+- [React Native](../packages/react-native/README.md) — installing the module on both platforms, its surface, and what
+  JavaScript does not hear while it is not running.
 - [Real tusd integration](guides/tusd-integration.md) — the real-wire harnesses: the three-valued
   exit-code contract (`77` is not a pass), why every Compose image is digest-pinned, the Swift
   driver that resumes across an actual `SIGKILL`, the Kotlin test that resumes across a

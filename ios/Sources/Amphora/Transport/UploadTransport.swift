@@ -17,8 +17,9 @@ public protocol UploadTransport: Sendable {
     func startTransfer(job: UploadJob, from offset: Int64, resumeData: Data?) async throws -> TransferHandle
 
     /// tus Termination extension. Always issuable, because the URL was persisted before the first
-    /// byte — that is what makes an orphaned job cancelable.
-    func terminate(uploadUrl: String) async throws
+    /// byte — that is what makes an orphaned job cancelable. `unless` is asked last, right before the
+    /// request goes out.
+    func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws
 }
 
 public enum Creation: Sendable {
@@ -62,15 +63,18 @@ public struct TransferHandle: Sendable {
 }
 
 extension UploadTransport {
+    public func terminate(uploadUrl: String) async throws {
+        try await terminate(uploadUrl: uploadUrl, unless: { false })
+    }
+
     /// True once the remote is no longer this job's to delete. False is the server refusing or out of reach,
     /// and then the remote is still there to be asked about next time.
     ///
     /// A server that names an upload after its file gives a second upload of that file the first one's URL.
-    /// The remote is the second one's from then on, finished or not.
+    /// The remote is the second one's from then on, finished or not. Asked once the request is ready to go,
+    /// because the host may take its time over a token.
     func deleteUnlessNamed(in store: any UploadStore, _ uploadUrl: String) async -> Bool {
-        guard let isNamed = try? await store.isNamed(uploadUrl) else { return false }
-        if isNamed { return true }
-        return (try? await terminate(uploadUrl: uploadUrl)) != nil
+        (try? await terminate(uploadUrl: uploadUrl, unless: { try await store.isNamed(uploadUrl) })) != nil
     }
 }
 

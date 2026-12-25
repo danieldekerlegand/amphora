@@ -111,8 +111,8 @@ public struct NativeResumableTransport: UploadTransport {
         return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil)
     }
 
-    public func terminate(uploadUrl: String) async throws {
-        try await control.terminate(uploadUrl: uploadUrl)
+    public func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws {
+        try await control.terminate(uploadUrl: uploadUrl, unless: unless)
     }
 }
 

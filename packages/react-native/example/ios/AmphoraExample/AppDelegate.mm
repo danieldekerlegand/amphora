@@ -2,6 +2,7 @@
 
 #import <AmphoraReactNative/AmphoraHost.h>
 #import <React/RCTBundleURLProvider.h>
+#import <React/RCTDevLoadingViewSetEnabled.h>
 
 @implementation AppDelegate
 
@@ -14,6 +15,8 @@
   // For e2e/ios.sh, which names a file and a server to try them with, or a screen to show.
   NSUserDefaults *arguments = NSUserDefaults.standardUserDefaults;
   self.initialProps = [arguments dictionaryWithValuesForKeys:@[ @"source", @"endpoint", @"demo" ]];
+  // It lies across the status bar in every picture otherwise.
+  if (self.initialProps[@"demo"] != NSNull.null) RCTDevLoadingViewSetEnabled(NO);
 
   return [super application:application didFinishLaunchingWithOptions:launchOptions];
 }

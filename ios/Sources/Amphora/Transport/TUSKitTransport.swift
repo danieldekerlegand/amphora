@@ -94,7 +94,7 @@ public struct TUSKitTransport: UploadTransport {
         return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: stagedRemainder)
     }
 
-    public func terminate(uploadUrl: String) async throws {
-        try await control.terminate(uploadUrl: uploadUrl)
+    public func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws {
+        try await control.terminate(uploadUrl: uploadUrl, unless: unless)
     }
 }

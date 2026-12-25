@@ -157,14 +157,21 @@ public actor DefaultUploadEngine: UploadEngine {
 
     public func dispatch(jobId: String, event: UploadEvent) async {
         let now = self.now(), log = self.log
-        let transition = try? await store.transition(id: jobId) { current in
-            let transition = UploadStateMachine.reduce(current, event, now: now)
-            if transition.job == current, transition.effects.isEmpty {
-                // Logged, never thrown. A machine that crashes on a surprising event is a machine that
-                // loses uploads in the field.
-                log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
+        let transition: Transition?
+        do {
+            transition = try await store.transition(id: jobId) { current in
+                let transition = UploadStateMachine.reduce(current, event, now: now)
+                if transition.job == current, transition.effects.isEmpty {
+                    // Logged, never thrown. A machine that crashes on a surprising event is a machine that
+                    // loses uploads in the field.
+                    log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
+                }
+                return transition
             }
-            return transition
+        } catch {
+            // Not the same as a job that is gone, whose remote is deleted below. This one is still wanted.
+            log.error("\(jobId) + \(String(describing: event)) could not be stored: \(String(describing: error))")
+            return
         }
         if transition == nil, case let .remoteCreated(url, _) = event {
             // Canceled and removed while the server was making it: this is the only word of it.

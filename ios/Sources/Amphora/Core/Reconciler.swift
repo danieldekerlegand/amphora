@@ -52,8 +52,8 @@ public actor Reconciler {
         for task in await sessionManager.liveTasks() where task.state == .running || task.state == .suspended {
             liveByJob[task.jobId] = task
         }
-        // Its job was removed while the task was being made. Nothing else could stop it.
-        for id in liveByJob.keys where await isUnknown(id) { await sessionManager.cancel(jobId: id) }
+        // Its job ended, or was removed as well, and the process died before the task was stopped. Nothing else could.
+        for id in liveByJob.keys where await isOver(id) { await sessionManager.cancel(jobId: id) }
 
         // Once for all of them, or a batch the user force-quit would hold up the launch job by job.
         let replayed = DispatchTime.now() + 2
@@ -138,8 +138,8 @@ public actor Reconciler {
     }
 
     /// False when the registry cannot be read: that is not to know, rather than to know of none.
-    private func isUnknown(_ id: String) async -> Bool {
-        do { return try await store.get(id: id) == nil } catch { return false }
+    private func isOver(_ id: String) async -> Bool {
+        do { return try await store.get(id: id)?.state.isTerminal ?? true } catch { return false }
     }
 
     private func recover(_ job: UploadJob) async -> Recovery {

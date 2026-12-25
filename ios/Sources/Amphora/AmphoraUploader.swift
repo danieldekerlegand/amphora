@@ -130,7 +130,8 @@ public actor AmphoraUploader {
 
     /// From now on this upload may use mobile data too, though not in Low Data Mode. One that waits for Wi-Fi goes
     /// on at once. One that iOS was already sending is taken from it and started again when the network is mobile,
-    /// which takes the app: if Wi-Fi goes while the app is suspended, that waits until the app is next opened.
+    /// which takes the app: if Wi-Fi goes while the app is suspended, that waits until the app is next opened. One that
+    /// was started again goes on only while the app runs: leave the app, and it waits until the app is next opened.
     public func allowMobileData(id: String) async { await engine?.allowMobileData(id: id) }
 
     /// Take an upload that is over off `jobs()`: completed, failed, expired or canceled. Any other stays. What a
