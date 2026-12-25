@@ -219,8 +219,9 @@ class AmphoraGraph private constructor(context: Context) {
             instance?.run {
                 scope.cancel()
                 network.stop()
-                // Room deadlocks when it is closed while another thread still opens it, so that has to be over.
-                database.openHelper.writableDatabase
+                // Room deadlocks when it is closed while another thread still opens it, so that has to be over. One that
+                // cannot be opened is a test's doing.
+                runCatching { database.openHelper.writableDatabase }
                 database.close()
             }
             instance = null
