@@ -46,7 +46,7 @@ extension UploadPathTests {
         ("a task held to Wi-Fi is replaced once mobile data is allowed", taskHeldToWiFiIsReplaced),
         ("so is one that was being made just then", mobileDataAllowedAsTheTaskIsMade),
         ("a remote taken over while its DELETE waits for a token is left", remoteTakenOverIsLeft),
-        ("a registry that cannot be written deletes no remote", failedWriteDeletesNothing),
+        ("a registry that cannot be read or written deletes no remote", failedWriteDeletesNothing),
         ("a completed upload outlives its row", completedUploadOutlivesItsRow),
         ("no task runs on without its job", noTaskRunsOnWithoutItsJob),
         ("a gate that opens as the job is blocked is noticed", gateThatOpensAtOnceIsNoticed),
@@ -954,6 +954,12 @@ extension UploadPathTests {
         let id = try await f.insert(.creating)
         store.refusesTransitions = true
         await engine.dispatch(jobId: id, event: .remoteCreated(uploadUrl: "https://example.test/uploads/new", expiresAt: nil))
+        store.refusesTransitions = false
+        store.refusesReads = true
+        engine.send(jobId: id, task: 1, event: .remoteCreated(uploadUrl: "https://example.test/uploads/new", expiresAt: nil))
+        let heard = Emitted()
+        engine.afterReports { heard.add("all") }
+        for _ in 0..<200 where heard.progress.isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
         let calls = await f.transport.log.calls
         precondition(!calls.contains("terminate"), "\(calls)")
     }
@@ -1783,11 +1789,12 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     private let real: SQLiteUploadStore
     var afterGet: (@Sendable (String) async -> Void)?
     var afterTransition: (@Sendable () async -> Void)?
-    var refusesTransitions = false
+    var refusesTransitions = false, refusesReads = false
 
     init(_ real: SQLiteUploadStore) { self.real = real }
 
     func get(id: String) async throws -> UploadJob? {
+        if refusesReads { throw CocoaError(.fileReadUnknown) }
         let job = try await real.get(id: id)
         await afterGet?(id)
         return job

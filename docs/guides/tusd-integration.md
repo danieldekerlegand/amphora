@@ -147,8 +147,9 @@ a failure — same contract as the shell harnesses, for the same reason.
 
 | Harness | Runs in CI? | Why |
 | --- | --- | --- |
-| `run.sh`, `resume.sh`, `swift-wire.sh` | No | GitHub's `macos-*` runners have no Docker daemon, and the Swift toolchain is only on the macOS runner. Run them locally. |
-| `native-wire.sh` | Yes — the `ios` job | The iOS 17+ path: the production engine and transport, paused and resumed, then killed and relaunched, against a pinned tusd release binary. Only macOS has the `URLSession` it needs; elsewhere it exits `77`. An ordinary session, not a background one. |
+| `run.sh`, `resume.sh` | No | GitHub's `macos-*` runners have no Docker daemon, and the Swift toolchain is only on the macOS runner. Run them locally. |
+| `native-wire.sh` | Yes — the `ios` job | The iOS 17+ path: the production engine and transport, paused and resumed, then killed and relaunched, against a pinned tusd release binary; then the path below iOS 17, killed and relaunched the same way. Only macOS has the `URLSession` it needs; elsewhere it exits `77`. An ordinary session, not a background one. |
+| `swift-wire.sh` | Yes — the `ios` job, called by `native-wire.sh` | Against that same tusd, so with a disk and not S3 behind it. With S3 it needs Docker, and runs locally. It exercises the protocol client one request at a time; the engine is the previous row's. |
 | `TusdIntegrationTest` | Yes — the `android` job | `ubuntu-latest` has Docker, and no JDK exists on the machines these stories are written on, so CI is the only place the Kotlin port can be put on a socket at all. |
 
 The `android` job stands the Compose stack up, runs the test with `AMPHORA_REQUIRE_DOCKER=1`, and
@@ -173,6 +174,10 @@ RUFH interop pin used by the native iOS path remains separately pinned to `8` in
 an implicit fallback.
 
 ## Corrections
+
+**2026-12-25, lane `amphora-main`.** § Where each of these runs said that `swift-wire.sh` does not run in CI. Since then
+`native-wire.sh` calls it, with a disk behind tusd. What was read to tell them apart: the two scripts. **What this pass did not
+check:** the other rows, and the rest of this document.
 
 **2026-12-24, `fix-wire-harness-image`.** § Image pins said MinIO is pulled from `quay.io` at a digest
 that resolves. The tree now pins `versity/versitygw`. What was read to tell them apart: run

@@ -300,6 +300,8 @@ class DefaultUploadEngine(
             val prepared = try {
                 prepare(job)
             } catch (stopped: CancellationException) {
+                // It keeps a half made copy for the next worker, and there is none if the job ended meanwhile.
+                withContext(NonCancellable) { releaseIfOver(jobId) }
                 throw stopped
             } catch (error: Exception) {
                 // StorageReservationDenied no longer arrives here: SourcePreparation maps it to

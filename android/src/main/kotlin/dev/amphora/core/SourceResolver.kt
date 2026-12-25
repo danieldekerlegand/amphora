@@ -3,6 +3,7 @@ package dev.amphora.core
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.annotation.VisibleForTesting
 import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.SourceKind
 import dev.amphora.model.UploadJob
@@ -13,6 +14,7 @@ import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -111,7 +113,7 @@ class SourceResolver(
             open(job.copy(stagedPath = null)).use { Ready(null, maxOf(job.sizeBytes, it.channel.size())) }
         } catch (_: NonSeekableSourceException) {
             val earlier = storage.takeUnfinished(job.id)
-            val reservation = storage.reserve(job.id, maxOf(job.sizeBytes, earlier))
+            val reservation = storage.reserve(job.id, job.sizeBytes)
             try {
                 content.openStream(job.sourceUri).use { source ->
                     RandomAccessFile(reservation.file, "rw").use { target ->
@@ -140,12 +142,14 @@ class SourceResolver(
     /**
      * Stops when the worker does. A copy that ran on would hold the job's lease with nobody to finish it. What it
      * has by then is kept for the next worker: Android may give each ten minutes, and a long copy that started over
-     * every time would never be done. The [earlier] bytes are read past, the source having no other way there.
+     * every time would never be done. The first [earlier] bytes are there from such a worker. The source can only be
+     * read from its start, so they are compared on the way, and copied again from where it is no longer the same.
      */
     private suspend fun copy(
         source: InputStream, target: RandomAccessFile, earlier: Long, reservation: StorageGovernor.Reservation, storage: StorageGovernor,
     ): Long {
         val buffer = ByteArray(256 * 1024)
+        val there = ByteArray(buffer.size)
         var at = 0L
         var kept = earlier
         try {
@@ -153,14 +157,19 @@ class SourceResolver(
                 currentCoroutineContext().ensureActive()
                 val read = source.read(buffer)
                 if (read < 0) return at
-                val known = (kept - at).coerceIn(0, read.toLong()).toInt()
+                var known = (kept - at).coerceIn(0, read.toLong()).toInt()
+                if (known > 0) {
+                    target.seek(at)
+                    target.readFully(there, 0, known)
+                    if (ByteBuffer.wrap(there, 0, known) != ByteBuffer.wrap(buffer, 0, known)) { known = 0; kept = at }
+                }
                 if (known < read) {
                     target.seek(at + known)
                     target.write(buffer, known, read - known)
                 }
                 at += read
                 // Now and then, so that little is left to do in the seconds a stopped worker has.
-                if (at - kept >= FLUSH_EVERY) { flush(target.fd); kept = at }
+                if (at - kept >= flushEvery) { flush(target.fd); kept = at }
             }
         } catch (stopped: CancellationException) {
             target.setLength(maxOf(at, kept))
@@ -170,8 +179,8 @@ class SourceResolver(
         }
     }
 
-    private companion object {
-        const val FLUSH_EVERY = 256L * 1024 * 1024
+    companion object {
+        @VisibleForTesting internal var flushEvery = 256L * 1024 * 1024
     }
 
     data class Probe(val kind: SourceKind, val sizeBytes: Long, val fingerprint: String, val stamp: Long)

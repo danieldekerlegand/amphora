@@ -25,6 +25,9 @@ import dev.amphora.store.UploadDao
 import dev.amphora.store.UploadDatabase
 import dev.amphora.transport.TusTransport
 import dev.amphora.work.UploadWorker
+import java.nio.ByteBuffer
+import java.io.FileOutputStream
+import kotlinx.coroutines.CoroutineScope
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
@@ -245,25 +248,100 @@ class InvariantsTest {
     fun aStoppedCopyIsContinuedByTheNextWorker() = runBlocking {
         insertStaged()
         val half = content.size / 2
-        val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { slice() }
-        openStream = {
-            object : ByteArrayInputStream(content) {
-                override fun read(into: ByteArray, at: Int, length: Int): Int =
-                    super.read(into, at, half).also { running.cancel() }
-            }
-        }
-        running.join()
-        val kept = staged().single()
-        assertArrayEquals(content.copyOf(half), kept.readBytes())
+        val flushed = mutableListOf<Pair<String, Long>>()
+        onFlush = { flushed += staged().single().run { name to length() } }
+        sliceStoppedAfter(content, half)
+        assertArrayEquals(content.copyOf(half), staged().single().readBytes())
+        assertEquals("on disk before its name says that it is real", listOf("job.part" to half.toLong()), flushed)
 
-        // Told apart from the source, to see that they are not copied again.
-        kept.writeBytes(ByteArray(half) { 7 })
+        sliceStoppedAfter(content, 10)
+        assertArrayEquals("no worker loses what another copied", content.copyOf(half), staged().single().readBytes())
+
         openStream = { ByteArrayInputStream(content) }
         slice()
 
         assertEquals(UploadState.COMPLETED, state())
-        assertArrayEquals(ByteArray(half) { 7 } + content.copyOfRange(half, content.size), server.bytes)
+        assertArrayEquals(content, server.bytes)
         assertEquals(emptyList<File>(), staged())
+    }
+
+    /** An edit that keeps the size, which a provider need not report, or a power cut that left zeros. */
+    @Test
+    fun aCopyIsNeverMadeOfTwoVersionsOfItsSource() = runBlocking {
+        insertStaged()
+        val edited = content.copyOf().also { it[content.size / 4] = (it[content.size / 4] + 1).toByte() }
+        sliceStoppedAfter(content, content.size / 2)
+
+        sliceStoppedAfter(edited, content.size / 3)
+        assertArrayEquals("nothing of the old one is kept past the edit", edited.copyOf(content.size / 3), staged().single().readBytes())
+        openStream = { ByteArrayInputStream(edited) }
+        slice()
+
+        assertEquals(UploadState.COMPLETED, state())
+        assertArrayEquals(edited, server.bytes)
+    }
+
+    /** A cloud provider can take seconds to open a file, and nothing interrupts it. */
+    @Test
+    fun aCopyWhoseJobEndsAsItOpensLeavesNothing() = runBlocking {
+        for (removed in listOf(false, true)) {
+            val id = "job $removed"
+            insert(id, SourceKind.CONTENT_URI, "content://test/$id")
+            val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { engine.runSlice(id, "test:1", Long.MAX_VALUE, Long.MAX_VALUE) }
+            openStream = {
+                runBlocking { engine.cancel(id); if (removed) engine.remove(id) }
+                running.cancel()
+                ByteArrayInputStream(content)
+            }
+            running.join()
+            assertEquals("removed: $removed", emptyList<File>(), staged())
+        }
+    }
+
+    /** A stopped worker has seconds, which are not enough to write out gigabytes. */
+    @Test
+    fun aLongCopyIsFlushedOnTheWay() = runBlocking {
+        insertStaged()
+        val usual = SourceResolver.flushEvery
+        var flushes = 0
+        onFlush = { flushes++ }
+        openStream = {
+            object : ByteArrayInputStream(content) {
+                override fun read(into: ByteArray, at: Int, length: Int): Int = super.read(into, at, minOf(length, content.size / 10))
+            }
+        }
+        try {
+            SourceResolver.flushEvery = content.size / 4L
+            slice()
+        } finally {
+            SourceResolver.flushEvery = usual
+        }
+        assertEquals(UploadState.COMPLETED, state())
+        assertEquals("three times on the way, and at the end", 4, flushes)
+    }
+
+    /** The system gives the file its full length when it reserves the space. */
+    @Test
+    fun aCopyIsAsLongAsWhatWasCopied() = runBlocking {
+        storage = StorageGovernor(context, SpaceAllocator { fd, bytes ->
+            FileOutputStream(fd).channel.write(ByteBuffer.allocate(1), bytes + 9)
+        })
+        engine = engineOver(database.uploads())
+        insertStaged()
+        openStream = { ByteArrayInputStream(content) }
+        slice()
+        assertEquals(UploadState.COMPLETED, state())
+        assertArrayEquals(content, server.bytes)
+    }
+
+    private suspend fun CoroutineScope.sliceStoppedAfter(source: ByteArray, bytes: Int) {
+        val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { slice() }
+        openStream = {
+            object : ByteArrayInputStream(source) {
+                override fun read(into: ByteArray, at: Int, length: Int): Int = super.read(into, at, bytes).also { running.cancel() }
+            }
+        }
+        running.join()
     }
 
     /**

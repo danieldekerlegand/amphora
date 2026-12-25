@@ -69,13 +69,24 @@ sampler=$!
 "$binary" native-pause "$endpoint" "$source_file" "$work/pause.db"
 stored_matches 'paused and resumed'
 
-set +e
-"$binary" native-die "$endpoint" "$source_file" "$work/die.db"
-status=$?
-set -e
-[[ $status == 137 ]] || { echo "native-die exited $status; expected 137 (SIGKILL)" >&2; exit 1; }
-"$binary" native-relaunch "$endpoint" "$source_file" "$work/die.db"
+dies_and_relaunches() { # <path>
+  set +e
+  "$binary" "$1-die" "$endpoint" "$source_file" "$work/$1.db"
+  status=$?
+  set -e
+  [[ $status == 137 ]] || { echo "$1-die exited $status; expected 137 (SIGKILL)" >&2; exit 1; }
+  "$binary" "$1-relaunch" "$endpoint" "$source_file" "$work/$1.db"
+}
+dies_and_relaunches native
 stored_matches 'killed and relaunched'
 
-# And the path below iOS 17, which speaks tus 1.0, through a death of its own.
+# The path below iOS 17. A background session there can only send a whole file, so it is allowed the remainder of an
+# interrupted upload as one.
+kill "$sampler"; wait "$sampler" 2>/dev/null || true; sampler=""
+: >"$work/staged"
+dies_and_relaunches tus10
+stored_matches 'below iOS 17, killed and relaunched'
+[[ -z $(find "$staging" -type f 2>/dev/null) ]] || { echo "a remainder was left behind" >&2; exit 1; }
+
+# And tus 1.0 itself, one request at a time, with the disk measured.
 TUSD_DATA="$work/data" TUSD_ENDPOINT="$endpoint" "$root/integration/tusd/swift-wire.sh"

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T10:34:26+00:00",
+  "updated": "2026-12-25T10:48:24+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -543,7 +543,16 @@
       "status": "in-progress",
       "category": "unblock",
       "source": "ROADMAP Phase 3",
-      "note": "Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared."
+      "note": "Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 30 (153035e): kills the protocol client, not the engine below iOS 17"
+        }
+      ]
     },
     {
       "wave": 4,
@@ -552,7 +561,16 @@
       "status": "in-progress",
       "category": "unblock",
       "source": "ROADMAP Phase 3",
-      "note": "Done when: a weekly workflow resolves every image integration/tusd pins, and shows in the same run that a digest that is gone, and one that is missing, turn it red."
+      "note": "Done when: a weekly workflow resolves every image integration/tusd pins, and shows in the same run that a digest that is gone, and one that is missing, turn it red.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        }
+      ]
     },
     {
       "wave": 4,
@@ -561,7 +579,16 @@
       "status": "in-progress",
       "category": "feature",
       "source": "StorageGovernor.kt:97",
-      "note": "Done when: ACTION_DEVICE_STORAGE_OK makes jobs blocked for space look at once, the poll stays, and a test sends the broadcast. Device behaviour stays unverified."
+      "note": "Done when: ACTION_DEVICE_STORAGE_OK makes jobs blocked for space look at once, the poll stays, and a test sends the broadcast. Device behaviour stays unverified.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        }
+      ]
     },
     {
       "wave": 5,
@@ -2281,6 +2308,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 29 (0a7c65d): the second look is canceled with its worker"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2313,6 +2347,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 29 (0a7c65d): recovery's check of an impossible offset has no test"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2331,6 +2372,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2341,7 +2389,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 16, finding 10, by reading",
-      "note": "Done when: a worker stopped in the middle of a copy leaves what it has for the next, which copies only the rest; a copy cut short by a power loss is never taken for a whole one; tested."
+      "note": "Done when: a worker stopped in the middle of a copy leaves what it has for the next, which copies only the rest; a copy cut short by a power loss is never taken for a whole one; tested.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 4,
+          "blockers": 0,
+          "majors": 3,
+          "note": "Critic round 30 (153035e): splices two versions of a source; leaves a file behind a cancel; the flush is untested"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2479,6 +2536,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2511,6 +2575,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2576,6 +2647,13 @@
           "blockers": 0,
           "majors": 2,
           "note": "Critic round 29 (0a7c65d): the main iOS case passes without its fix; hosts are not told that it then needs the app open"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2601,6 +2679,13 @@
           "blockers": 1,
           "majors": 2,
           "note": "Critic round 29 (0a7c65d): a URL can be taken over while its DELETE waits for a token; a failed registry write on iOS deletes a healthy upload"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): a failed read in heard() on iOS still deletes a remote; one line untested"
         }
       ]
     },
@@ -2626,6 +2711,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2644,6 +2736,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 29 (0a7c65d): the real-wire step has no watchdog"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     },
@@ -2662,6 +2761,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
         }
       ]
     }

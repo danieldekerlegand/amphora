@@ -44,6 +44,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -657,6 +658,18 @@ class UploadLifecycleTest {
         assertEquals(emptyList<UploadJob>(), uploader.jobs().first())
         assertEquals("the completed upload is not deleted", emptyList<String>(), server.requests.toList())
         assertEquals(emptyList<String>(), dao.strayRemotes())
+    }
+
+    /** Whatever kept the end of the job from deleting its copy, nobody would know of it afterwards. */
+    @Test
+    fun removingAJobTakesItsCopyAlong() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        uploader.cancel(id)
+        val copy = File(context.filesDir, "amphora/staging/$id.part").apply { parentFile!!.mkdirs(); writeText("x") }
+        uploader.remove(id)
+        assertFalse(copy.exists())
     }
 
     /** The row was what said that the file is wanted. Another job with its URL can end at any time after that. */

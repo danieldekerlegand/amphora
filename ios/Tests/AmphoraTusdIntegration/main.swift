@@ -32,17 +32,18 @@ struct AmphoraTusdIntegration {
         case "resume":         try await resume(uploadUrl: arg(args, 1), path: arg(args, 2))
         case "reject-version": try await rejectVersion(endpoint: arg(args, 1))
         case "terminate":      try await terminate(uploadUrl: arg(args, 1))
-        case "native-pause", "native-die", "native-relaunch":
+        case "native-pause", "native-die", "native-relaunch", "tus10-die", "tus10-relaunch":
             try await native(args[0], endpoint: arg(args, 1), path: arg(args, 2), registry: arg(args, 3))
         case nil:              try await singleProcess()
         case let other?:       fatal("unknown phase '\(other)'")
         }
     }
 
-    // MARK: - the iOS 17+ path, whole
+    // MARK: - both iOS paths, whole
 
     /// The production engine, registry, session layer and transport, interrupted. Driven by
-    /// integration/tusd/native-wire.sh, which compares the bytes tusd ends up with.
+    /// integration/tusd/native-wire.sh, which compares the bytes tusd ends up with. `native` is the path from
+    /// iOS 17 on, `tus10` the one below it.
     ///
     /// One thing is not production: the session is an ordinary one, because a command-line process
     /// cannot own a background session. So this says nothing about suspension or relaunch by the system.
@@ -51,9 +52,17 @@ struct AmphoraTusdIntegration {
         let sink = Sink()
         let session = BackgroundSessionManager(
             events: sink, progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral)
-        let storage = StorageGovernor()
-        let dialect = RufhDialect(), control = ControlPlaneClient(dialect: RufhDialect())
-        let transport = NativeResumableTransport(session: session, dialect: dialect, control: control)
+        // What the governor asks by default, a virtual machine may answer with nothing.
+        let storage = StorageGovernor(capacityProvider: {
+            let disk = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
+            return (disk?[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
+        })
+        let below17 = phase.hasPrefix("tus10")
+        let dialect: any WireDialect = below17 ? Tus10Dialect() : RufhDialect()
+        let control = ControlPlaneClient(dialect: dialect)
+        let transport: any UploadTransport = below17
+            ? TUSKitTransport(session: session, storage: storage, dialect: dialect, control: control)
+            : NativeResumableTransport(session: session, dialect: dialect, control: control)
         let engine = DefaultUploadEngine(
             store: store, sessionManager: session, transport: transport, storage: storage,
             network: NetworkGovernor(initialStatus: .unrestricted), sources: SourceResolver(storage: storage),
@@ -68,10 +77,10 @@ struct AmphoraTusdIntegration {
                 try await Task.sleep(nanoseconds: 10_000_000)
             }
             let last = try await job()
-            fatal("no \(what) after 40 s: \(last.state) \(last.errorDetail ?? "")")
+            fatal("no \(what) after 40 s: \(last.state) \(last.blockReason?.rawValue ?? "") \(last.errorDetail ?? "")")
         }
 
-        if phase == "native-relaunch" {
+        if phase.hasSuffix("relaunch") {
             let left = try await job()
             expect(left.state == .uploading, "the killed process left \(left.state)")
             let offset = try await control.head(uploadUrl: left.uploadUrl!).offset
@@ -89,8 +98,9 @@ struct AmphoraTusdIntegration {
         request.metadata = ["filename": "Ünïcode name.bin"]
         _ = try await engine.enqueue(request)
         let started = try await wait("upload URL") { $0.uploadUrl != nil }
-        try await Task.sleep(nanoseconds: 50_000_000)
-        if phase == "native-die" {
+        // Below iOS 17 the URL is there before the first byte is sent.
+        try await Task.sleep(nanoseconds: below17 ? 200_000_000 : 50_000_000)
+        if phase.hasSuffix("die") {
             kill(getpid(), SIGKILL)
         }
         await engine.pause(id: started.id)

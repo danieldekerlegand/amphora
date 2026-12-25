@@ -592,7 +592,12 @@ extension DefaultUploadEngine: UploadEventSink {
     }
 
     private func heard(_ jobId: String, _ task: Int?, _ event: UploadEvent) async {
-        let known = try? await store.get(id: jobId)
+        let known: UploadJob?
+        do { known = try await store.get(id: jobId) } catch {
+            // Not the same as a job that is gone. Its remote stays.
+            log.error("\(jobId) could not be read, so \(String(describing: event)) is lost: \(String(describing: error))")
+            return
+        }
         guard let job = known, Self.isCurrent(task, job) else {
             // Nobody else will ever know of it.
             if case let .remoteCreated(url, _) = event, url != known?.uploadUrl { await deleteStray(url) }
