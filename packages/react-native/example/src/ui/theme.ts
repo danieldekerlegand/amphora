@@ -4,14 +4,14 @@ const light = {
   page: '#F6F2EE', card: '#FFFFFF', sunken: '#EFE8E1', line: '#E4DBD2',
   text: '#221C18', quiet: '#6B5F56',
   accent: '#B0452A', onAccent: '#FFFFFF', tint: '#F7E4DC',
-  good: '#2E6F4E', goodTint: '#E0EFE6', wait: '#835A12', waitTint: '#F6EAD0', bad: '#B3261E', badTint: '#FAE3E1',
+  good: '#2E6F4E', goodTint: '#E0EFE6', wait: '#835A12', waitTint: '#F6EAD0', bad: '#A8123E', badTint: '#FBE2E8',
   shade: 'rgba(34, 28, 24, 0.06)',
 };
 const dark: typeof light = {
   page: '#13100E', card: '#2A231F', sunken: '#3A312B', line: '#463B34',
   text: '#F5EFEA', quiet: '#B0A298',
   accent: '#F0906F', onAccent: '#2A0F07', tint: '#43261C',
-  good: '#7CC9A0', goodTint: '#1D3529', wait: '#E3B75E', waitTint: '#3A2D12', bad: '#FF9A90', badTint: '#451F1C',
+  good: '#7CC9A0', goodTint: '#1D3529', wait: '#E3B75E', waitTint: '#3A2D12', bad: '#FF9DB2', badTint: '#47202B',
   shade: 'transparent',
 };
 export type Theme = typeof light;

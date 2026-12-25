@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { AccessibilityInfo, Animated, Easing } from 'react-native';
 import Svg, { ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
 import { tintOf, type Theme, type Tone } from './theme';
 
@@ -9,8 +10,24 @@ const bottom = 185;
 const stopper = 'M48 11V6Q48 3 51 3H69Q72 3 72 6V11Z';
 const crack = 'M69 58L58 80L71 98L55 121L64 140';
 
+const MovingG = Animated.createAnimatedComponent(G);
+
 /** The library's own jar, as full as the upload is, closed once all of it has arrived, and cracked if it failed. */
-export function Vessel({ share, tone, theme, height }: { share: number; tone: Tone; theme: Theme; height: number }) {
+export function Vessel({ share, tone, theme, height, closing = false }: {
+  share: number; tone: Tone; theme: Theme; height: number;
+  /** Show the stopper going in when it is full, for whoever does not want less motion. */
+  closing?: boolean;
+}) {
+  const full = share >= 1;
+  const drop = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!full || !closing) return;
+    AccessibilityInfo.isReduceMotionEnabled().then((less) => {
+      if (less) return;
+      drop.setValue(-34);
+      Animated.timing(drop, { toValue: 0, duration: 520, delay: 180, easing: Easing.bounce, useNativeDriver: false }).start();
+    }, () => undefined);
+  }, [full, closing, drop]);
   const color = theme[tone];
   const level = share >= 1 ? 12 : bottom - share * (bottom - top);
   return (
@@ -28,7 +45,7 @@ export function Vessel({ share, tone, theme, height }: { share: number; tone: To
       <Path d={body} stroke={color} strokeWidth={3.5} strokeLinejoin="round" fill="none" />
       {share >= 1 && (
         <>
-          <Path d={stopper} fill={color} />
+          <MovingG y={drop}><Path d={stopper} fill={color} /></MovingG>
           <Path d="M46 14.5H74M44 106L55 117L77 93" stroke={theme.card} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </>
       )}

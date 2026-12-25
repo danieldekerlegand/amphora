@@ -16,7 +16,7 @@ const stop = addListener((event) => {
 const id = await enqueue({ sourceUri, endpoint: 'https://example.com/files/', contentType: 'video/mp4' });
 ```
 
-`src/types.ts` has the whole surface. `pause`, `resume`, `cancel` and `retry` take an id, and work on a job this
+`src/types.ts` has the whole surface. `pause`, `resume`, `cancel`, `retry`, `allowMobileData` and `remove` take an id, and work on a job this
 run of the app has never seen. A request that is malformed is refused with the code `E_REQUEST`, anything else
 that goes wrong with `E_AMPHORA`. Events that happen while JavaScript is not running are not replayed; call
 `getJobs()` when it is back.

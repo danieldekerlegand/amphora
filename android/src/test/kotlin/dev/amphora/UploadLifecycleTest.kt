@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkInfo
+import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -14,8 +15,10 @@ import android.app.ForegroundServiceStartNotAllowedException
 import dev.amphora.model.BlockReason
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.amphora.core.EventEmitter
+import dev.amphora.governor.NetworkPolicy
 import dev.amphora.model.ErrorClass
 import dev.amphora.model.SourceKind
+import dev.amphora.model.UploadEvent
 import dev.amphora.model.UploadJob
 import dev.amphora.model.UploadState
 import dev.amphora.work.SliceOutcome
@@ -28,6 +31,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +41,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -469,6 +474,75 @@ class UploadLifecycleTest {
         withTimeoutOrNull(5_000) { while (uploader.job(id)!!.state == UploadState.BLOCKED) delay(5) }
         assertNotEquals(UploadState.BLOCKED, uploader.job(id)!!.state)
         assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+    }
+
+    /** The network here counts as mobile data. */
+    @Test
+    fun anUploadAllowedMobileDataStopsWaitingForWifi() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val queued = { id: String -> WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get().single { !it.state.isFinished } }
+        val request = request().copy(networkPolicy = NetworkPolicy.UNMETERED_ONLY)
+        val id = uploader.enqueue(request)
+        val other = uploader.enqueue(request.copy(requiresCharging = true))
+        val before = queued(other)
+        runWorkersUntil(id) { it.state == UploadState.BLOCKED }
+        assertEquals(BlockReason.NETWORK_DISALLOWED, uploader.job(id)!!.blockReason)
+
+        uploader.allowMobileData(id)
+        uploader.allowMobileData(other)
+
+        assertEquals("looks at once", 0, queued(id).initialDelayMillis)
+        assertEquals(NetworkType.CONNECTED, queued(id).constraints.requiredNetworkType)
+        assertEquals("keeps its place", before.id, queued(other).id)
+        assertEquals(NetworkType.CONNECTED, queued(other).constraints.requiredNetworkType)
+        assertTrue("and the rest of its policy", queued(other).constraints.requiresCharging())
+        assertEquals(UploadState.COMPLETED, runWorkersUntil(id) { it.state == UploadState.COMPLETED }.state)
+    }
+
+    @Test
+    fun removingAJobLeavesNothingOfItButACompletedUpload() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        val dao = AmphoraGraph.of(context).dao
+        uploader.ready()
+        // This server gives every upload the same URL, as one does that names it after its file.
+        server.failDeletesWith = 503
+        val canceled = uploader.enqueue(request())
+        server.acceptAtMost = 100_000
+        runWorkersUntil(canceled) { it.serverOffset > 0 }
+        uploader.remove(canceled)
+        assertNotNull("not over", uploader.job(canceled))
+        uploader.cancel(canceled)
+        server.acceptAtMost = Int.MAX_VALUE
+        val completed = uploader.enqueue(request())
+        runWorkersUntil(completed) { it.state == UploadState.COMPLETED }
+        server.failDeletesWith = null
+        server.requests.clear()
+
+        uploader.remove(completed)
+        uploader.remove(canceled)
+
+        assertEquals(emptyList<UploadJob>(), uploader.jobs().first())
+        assertEquals("the completed upload is not deleted", emptyList<String>(), server.requests.toList())
+        assertEquals(emptyList<String>(), dao.strayRemotes())
+    }
+
+    @Test
+    fun whatARemovedJobLeavesOnTheServerIsDeleted() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        val graph = AmphoraGraph.of(context)
+        uploader.ready()
+        server.alwaysFailPatchesWith = 400
+        val failed = uploader.enqueue(request())
+        runWorkersUntil(failed) { it.state == UploadState.FAILED }
+        server.failDeletesWith = 503
+
+        uploader.remove(failed)
+
+        assertEquals("asked again at the next launch", listOf(server.endpoint + "one"), graph.dao.strayRemotes())
+        graph.dao.forgetStray(server.endpoint + "one")
+        graph.engine.dispatch(failed, UploadEvent.RemoteCreated(server.endpoint + "late", null))
+        assertEquals("and one the server was still making", listOf(server.endpoint + "late"), graph.dao.strayRemotes())
     }
 
     /** Once the server has every byte the source has done its work, and losing it must not lose the upload. */

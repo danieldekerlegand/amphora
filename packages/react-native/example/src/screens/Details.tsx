@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import type { UploadJob } from '@amphora/react-native';
 import { reportOf } from '../report';
 import type { Uploads } from '../useUploads';
@@ -15,21 +15,24 @@ const main = {
   retry: { label: 'Try again', icon: 'retry', look: 'main' },
 } as const;
 
-export function Details({ job, uploads, onRenew, onClose }: {
-  job: UploadJob; uploads: Uploads; onRenew: (job: UploadJob) => void; onClose: () => void;
+export function Details({ job, uploads, onRenew, onAdd, onClose }: {
+  job: UploadJob; uploads: Uploads; onRenew: (job: UploadJob) => void; onAdd: () => void; onClose: () => void;
 }) {
   const theme = useTheme();
   const { now, run } = uploads;
-  const told = tell(job, now);
+  const told = tell(job, now, uploads.conditions);
+  const done = job.state === 'COMPLETED';
   const speed = uploads.speeds[job.id];
   const history = uploads.heard.filter(({ event }) => event.type === 'stateChanged' && event.job.id === job.id);
   const facts: [string, string][] = [
-    ['Sent', `${size(job.bytesTransferred)} of ${size(job.sizeBytes)}`],
+    ...(done ? [] : [['Sent', `${size(job.bytesTransferred)} of ${size(job.sizeBytes)}`]] as [string, string][]),
     ...(job.state === 'UPLOADING' && speed ? [['Speed', `${size(speed)}/s`]] as [string, string][] : []),
     ['Added', clock(job.createdAt)],
     ...(job.completedAt ? [['Finished', clock(job.completedAt)]] as [string, string][] : []),
   ];
   const left = job.state === 'UPLOADING' && speed ? ` · ${timeLeft((job.sizeBytes - job.bytesTransferred) / speed)} left` : '';
+  const lost = history.filter(({ event }) => 'job' in event && event.job.state === 'RETRY_WAIT').length;
+  const proud = lost > 0 ? ` It lost the connection ${lost === 1 ? 'once' : `${lost} times`}, and carried on each time.` : '';
   const askToCancel = () => Alert.alert(`Cancel “${nameOf(job)}”?`, 'What was sent so far is deleted from the server. The file on your phone stays.', [
     { text: 'Keep uploading', style: 'cancel' },
     { text: 'Cancel upload', style: 'destructive', onPress: () => { run('cancel', job.id); onClose(); } },
@@ -38,18 +41,23 @@ export function Details({ job, uploads, onRenew, onClose }: {
     <Sheet onClose={onClose}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <Vessel share={fraction(job)} tone={told.tone} theme={theme} height={176} />
-          {(told.group !== 'attention' || job.bytesTransferred > 0) && <Label kind="title">{`${percent(job)}%`}</Label>}
+          <Vessel share={fraction(job)} tone={told.tone} theme={theme} height={176} closing />
+          {done ? <Label kind="title">Uploaded</Label> : (told.group !== 'attention' || job.bytesTransferred > 0) && <Label kind="title">{`${percent(job)}%`}</Label>}
           <Label kind="heading" style={styles.centered}>{nameOf(job)}</Label>
-          <Label color={told.tone === 'accent' ? 'quiet' : told.tone} kind="strong" style={styles.centered}>{told.short}{left}</Label>
-          <Label color="quiet" style={styles.centered}>{told.long}</Label>
+          {!done && <Label color={told.tone === 'accent' ? 'quiet' : told.tone} kind="strong" style={styles.centered}>{told.short}{left}</Label>}
+          <Label color="quiet" style={styles.centered}>{told.long}{done && proud ? `.${proud}` : ''}</Label>
         </View>
-        {(told.main || told.renew || told.canCancel) && (
+        {(told.main || told.renew || told.canCancel || told.canRemove) && (
           <View style={styles.actions}>
             {told.renew && !isRenewed(job, uploads.jobs ?? [])
               && <Button label={told.renew === 'choose' ? 'Choose it again' : 'Upload again'} icon={told.renew === 'choose' ? 'file' : 'retry'} onPress={() => { onClose(); onRenew(job); }} />}
+            {told.way === 'mobile' && <Button label={`Use mobile data (${size(job.sizeBytes - job.bytesTransferred)})`} icon="cell" onPress={() => run('allowMobileData', job.id)} />}
+            {told.way === 'space' && Platform.OS === 'android'
+              && <Button label="Free up space" icon="disk" onPress={() => { Linking.sendIntent('android.settings.INTERNAL_STORAGE_SETTINGS').catch(() => undefined); }} />}
+            {done && <Button label="Upload another" icon="add" onPress={() => { onClose(); onAdd(); }} />}
             {told.main && <Button {...main[told.main]} onPress={() => run(told.main!, job.id)} />}
             {told.canCancel && <Button label="Cancel upload" look="plain-bad" onPress={askToCancel} />}
+            {told.canRemove && <Button label="Remove from list" look="plain" onPress={() => { run('remove', job.id); onClose(); }} />}
           </View>
         )}
         <Card>
@@ -65,7 +73,7 @@ export function Details({ job, uploads, onRenew, onClose }: {
         </Card>
         {history.length > 0 && (
           <View style={styles.history}>
-            <Label kind="smallStrong" color="quiet" accessibilityRole="header" style={styles.indent}>Activity since you opened the app</Label>
+            <Label kind="smallStrong" color="quiet" accessibilityRole="header" style={styles.indent}>Activity</Label>
             <Card>
               {history.map(({ at, event }, index) => 'job' in event && (
                 <View key={`${at} ${index}`}>
@@ -79,7 +87,7 @@ export function Details({ job, uploads, onRenew, onClose }: {
             </Card>
           </View>
         )}
-        <Button label="Share a test report" icon="share" look="soft" onPress={() => { Share.share({ message: reportOf(job, uploads) }).catch(() => undefined); }} />
+        <Button label="Share details" icon="share" look="plain" onPress={() => { Share.share({ message: reportOf(job, uploads) }).catch(() => undefined); }} />
       </ScrollView>
     </Sheet>
   );

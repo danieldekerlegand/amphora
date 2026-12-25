@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  addListener, cancel, getConditions, getJobs, pause, restoreUploads, resume, retry,
+  addListener, allowMobileData, cancel, getConditions, getJobs, pause, remove, restoreUploads, resume, retry,
   type AmphoraEvent, type Conditions, type ReadyReport, type UploadJob,
 } from '@amphora/react-native';
 import type { Command } from './ui/words';
@@ -21,7 +21,7 @@ export interface Uploads {
   run: (command: Command, id: string) => void;
 }
 
-const commands = { pause, resume, retry, cancel };
+const commands = { pause, resume, retry, cancel, allowMobileData, remove };
 
 /** Shows what the native side says, and passes taps on to it. It decides nothing. */
 export function useUploads(): Uploads {
@@ -73,6 +73,11 @@ export function useUploads(): Uploads {
     return () => { unsubscribe(); clearInterval(timer); state.remove(); };
   }, [failed]);
 
-  const run = useCallback((command: Command, id: string) => { commands[command](id).then(() => setProblem(null), failed); }, [failed]);
+  const run = useCallback((command: Command, id: string) => {
+    commands[command](id).then(() => {
+      setProblem(null);
+      if (command === 'remove') setJobs((all) => all && all.filter((job) => job.id !== id)); // no event says so
+    }, failed);
+  }, [failed]);
   return { jobs, conditions, report, speeds, heard, problem, now, run };
 }

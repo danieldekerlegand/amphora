@@ -71,6 +71,14 @@ public final class AmphoraReactNative: NSObject {
         answer(resolve, reject) { await $0.retry(id: id); return nil }
     }
 
+    @objc public static func allowMobileData(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
+        answer(resolve, reject) { await $0.allowMobileData(id: id); return nil }
+    }
+
+    @objc public static func remove(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
+        answer(resolve, reject) { await $0.remove(id: id); return nil }
+    }
+
     @objc public static func job(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
         answer(resolve, reject) { try await $0.job(id: id).map(js) }
     }

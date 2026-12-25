@@ -60,6 +60,15 @@ class AmphoraUploader internal constructor(
 
     suspend fun retry(id: String) = engine.retry(id)
 
+    /** From now on this upload may use mobile data too. One that waits for Wi-Fi goes on at once. */
+    suspend fun allowMobileData(id: String) = engine.allowMobileData(id)
+
+    /**
+     * Take an upload that is over off [jobs]: completed, failed, expired or canceled. Any other stays. What a
+     * completed one left on the server stays too; what the others left is deleted. No event follows.
+     */
+    suspend fun remove(id: String) = engine.remove(id)
+
     companion object {
         fun get(context: Context): AmphoraUploader = AmphoraGraph.of(context).uploader
 

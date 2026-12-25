@@ -35,6 +35,10 @@ public protocol UploadStore: Sendable {
     /// when there is no such row.
     func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition?
 
+    /// Take away the row of a job that is over, and remember the remote it leaves behind, both or neither. Returns
+    /// nil, having done nothing, for any other job.
+    func remove(id: String) async throws -> UploadJob?
+
     /// Compare-and-set. Returns false when another runner holds the lease.
     func tryAcquireLease(id: String, token: String, expiresAt: Date, now: Date) async throws -> Bool
     func releaseLease(id: String, token: String) async throws

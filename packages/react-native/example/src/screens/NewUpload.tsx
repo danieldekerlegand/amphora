@@ -8,7 +8,7 @@ import { Sheet } from '../ui/Sheet';
 import { space, type, useTheme } from '../ui/theme';
 import { size } from '../ui/words';
 
-/** Who that is, for a person. The address itself is under it. */
+/** Who that is, for a person. The address itself is behind "Change". */
 function serverName(address: string): string {
   const host = /^https?:\/\/([^\s/:]+)/.exec(address)?.[1] ?? address;
   return ['10.0.2.2', 'localhost', '127.0.0.1'].includes(host) ? 'Your own computer' : host;
@@ -23,8 +23,9 @@ export function NewUpload({ file, server, network, onServer, onClose }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const metered = network === 'METERED' || network === 'LOW_DATA';
   const waits = network === 'UNAVAILABLE' ? 'You are offline. It starts by itself when you are back.'
-    : wifiOnly && (network === 'METERED' || network === 'LOW_DATA') ? 'You are on mobile data now. It starts by itself on Wi-Fi.' : null;
+    : wifiOnly && metered ? 'You are on mobile data now. It starts by itself on Wi-Fi.' : null;
   const valid = /^https?:\/\/[^\s/]+/.test(server);
   const start = () => {
     setBusy(true);
@@ -47,10 +48,10 @@ export function NewUpload({ file, server, network, onServer, onClose }: {
         </Card>
         <View style={styles.group}>
           <Card>
-            <Choice title="Only on Wi-Fi" detail="Saves your mobile data" value={wifiOnly} onChange={setWifiOnly} />
+            <Choice title="Only on Wi-Fi" detail={wifiOnly && waits ? waits : metered && file.size ? `Uses ${size(file.size)} of your mobile data` : 'Saves your mobile data'} warns={(wifiOnly && waits !== null) || metered} value={wifiOnly} onChange={setWifiOnly} />
             {Platform.OS !== 'ios' && <><Line inset={space.l} /><Choice title="Only while charging" detail="Saves your battery" value={charging} onChange={setCharging} /></>}
           </Card>
-          {waits && <Label kind="small" color="wait" style={styles.indent}>{waits}</Label>}
+          {waits && !wifiOnly && <Label kind="small" color="wait" style={styles.indent}>{waits}</Label>}
         </View>
         <View style={styles.group}>
           <Label kind="smallStrong" color="quiet" style={styles.indent}>Sending to</Label>
@@ -59,7 +60,6 @@ export function NewUpload({ file, server, network, onServer, onClose }: {
               <View style={styles.choice}>
                 <View style={styles.words}>
                   <Label kind="strong" numberOfLines={1}>{serverName(server)}</Label>
-                  <Label kind="small" color="quiet" numberOfLines={1} ellipsizeMode="middle">{server}</Label>
                 </View>
                 <SmallButton label="Change" name="Change the server" onPress={() => setEditing(true)} />
               </View>
@@ -80,12 +80,12 @@ export function NewUpload({ file, server, network, onServer, onClose }: {
   );
 }
 
-function Choice({ title, detail, value, onChange }: { title: string; detail: string; value: boolean; onChange: (on: boolean) => void }) {
+function Choice({ title, detail, warns = false, value, onChange }: { title: string; detail: string; warns?: boolean; value: boolean; onChange: (on: boolean) => void }) {
   const theme = useTheme();
   const words = (
     <View style={styles.words}>
       <Label kind="strong">{title}</Label>
-      <Label kind="small" color="quiet">{detail}</Label>
+      <Label kind="small" color={warns ? 'wait' : 'quiet'}>{detail}</Label>
     </View>
   );
   if (Platform.OS === 'ios') return (

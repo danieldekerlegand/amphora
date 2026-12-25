@@ -25,6 +25,8 @@ export interface Spec extends TurboModule {
   /** Valid for a job this process has never seen running. */
   cancel(id: string): Promise<void>;
   retry(id: string): Promise<void>;
+  allowMobileData(id: string): Promise<void>;
+  remove(id: string): Promise<void>;
 
   getJob(id: string): Promise<Object | null>;
   getJobs(): Promise<Object[]>;

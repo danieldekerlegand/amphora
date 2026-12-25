@@ -120,6 +120,23 @@ public actor DefaultUploadEngine: UploadEngine {
     public func cancel(id: String) async { await dispatch(jobId: id, event: .cancel) }
     public func retry(id: String) async { await dispatch(jobId: id, event: .retry) }
 
+    public func allowMobileData(id: String) async {
+        try? await store.update(id: id) { $0.policy.allowsExpensiveNetwork = true }
+        if let job = try? await store.get(id: id), job.state == .blocked { await reevaluateGates(job) }
+    }
+
+    public func remove(id: String) async {
+        guard let job = try? await store.remove(id: id) else { return }
+        await releaseIfOver(id)
+        if let url = job.remoteLeftBehind { await deleteStray(url) }
+    }
+
+    /// Listed first, so that a later launch asks again if this does not reach the server.
+    private func deleteStray(_ uploadUrl: String) async {
+        try? await store.addStray(uploadUrl)
+        if await transport.deleteUnlessNamed(in: store, uploadUrl) { try? await store.forgetStray(uploadUrl) }
+    }
+
     // MARK: - The reduce loop
     //
     // The store does the read, the reduction and the write in one step. This actor could not: it is
@@ -135,6 +152,10 @@ public actor DefaultUploadEngine: UploadEngine {
                 log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
             }
             return transition
+        }
+        if transition == nil, case let .remoteCreated(url, _) = event {
+            // Canceled and removed while the server was making it: this is the only word of it.
+            await deleteStray(url)
         }
         guard let transition, !transition.effects.isEmpty else { return }
 
@@ -521,13 +542,10 @@ extension DefaultUploadEngine: UploadEventSink {
     }
 
     private func heard(_ jobId: String, _ task: Int?, _ event: UploadEvent) async {
-        guard let job = try? await store.get(id: jobId) else { return }
-        guard Self.isCurrent(task, job) else {
+        let known = try? await store.get(id: jobId)
+        guard let job = known, Self.isCurrent(task, job) else {
             // Nobody else will ever know of it.
-            if case let .remoteCreated(url, _) = event, url != job.uploadUrl {
-                try? await store.addStray(url)
-                if await transport.deleteUnlessNamed(in: store, url) { try? await store.forgetStray(url) }
-            }
+            if case let .remoteCreated(url, _) = event, url != known?.uploadUrl { await deleteStray(url) }
             return
         }
         switch event {

@@ -74,6 +74,11 @@ moment the server hands it out until the row has recorded it, a `DELETE` for the
 on both stores, called by nothing on a timer yet. "Did my video actually upload last Tuesday?" is a
 real question, and a registry that forgets successes cannot answer it.
 
+**A host may remove a job that is over**: `remove(id)`, for one that is completed, failed, expired or canceled. The
+file of a completed upload stays on the server, and no other row may name its URL from then on. That matters with a
+server that names uploads after their files, where an earlier canceled job can hold the same URL and would have it
+deleted. What any other job left there is listed as a stray in the same transaction, then deleted.
+
 ### Specified here, implemented nowhere: the `upload_event` ring
 
 This document used to state, unqualified, that the schema carries "an append-only, size-bounded

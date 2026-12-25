@@ -70,6 +70,8 @@ class AmphoraModule(private val context: ReactApplicationContext) : NativeAmphor
     override fun resume(id: String, promise: Promise) = command(promise) { uploader.resume(id) }
     override fun cancel(id: String, promise: Promise) = command(promise) { uploader.cancel(id) }
     override fun retry(id: String, promise: Promise) = command(promise) { uploader.retry(id) }
+    override fun allowMobileData(id: String, promise: Promise) = command(promise) { uploader.allowMobileData(id) }
+    override fun remove(id: String, promise: Promise) = command(promise) { uploader.remove(id) }
 
     override fun getJob(id: String, promise: Promise) = answer(promise) {
         uploader.job(id)?.let { Arguments.makeNativeMap(it.toJs()) }

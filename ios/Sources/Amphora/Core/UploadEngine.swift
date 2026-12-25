@@ -12,6 +12,8 @@ public protocol UploadEngine: Actor {
     func resume(id: String) async
     func cancel(id: String) async
     func retry(id: String) async
+    func allowMobileData(id: String) async
+    func remove(id: String) async
 
     /// Feed an event through the machine, persist the new row, run the effects, emit to hosts.
     func dispatch(jobId: String, event: UploadEvent) async

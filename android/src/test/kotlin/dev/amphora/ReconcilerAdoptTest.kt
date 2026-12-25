@@ -186,6 +186,8 @@ class ReconcilerAdoptTest {
         override suspend fun resume(id: String) = error("not used by the reconciler")
         override suspend fun cancel(id: String) = error("not used by the reconciler")
         override suspend fun retry(id: String) = error("not used by the reconciler")
+        override suspend fun allowMobileData(id: String) = error("not used by the reconciler")
+        override suspend fun remove(id: String) = error("not used by the reconciler")
         override suspend fun flushOffset(jobId: String) = error("not used by the reconciler")
         override suspend fun runSlice(
             jobId: String, runnerToken: String, byteCeiling: Long, deadline: Long,

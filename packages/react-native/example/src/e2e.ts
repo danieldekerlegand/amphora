@@ -1,5 +1,5 @@
 import {
-  addListener, cancel, enqueue, getConditions, getJob, getJobs, pause, ready, resume, retry,
+  addListener, allowMobileData, cancel, enqueue, getConditions, getJob, getJobs, pause, ready, remove, resume, retry,
   type AmphoraEvent, type UploadJob, type UploadRequest,
 } from '@amphora/react-native';
 
@@ -40,6 +40,15 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     const ids = (await getJobs()).map((job) => job.id);
     check(ids.includes(id) && ids.includes(other), 'getJobs left one out');
     check((await getJob('no such job')) === null, 'a job from nowhere');
+
+    await allowMobileData(id); // over, so there is nothing for it to change
+    const last = await enqueue(request);
+    await remove(last); // not over, so it stays
+    check((await getJob(last)) !== null, 'an unfinished job was removed');
+    await cancel(last);
+    await until(async () => (await getJob(last))?.state === 'CANCELED');
+    await remove(last);
+    check((await getJob(last)) === null, 'a canceled job was not removed');
 
     const conditions = await getConditions();
     check(['METERED', 'UNMETERED'].includes(conditions.network) && conditions.freeBytes > done.sizeBytes, JSON.stringify(conditions));

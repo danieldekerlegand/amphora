@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T08:57:14+00:00",
+  "updated": "2026-12-25T09:06:42+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -646,6 +646,21 @@
           "blockers": 2,
           "majors": 7,
           "note": "Judge 1, Android only (0f806d7): queue 7, live 6, details 8, new 6, empty 8. The summary contradicts its own rows; the switch, the server field and the failed row need work."
+        },
+        {
+          "at": "2026-12-25T08:59:23+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 9,
+          "note": "Judge 2 (Android, 1b90db5), blind, preferred the new version: live 8, queue 7.5, details 8, new 8, empty 8.5, long 7, waiting 7.5, failed 8, done 7, loading 6. Stuck uploads need a way out, and finishing needs a moment."
+        }
+      ],
+      "shots": [
+        {
+          "before": ".github/roadmap/shots/host-app-wow/android-queue-light-1.jpg",
+          "after": ".github/roadmap/shots/host-app-wow/android-queue-light-2.jpg",
+          "caption": "Android queue, judge 1 to judge 2",
+          "at": "2026-12-25T08:59:23+00:00"
         }
       ]
     },
@@ -2402,9 +2417,19 @@
       "wave": 4,
       "id": "change-policy-in-flight",
       "title": "Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
-      "source": "Design judge 1 of the example app"
+      "source": "Design judge 1 of the example app",
+      "note": "Done when: a job waiting for Wi-Fi moves on mobile data as soon as the host allows it, on both ports and from JavaScript, and one already queued or retrying is not held to Wi-Fi by its old worker."
+    },
+    {
+      "wave": 4,
+      "id": "remove-finished-job",
+      "title": "A host cannot take a finished, failed or canceled upload off the list",
+      "status": "in-progress",
+      "category": "feature",
+      "source": "Design judge 2, major 3",
+      "note": "Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch."
     }
   ],
   "loops": [

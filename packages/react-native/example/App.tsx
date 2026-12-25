@@ -52,7 +52,7 @@ function Screens({ uploads, open, file }: { uploads: Uploads; open?: string; fil
     <SafeAreaProvider>
       <StatusBar barStyle={useColorScheme() === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
       <Queue uploads={uploads} onOpen={setOpenId} onAdd={add} onRenew={renew} />
-      {job && <Details job={job} uploads={uploads} onRenew={renew} onClose={() => setOpenId(null)} />}
+      {job && <Details job={job} uploads={uploads} onRenew={renew} onAdd={add} onClose={() => setOpenId(null)} />}
       {picked && <NewUpload file={picked} server={server} network={uploads.conditions?.network} onServer={setServer} onClose={() => setPicked(null)} />}
     </SafeAreaProvider>
   );

@@ -32,6 +32,15 @@ export const resume = (id: string) => NativeAmphora.resume(id);
 export const cancel = (id: string) => NativeAmphora.cancel(id);
 export const retry = (id: string) => NativeAmphora.retry(id);
 
+/** From now on this upload may use mobile data too. One that waits for Wi-Fi goes on at once. */
+export const allowMobileData = (id: string) => NativeAmphora.allowMobileData(id);
+
+/**
+ * Take an upload that is over off the list: completed, failed, expired or canceled. Any other stays. What a
+ * completed one left on the server stays too; what the others left is deleted. No event follows.
+ */
+export const remove = (id: string) => NativeAmphora.remove(id);
+
 export function getJob(id: string): Promise<UploadJob | null> {
   return NativeAmphora.getJob(id) as Promise<UploadJob | null>;
 }

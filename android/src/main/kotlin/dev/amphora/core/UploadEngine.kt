@@ -15,7 +15,6 @@ interface UploadEngine {
     /** Deletes the job's staged copy unless it still has a use for one. True if there was a copy to delete. */
     suspend fun releaseIfOver(jobId: String): Boolean
 
-
     suspend fun awaitReady(): ReconcileReport
 
     suspend fun enqueue(request: UploadRequest): String
@@ -23,6 +22,8 @@ interface UploadEngine {
     suspend fun resume(id: String)
     suspend fun cancel(id: String)
     suspend fun retry(id: String)
+    suspend fun allowMobileData(id: String)
+    suspend fun remove(id: String)
 
     /** Feed an event through the machine, persist the new row, run the effects, emit to hosts. */
     suspend fun dispatch(jobId: String, event: UploadEvent)

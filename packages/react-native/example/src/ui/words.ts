@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { Conditions, UploadJob } from '@amphora/react-native';
 import type { Tone } from './theme';
 
@@ -35,6 +36,16 @@ export function nameOf(job: UploadJob): string {
   try { return decodeURIComponent(last); } catch { return last; }
 }
 
+/** At most two lines of a row. Leaves out the middle, in whole words: the end is what tells takes and copies apart. */
+export function shorten(name: string, most = 46): string {
+  if (name.length <= most) return name;
+  const half = Math.floor((most - 2) / 2);
+  const start = name.slice(0, half);
+  const end = name.slice(-half);
+  const [left, right] = [start.lastIndexOf(' '), end.indexOf(' ')];
+  return `${left > half / 2 ? start.slice(0, left) : start} … ${right >= 0 && right < half / 2 ? end.slice(right + 1) : end}`;
+}
+
 export const fraction = (job: UploadJob) =>
   job.state === 'COMPLETED' ? 1 : job.sizeBytes > 0 ? Math.min(job.bytesTransferred / job.sizeBytes, 1) : 0;
 /** Never 100 before it is done. */
@@ -42,7 +53,7 @@ export const percent = (job: UploadJob) =>
   job.state === 'COMPLETED' ? 100 : Math.min(Math.floor(fraction(job) * 100), 99);
 
 export type Group = 'attention' | 'moving' | 'waiting' | 'paused' | 'finished';
-export type Command = 'pause' | 'resume' | 'retry' | 'cancel';
+export type Command = 'pause' | 'resume' | 'retry' | 'cancel' | 'allowMobileData' | 'remove';
 
 export interface Telling {
   group: Group;
@@ -51,20 +62,25 @@ export interface Telling {
   short: string;
   /** For the job's own page: what is going on, and whether anyone has to do something. */
   long: string;
-  main?: Exclude<Command, 'cancel'>;
+  main?: 'pause' | 'resume' | 'retry';
+  /** What the person can do about the thing it waits for. */
+  way?: 'mobile' | 'space';
+  /** Trying again as it is will most likely end the same way, so the row leads to the reason. */
+  explain?: boolean;
   /** The library is done with it. `again` is the same file once more, `choose` a file that has to be found first. */
   renew?: 'again' | 'choose';
   canCancel: boolean;
+  canRemove?: boolean;
 }
 
 /** A job in the words of the person whose file it is. */
-export function tell(job: UploadJob, now: number): Telling {
+export function tell(job: UploadJob, now: number, conditions?: Conditions | null): Telling {
   const waiting = (short: string, long: string): Telling =>
     ({ group: 'waiting', tone: 'wait', short, long, main: 'pause', canCancel: true });
   const moving = (short: string, long: string): Telling =>
     ({ group: 'moving', tone: 'accent', short, long, main: 'pause', canCancel: true });
   const stuck = (short: string, long: string): Telling =>
-    ({ group: 'attention', tone: 'bad', short, long, main: 'retry', canCancel: job.state !== 'FAILED' });
+    ({ group: 'attention', tone: 'bad', short, long, main: 'retry', canCancel: false, canRemove: true });
 
   switch (job.state) {
     case 'PENDING': return moving('Starting', 'It starts in a moment.');
@@ -84,26 +100,46 @@ export function tell(job: UploadJob, now: number): Telling {
         'The connection was lost. It continues from where it stopped, by itself.',
       );
     }
-    case 'BLOCKED': return waiting(...blocked(job.blockReason));
+    case 'BLOCKED': return {
+      ...waiting(...blocked(job, conditions)),
+      way: job.blockReason === 'NETWORK_DISALLOWED' && conditions?.network !== 'LOW_DATA' ? 'mobile'
+        : ['STORAGE_LOW', 'REMAINDER_STAGING_DENIED'].includes(job.blockReason ?? '') ? 'space' : undefined,
+    };
     case 'COMPLETED': return {
       group: 'finished', tone: 'good', short: `Uploaded ${when(job.completedAt ?? job.updatedAt, now)}`,
-      long: 'The whole file is on the server.', canCancel: false,
+      long: `${size(job.sizeBytes)}${job.completedAt ? ` in ${took(job.completedAt - job.createdAt)}` : ''}`, canCancel: false, canRemove: true,
     };
     case 'CANCELED': return {
-      group: 'finished', tone: 'quiet', short: 'Canceled', long: 'You canceled it. Nothing of it is kept on the server.', renew: 'again', canCancel: false,
+      group: 'finished', tone: 'quiet', short: 'Canceled', long: 'You canceled it. Nothing of it is kept on the server.', renew: 'again', canCancel: false, canRemove: true,
     };
     case 'EXPIRED': return stuck('The server let go of it', 'It took too long, and the server deleted what it had. Try again to send it from the start.');
     case 'FAILED': return job.errorClass === 'SOURCE_GONE'
-      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : stuck(...failed(job));
+      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : { ...stuck(...failed(job)), explain: job.errorClass !== 'TRANSIENT' };
   }
 }
 
-function blocked(reason: UploadJob['blockReason']): [string, string] {
-  switch (reason) {
+function took(milliseconds: number): string {
+  const seconds = Math.max(1, Math.round(milliseconds / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+}
+
+function blocked(job: UploadJob, conditions?: Conditions | null): [string, string] {
+  switch (job.blockReason) {
     case 'NETWORK_UNAVAILABLE': return ['Waiting for a connection', 'You are offline. It continues by itself when you are back.'];
     case 'NETWORK_DISALLOWED': return ['Waiting for Wi-Fi', 'Mobile data is not used for this file. It continues by itself on Wi-Fi.'];
     case 'STORAGE_LOW':
-    case 'REMAINDER_STAGING_DENIED': return ['Waiting for free space', 'This file needs some room on your phone while it uploads. Free some, and it continues by itself.'];
+    case 'REMAINDER_STAGING_DENIED': {
+      // What is copied is the whole file, or on iOS what is left of it.
+      const copy = job.blockReason === 'STORAGE_LOW' ? job.sizeBytes : job.sizeBytes - job.bytesTransferred;
+      // Amphora leaves an iPhone this much to live on.
+      const spare = Platform.OS === 'ios' ? 512 * 1024 * 1024 : 0;
+      const missing = conditions ? copy + spare - conditions.freeBytes : 0;
+      return missing > 0
+        ? [`Needs ${size(missing)} more`, `Your phone keeps a copy of this file while it uploads. Free about ${size(missing)}, and it continues by itself.`]
+        : ['Waiting for free space', 'Your phone keeps a copy of this file while it uploads. Free some space, and it continues by itself.'];
+    }
     case 'POWER_LOW': return ['Waiting for a charger', 'It continues by itself when your phone is charging.'];
     case 'FGS_QUOTA_EXHAUSTED': return ['Waiting for Android', 'Android limits uploads in the background to six hours a day. Open the app and it goes on.'];
     case 'CONCURRENCY_LIMIT':
@@ -113,12 +149,12 @@ function blocked(reason: UploadJob['blockReason']): [string, string] {
 
 function failed(job: UploadJob): [string, string] {
   switch (job.errorClass) {
-    case 'SOURCE_GONE': return ['The file is gone or was changed', 'It was moved, deleted or edited after you added it. Choose it again to upload it.'];
-    case 'AUTH': return ['The server refused you', 'You may have to sign in again. Then try once more.'];
+    case 'SOURCE_GONE': return ['File moved or changed', 'It was moved, deleted or edited after you added it. Choose it again to upload it.'];
+    case 'AUTH': return ['Sign-in needed', 'The server didn’t let you in. Your sign-in may have run out: sign in again, then try once more.'];
     case 'TRANSIENT': return ['Gave up after many tries', `It tried ${job.attemptCount} times. Check your connection and try again.`];
     case 'LOCAL': return ['Could not read the file', 'Something on your phone got in the way. Try again.'];
-    case 'PROTOCOL_VERSION': return ['This server is not supported', 'It does not speak the version this app needs. Check the address.'];
-    default: return ['The server did not accept it', 'It turned the file down. Check the address, then try again.'];
+    case 'PROTOCOL_VERSION': return ['This server can’t take uploads', 'It does not work with this app. Check that the address is right.'];
+    default: return ['The server didn’t accept this file', 'It may be too big or of a kind the server does not take. Check the server, then try again.'];
   }
 }
 

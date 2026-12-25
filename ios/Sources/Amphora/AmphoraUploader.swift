@@ -127,6 +127,14 @@ public actor AmphoraUploader {
     /// the first byte, so the remote resource is always reclaimable.
     public func cancel(id: String) async { await engine?.cancel(id: id) }
     public func retry(id: String) async { await engine?.retry(id: id) }
+
+    /// From now on this upload may use mobile data too, though not in Low Data Mode. One that waits for Wi-Fi goes
+    /// on at once. One that iOS is already sending keeps to Wi-Fi until it is next stopped and resumed.
+    public func allowMobileData(id: String) async { await engine?.allowMobileData(id: id) }
+
+    /// Take an upload that is over off `jobs()`: completed, failed, expired or canceled. Any other stays. What a
+    /// completed one left on the server stays too; what the others left is deleted. No event follows.
+    public func remove(id: String) async { await engine?.remove(id: id) }
 }
 
 public struct Conditions: Sendable {

@@ -30,6 +30,10 @@ fun encodePolicy(request: UploadRequest, statedSize: Long): String = JSONObject(
     put("statedSize", statedSize)
 }.toString()
 
+/** The same policy, on any network. The rest of it stays, fields this version does not know included. */
+fun onAnyNetwork(policyJson: String): String =
+    runCatching { JSONObject(policyJson) }.getOrDefault(JSONObject()).put("network", NetworkPolicy.ANY.name).toString()
+
 fun decodePolicy(job: UploadJob): JobPolicy = runCatching {
     val o = JSONObject(job.policyJson)
     JobPolicy(

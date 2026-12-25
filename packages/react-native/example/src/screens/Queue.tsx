@@ -7,11 +7,9 @@ import { fileIcon, Icon, type IconName } from '../ui/Icon';
 import { Button, Card, Label, Line, Ring, RoundButton, SmallButton } from '../ui/parts';
 import { space, useTheme } from '../ui/theme';
 import { Vessel } from '../ui/Vessel';
-import { fraction, isRenewed, nameOf, networkWords, overview, percent, size, tell, timeLeft, type Group } from '../ui/words';
+import { fraction, isRenewed, nameOf, networkWords, overview, percent, shorten, size, tell, timeLeft, type Group } from '../ui/words';
 
-const groups: [Group, string][] = [
-  ['attention', 'Needs you'], ['moving', 'Uploading'], ['waiting', 'Waiting'], ['paused', 'Paused'], ['finished', 'Recent'],
-];
+const groups: [string, ...Group[]][] = [['Needs you', 'attention'], ['Uploading', 'moving'], ['On hold', 'waiting', 'paused'], ['Recent', 'finished']];
 const mainLabel = { pause: 'Pause', resume: 'Resume', retry: 'Try again' };
 const mainIcon = { pause: 'pause', resume: 'play', retry: 'retry' } as const;
 
@@ -25,7 +23,6 @@ export function Queue({ uploads, onOpen, onAdd, onRenew }: {
     const { group } = tell(job, now);
     return group === 'attention' && isRenewed(job, jobs!) ? 'finished' : group;
   };
-  const inGroup = (group: Group) => (jobs ?? []).filter((job) => groupOf(job) === group);
   return (
     <View style={[styles.fill, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: edge.top + space.l, paddingBottom: edge.bottom + 108 }]}>
@@ -34,10 +31,10 @@ export function Queue({ uploads, onOpen, onAdd, onRenew }: {
         {jobs === null && !uploads.problem && <Loading />}
         {jobs !== null && jobs.length === 0 && <Empty />}
         {jobs !== null && <Summary jobs={jobs} uploads={uploads} />}
-        {groups.map(([group, title]) => {
-          const members = inGroup(group);
+        {groups.map(([title, ...kinds]) => {
+          const members = kinds.flatMap((kind) => (jobs ?? []).filter((job) => groupOf(job) === kind));
           return members.length > 0 && (
-            <View key={group} style={styles.group}>
+            <View key={title} style={styles.group}>
               <Label kind="smallStrong" color="quiet" accessibilityRole="header" style={styles.groupTitle}>{title}</Label>
               <Card>
                 {members.map((job, index) => (
@@ -62,7 +59,8 @@ function Summary({ jobs, uploads }: { jobs: UploadJob[]; uploads: Uploads }) {
   const theme = useTheme();
   const { conditions, speeds, now } = uploads;
   const all = overview(jobs, speeds, now);
-  const blockedBy = (...reasons: UploadJob['blockReason'][]) => jobs.some((job) => job.state === 'BLOCKED' && reasons.includes(job.blockReason));
+  const blockedBy = (...reasons: UploadJob['blockReason'][]) => jobs.filter((job) => job.state === 'BLOCKED' && reasons.includes(job.blockReason)).length;
+  const [offWifi, noSpace] = [blockedBy('NETWORK_DISALLOWED'), blockedBy('STORAGE_LOW', 'REMAINDER_STAGING_DENIED')];
   return (
     <Card>
       {all && (
@@ -80,9 +78,9 @@ function Summary({ jobs, uploads }: { jobs: UploadJob[]; uploads: Uploads }) {
           {all && <Line />}
           <View style={styles.conditions}>
             <Fact icon={({ UNMETERED: 'wifi', METERED: 'cell', LOW_DATA: 'cell', UNAVAILABLE: 'offline' } as const)[conditions.network]}
-              text={networkWords[conditions.network]} inTheWay={blockedBy('NETWORK_UNAVAILABLE', 'NETWORK_DISALLOWED')} />
+              text={networkWords[conditions.network]} inTheWay={offWifi > 0 ? `${offWifi} waiting for Wi-Fi` : blockedBy('NETWORK_UNAVAILABLE') > 0 ? 'Waiting for a connection' : null} />
             <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: theme.line }} />
-            <Fact icon="disk" text={`${size(conditions.freeBytes)} free`} inTheWay={blockedBy('STORAGE_LOW', 'REMAINDER_STAGING_DENIED')} />
+            <Fact icon="disk" text={`${size(conditions.freeBytes)} free`} inTheWay={noSpace > 0 ? `${noSpace} ${noSpace === 1 ? 'needs' : 'need'} more` : null} />
           </View>
         </>
       )}
@@ -90,20 +88,23 @@ function Summary({ jobs, uploads }: { jobs: UploadJob[]; uploads: Uploads }) {
   );
 }
 
-/** `inTheWay` when an upload is waiting for it. */
-function Fact({ icon, text, inTheWay }: { icon: IconName; text: string; inTheWay: boolean }) {
+/** `inTheWay`: what is waiting for it, if anything. */
+function Fact({ icon, text, inTheWay }: { icon: IconName; text: string; inTheWay: string | null }) {
   const theme = useTheme();
   return (
     <View style={styles.fact}>
       <Icon name={icon} color={inTheWay ? theme.wait : theme.quiet} size={20} />
-      <Label kind="smallStrong" color={inTheWay ? 'wait' : 'text'}>{text}</Label>
+      <View>
+        <Label kind="smallStrong">{text}</Label>
+        {inTheWay && <Label kind="small" color="wait">{inTheWay}</Label>}
+      </View>
     </View>
   );
 }
 
 function Row({ job, uploads, onOpen, onRenew }: { job: UploadJob; uploads: Uploads; onOpen: () => void; onRenew: (job: UploadJob) => void }) {
   const theme = useTheme();
-  const { short, group, tone, main, renew } = tell(job, uploads.now);
+  const { short, group, tone, main, renew, explain } = tell(job, uploads.now, uploads.conditions);
   const speed = uploads.speeds[job.id];
   const uploading = job.state === 'UPLOADING';
   const started = `${percent(job)}% of ${size(job.sizeBytes)}`;
@@ -118,36 +119,54 @@ function Row({ job, uploads, onOpen, onRenew }: { job: UploadJob; uploads: Uploa
         accessibilityRole="button" accessibilityLabel={[name, uploading && 'uploading', reason, detail].filter(Boolean).join(', ')}>
         <Ring share={group === 'finished' || group === 'attention' ? null : fraction(job)} tone={tone} icon={icon} />
         <View style={styles.words}>
-          <Label kind="strong" numberOfLines={1} ellipsizeMode="middle">{name}</Label>
+          <Label kind="strong" numberOfLines={2}>{shorten(name)}</Label>
           <Label kind="small" color="quiet">
             {reason && <Label kind="small" color={group === 'attention' || group === 'waiting' ? tone : 'quiet'}>{reason}</Label>}
             {reason && detail && ' · '}{detail}
           </Label>
         </View>
       </Pressable>
-      {main ? <RoundButton icon={mainIcon[main]} label={`${mainLabel[main]} ${name}`} onPress={() => uploads.run(main, job.id)} />
+      {explain ? <SmallButton label="See why" name={`See why ${name} was not uploaded`} onPress={onOpen} />
+        : main ? <RoundButton icon={mainIcon[main]} label={`${mainLabel[main]} ${name}`} onPress={() => uploads.run(main, job.id)} />
         : renew && !isRenewed(job, uploads.jobs ?? [])
-          ? <SmallButton label={renew === 'choose' ? 'Choose' : 'Again'} name={renew === 'choose' ? `Choose ${name} again` : `Upload ${name} again`} onPress={() => onRenew(job)} />
+          ? renew === 'choose' ? <SmallButton label="Choose" name={`Choose ${name} again`} onPress={() => onRenew(job)} />
+            : <RoundButton icon="retry" label={`Upload ${name} again`} onPress={() => onRenew(job)} />
           : <Icon name="more" color={theme.quiet} size={18} />}
     </View>
   );
 }
 
-/** The registry answers within a moment. This keeps the page from jumping when it does. */
+/** The registry answers within a moment. As tall as what most often follows, so that nothing jumps. */
 function Loading() {
   const theme = useTheme();
-  const bar = (width: number, height: number) => <View style={{ width, height, borderRadius: height / 2, backgroundColor: theme.sunken }} />;
+  const bar = (width: number, height: number, room = height) => (
+    <View style={{ height: room, justifyContent: 'center' }}><View style={{ width, height, borderRadius: height / 2, backgroundColor: theme.line }} /></View>
+  );
   return (
     <View accessible accessibilityLabel="Looking for your uploads" style={styles.loading}>
-      <Card><View style={styles.ghost}>{bar(150, 26)}{bar(210, 16)}</View></Card>
       <Card>
-        {[190, 160, 200].map((width, index) => (
-          <View key={width}>
-            {index > 0 && <Line inset={76} />}
-            <View style={styles.open}>{bar(48, 48)}<View style={styles.ghostWords}>{bar(width, 16)}{bar(width - 60, 12)}</View></View>
-          </View>
-        ))}
+        <View style={styles.summary}>
+          <View style={styles.words}>{bar(150, 24, 34)}{bar(200, 14, 23)}{bar(170, 12, 19)}</View>
+          <Vessel share={0} tone="quiet" theme={theme} height={92} />
+        </View>
+        <Line />
+        <View style={styles.conditions}>
+          <View style={styles.fact}>{bar(84, 12, 20)}</View>
+          <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: theme.line }} />
+          <View style={styles.fact}>{bar(84, 12, 20)}</View>
+        </View>
       </Card>
+      <View style={styles.group}>
+        <View style={styles.groupTitle}>{bar(72, 12, 19)}</View>
+        <Card>
+          {[190, 160, 200].map((width, index) => (
+            <View key={width}>
+              {index > 0 && <Line inset={76} />}
+              <View style={styles.open}>{bar(48, 48)}<View style={styles.words}>{bar(width, 14, 22)}{bar(width - 60, 12, 19)}</View></View>
+            </View>
+          ))}
+        </Card>
+      </View>
     </View>
   );
 }
@@ -165,16 +184,14 @@ function Empty() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingHorizontal: space.l, gap: space.l },
-  group: { gap: space.s, marginTop: space.s },
+  group: { gap: space.s },
   groupTitle: { marginLeft: space.l },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: space.l, padding: space.l + space.xs },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: space.l, paddingHorizontal: space.l + space.xs, paddingVertical: space.m },
   loading: { gap: space.l },
-  ghost: { padding: space.l + space.xs, gap: space.m },
-  ghostWords: { gap: space.s },
   conditions: { flexDirection: 'row' },
   fact: { flex: 1, flexDirection: 'row', gap: space.s, alignItems: 'center', justifyContent: 'center', padding: space.m },
   row: { flexDirection: 'row', alignItems: 'center', paddingRight: space.l, gap: space.s },
-  open: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingVertical: space.m },
+  open: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingVertical: 10 },
   words: { flex: 1, gap: 2 },
   empty: { alignItems: 'center', gap: space.m, paddingVertical: space.xxl, paddingHorizontal: space.xl },
   centered: { textAlign: 'center' },

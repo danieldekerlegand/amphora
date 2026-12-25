@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**55 of 89 items done** — 7 todo · 9 in-progress · 4 review · 5 decision owed · 7 blocked · 2 parked · 55 done. *Updated 2026-12-25 08:57.*
+**55 of 90 items done** — 6 todo · 11 in-progress · 4 review · 5 decision owed · 7 blocked · 2 parked · 55 done. *Updated 2026-12-25 09:06.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="55 of 89 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="55 of 90 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -30,10 +30,18 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="1 of 5"> 1 / 5 |
 | 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="44 of 46"> 44 / 46 |
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="5 of 17"> 5 / 17 |
-| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 4"> 0 / 4 |
+| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 5"> 0 / 5 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 7"> 0 / 7 |
 | 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7.svg" width="220" alt="0 of 2"> 0 / 2 |
+
+### Before / after
+
+**`host-app-wow`** — Android queue, judge 1 to judge 2
+
+| Before | After |
+|---|---|
+| <img src=".github/roadmap/shots/host-app-wow/android-queue-light-1.jpg" width="400" alt="before"> | <img src=".github/roadmap/shots/host-app-wow/android-queue-light-2.jpg" width="400" alt="after"> |
 
 <details><summary><b>Every item, by wave</b></summary>
 
@@ -115,7 +123,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |
 | 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving | todo | unblock | ROADMAP Phase 3 |
 | 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll | todo | feature | StorageGovernor.kt:97 |
-| 4 | `change-policy-in-flight` | Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one | todo | feature | Design judge 1 of the example app |
+| 4 | `change-policy-in-flight` | Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one<br>*Done when: a job waiting for Wi-Fi moves on mobile data as soon as the host allows it, on both ports and from JavaScript, and one already queued or retrying is not held to Wi-Fi by its old worker.* | in-progress | feature | Design judge 1 of the example app |
+| 4 | `remove-finished-job` | A host cannot take a finished, failed or canceled upload off the list<br>*Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch.* | in-progress | feature | Design judge 2, major 3 |
 | 5 | `device-android15-datasync` | Device: Android 15 dataSync 6 h budget, local file<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
 | 5 | `device-ios-native` | Device: iOS 17+ native resumable transport<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
 | 5 | `device-ios-photos` | Device: iOS Photos asset<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
@@ -125,7 +134,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 5 | `verify-android-background-successor` | Android 12+: does a successor slice started in the background get its foreground service?<br>*Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware.* | blocked | unblock | found by amphora-main, critic round 1 |
 | 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*Done when: the package has an iOS module with a podspec and an Android module with Gradle, each method and event of the spec reaches the port behind it, a host app built from this repository compiles against both in CI, and an upload started from JS completes there against a real server.* | in-progress | feature | ROADMAP Phase 6 |
 | 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* | in-progress | feature | ROADMAP Phase 6 |
-| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed · rounds 6 (target 9) | in-progress | feature | owner request 2026-12-23 |
+| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed · rounds 6 → 6 (target 9) | in-progress | feature | owner request 2026-12-23 |
 | 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
 | 7 | `swift-transport-dedup` | Deduplicate the two Swift transports' control plane | parked | replace | dead-code-removal §2.4 |
 

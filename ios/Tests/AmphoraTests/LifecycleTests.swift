@@ -43,6 +43,8 @@ extension UploadPathTests {
         ("launch: a pause that beats recovery stands", pauseBeatsRecovery),
         ("launch: the system is answered in whichever order it speaks", systemIsAnsweredInEitherOrder),
         ("a copy deleted under a run is not recorded", deletedCopyIsNotRecorded),
+        ("a waiting upload may be allowed mobile data", mobileDataIsAllowedLater),
+        ("a removed job leaves only a completed upload behind", removedJobLeavesOnlyACompletedUpload),
         ("a retry keeps its copy whatever is being cleaned up", retryKeepsItsCopy),
         ("launch: cleanup spares the files of jobs that are not over", cleanupSparesWhatIsStillWanted),
         ("launch: an expired job gives up the copy an earlier process made", expiryReleasesOldCopies),
@@ -847,6 +849,48 @@ extension UploadPathTests {
         for job in [early, id] { try await f.wait(for: job, .uploading) }
     }
 
+    private static func mobileDataIsAllowedLater() async throws {
+        let f = try Fixture(network: NetworkGovernor(initialStatus: .expensive))
+        var request = f.request()
+        request.policy.allowsExpensiveNetwork = false
+        let id = try await f.engine.enqueue(request)
+        let blocked = try await f.job(id)
+        precondition(blocked.blockReason == .networkDisallowed, "\(blocked.state)")
+        await f.engine.allowMobileData(id: id)
+        let job = try await f.job(id)
+        precondition(job.state == .uploading, "\(job.state)")
+    }
+
+    private static func removedJobLeavesOnlyACompletedUpload() async throws {
+        let f = try Fixture()
+        // Some servers name an upload after its file, so an earlier job can have had the URL of a later one.
+        let canceled = try await f.insert(.canceled), completed = try await f.insert(.completed)
+        let moving = try await f.insert(.uploading), failed = try await f.insert(.failed, uploadUrl: "https://example.test/uploads/2")
+        await f.engine.remove(id: moving)
+        await f.engine.dispatch(jobId: moving, event: .cancel)
+        try await f.store.update(id: moving) { $0.uploadUrl = nil }
+        await f.engine.remove(id: completed)
+        await f.engine.remove(id: canceled)
+        var deletes = await f.transport.log.calls.filter { $0 == "terminate" }.count
+        precondition(deletes == 0, "the completed upload was deleted")
+
+        await f.transport.refuseDeletes(true)
+        await f.engine.remove(id: failed)
+        let left = try await f.store.all().map(\.id), strays = try await f.store.strayRemotes()
+        precondition(left == [moving], "\(left.count) left, and only one was not over")
+        precondition(strays == ["https://example.test/uploads/2"], "\(strays)")
+
+        // Said by a server that was still making it when its job was canceled and removed, on either path.
+        await f.transport.refuseDeletes(false)
+        await f.engine.dispatch(jobId: failed, event: .remoteCreated(uploadUrl: "https://example.test/uploads/3", expiresAt: nil))
+        f.engine.send(jobId: failed, task: nil, event: .remoteCreated(uploadUrl: "https://example.test/uploads/4", expiresAt: nil))
+        for _ in 0..<200 where deletes < 3 {
+            deletes = await f.transport.log.calls.filter { $0 == "terminate" }.count
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        precondition(deletes == 3, "\(deletes) deletes, for the one refused and two that came late")
+    }
+
     /// Nothing reports space being freed, so the engine asks for it again.
     private static func storageBlockIsTriedAgain() async throws {
         let f = try Fixture(gateRecheck: 0.05)
@@ -1541,6 +1585,7 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
         await afterTransition?()
         return transition
     }
+    func remove(id: String) async throws -> UploadJob? { try await real.remove(id: id) }
     func tryAcquireLease(id: String, token: String, expiresAt: Date, now: Date) async throws -> Bool {
         try await real.tryAcquireLease(id: id, token: token, expiresAt: expiresAt, now: now)
     }

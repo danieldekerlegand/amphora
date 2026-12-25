@@ -176,6 +176,19 @@ class UploadWorker(
         )
 
         /**
+         * Workers queued before still carry the old constraints. One that waits at a shut gate is asked for
+         * anew, to look at once. Any other keeps its place, and a running one is told for its next run.
+         */
+        suspend fun policyChanged(context: Context, job: UploadJob) {
+            if (job.state == UploadState.BLOCKED) return enqueue(context, job)
+            for (work in workOf(context, job.id)) {
+                if (!work.state.isFinished) {
+                    WorkManager.getInstance(context).updateWork(request(job, work.initialDelayMillis).setId(work.id).build())
+                }
+            }
+        }
+
+        /**
          * Queue one worker for a job, behind the one that is running if there is one, and in place of any
          * that is only waiting: a job resumed by hand must not sit out the delay of the worker that was
          * to retry it, or to look at its gate again. One case is left: a resume in the moment between a
@@ -190,8 +203,16 @@ class UploadWorker(
          * decides whether to transfer — WorkManager just avoids waking us pointlessly.
          */
         suspend fun enqueue(context: Context, job: UploadJob, delayMillis: Long = 0) {
+            val running = workOf(context, job.id).any { it.state == WorkInfo.State.RUNNING }
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                tag(job.id), if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
+                request(job, delayMillis).build(),
+            )
+        }
+
+        private fun request(job: UploadJob, delayMillis: Long): OneTimeWorkRequest.Builder {
             val policy = decodePolicy(job)
-            val work = OneTimeWorkRequestBuilder<UploadWorker>()
+            return OneTimeWorkRequestBuilder<UploadWorker>()
                 .addTag(tag(job.id))
                 .setInputData(workDataOf(KEY_JOB_ID to job.id))
                 .setInitialDelay(delayMillis.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
@@ -204,11 +225,6 @@ class UploadWorker(
                         .setRequiresCharging(policy.requiresCharging)
                         .build()
                 )
-                .build()
-            val running = workOf(context, job.id).any { it.state == WorkInfo.State.RUNNING }
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                tag(job.id), if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, work,
-            )
         }
     }
 }

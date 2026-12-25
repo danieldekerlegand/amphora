@@ -115,6 +115,22 @@ RCT_EXPORT_METHOD(retry
   [AmphoraReactNative retry:id resolve:resolve reject:reject];
 }
 
+RCT_EXPORT_METHOD(allowMobileData
+                  : (NSString *)id resolve
+                  : (RCTPromiseResolveBlock)resolve reject
+                  : (RCTPromiseRejectBlock)reject)
+{
+  [AmphoraReactNative allowMobileData:id resolve:resolve reject:reject];
+}
+
+RCT_EXPORT_METHOD(remove
+                  : (NSString *)id resolve
+                  : (RCTPromiseResolveBlock)resolve reject
+                  : (RCTPromiseRejectBlock)reject)
+{
+  [AmphoraReactNative remove:id resolve:resolve reject:reject];
+}
+
 RCT_EXPORT_METHOD(getJob
                   : (NSString *)id resolve
                   : (RCTPromiseResolveBlock)resolve reject

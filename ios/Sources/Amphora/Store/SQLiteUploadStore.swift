@@ -131,6 +131,34 @@ public actor SQLiteUploadStore: UploadStore {
         return transition
     }
 
+    public func remove(id: String) async throws -> UploadJob? {
+        guard let job = try read(id), Self.finished.contains(job.state) else { return nil }
+        try execute("BEGIN IMMEDIATE")
+        do {
+            try erase(job)
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+        return job
+    }
+
+    /// A completed upload is the host's to keep, and its row was what kept others from deleting it. So nothing else
+    /// may name it from now on: a server that names an upload after its file can have given an earlier job its URL.
+    private func erase(_ job: UploadJob) throws {
+        if let url = job.remoteLeftBehind { try insertStray(url) }
+        try execute("DELETE FROM resume_data WHERE id = ?", bindings: [job.id])
+        try execute("DELETE FROM upload_jobs WHERE id = ?", bindings: [job.id])
+        guard job.state == .completed, let url = job.uploadUrl else { return }
+        try execute("DELETE FROM stray_remotes WHERE upload_url = ?", bindings: [url])
+        for var other in try load("SELECT payload FROM upload_jobs WHERE state IN ('canceled', 'failed')") where other.uploadUrl == url {
+            other.uploadUrl = nil
+            other.remoteTerminated = true
+            try write(other)
+        }
+    }
+
     /// The row and what goes with it, all or nothing.
     private func record(_ transition: Transition, from job: UploadJob) throws {
         for case let .terminateRemote(url) in transition.effects where url != transition.job.uploadUrl { try insertStray(url) }

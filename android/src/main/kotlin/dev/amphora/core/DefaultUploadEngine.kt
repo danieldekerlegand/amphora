@@ -9,6 +9,7 @@ import dev.amphora.governor.NetworkStatus
 import dev.amphora.governor.StorageGovernor
 import androidx.annotation.VisibleForTesting
 import dev.amphora.model.*
+import dev.amphora.store.StrayRemote
 import dev.amphora.store.UploadDao
 import dev.amphora.transport.*
 import dev.amphora.work.SliceOutcome
@@ -100,6 +101,32 @@ class DefaultUploadEngine(
     override suspend fun cancel(id: String) = dispatch(id, UploadEvent.Cancel)
     override suspend fun retry(id: String) { registryRead.await(); dispatch(id, UploadEvent.Retry) }
 
+    override suspend fun allowMobileData(id: String) = withContext(NonCancellable) {
+        registryRead.await()
+        mutex.withLock {
+            val current = dao.get(id) ?: return@withContext
+            val job = current.copy(policyJson = onAnyNetwork(current.policyJson), updatedAt = now())
+            dao.update(job)
+            UploadWorker.policyChanged(context, job)
+        }
+    }
+
+    override suspend fun remove(id: String) = withContext(NonCancellable) {
+        registryRead.await()
+        val stray = mutex.withLock {
+            val job = dao.get(id)?.takeIf { it.state.isTerminal || it.state == UploadState.EXPIRED } ?: return@withContext
+            val completed = job.uploadUrl.takeIf { job.state == UploadState.COMPLETED }
+            // What one that did not complete left on the server is nobody's.
+            job.uploadUrl.takeIf { completed == null && !job.remoteTerminated }.also { dao.remove(id, it, completed) }
+        }
+        releaseIfOver(id)
+        if (stray != null) deleteStray(stray)
+    }
+
+    private suspend fun deleteStray(uploadUrl: String) {
+        if (transport.deleteUnlessNamed(dao, uploadUrl)) dao.forgetStray(uploadUrl)
+    }
+
     // ---- the reduce loop -----------------------------------------------------
 
     override suspend fun dispatch(jobId: String, event: UploadEvent) = apply(jobId, event, fromWorker = false)
@@ -115,7 +142,12 @@ class DefaultUploadEngine(
         val next: UploadJob
 
         mutex.withLock {
-            val current = dao.get(jobId) ?: return@withContext
+            val current = dao.get(jobId)
+            if (current == null) {
+                // Canceled and removed while the server was making it: this is the only word of it.
+                if (event is UploadEvent.RemoteCreated) dao.addStrays(listOf(StrayRemote(event.uploadUrl)))
+                return@withContext
+            }
             val transition = UploadStateMachine.reduce(current, event, now())
             next = transition.job
             effects = transition.effects

@@ -47,6 +47,8 @@ Two conventions, both consequences of how this repository treats evidence
   complete.
 - **An upload waits for Wi-Fi by the network in use.** On Android a late report, or one about the mobile network beside
   the Wi-Fi in use, could block a job or let it run on the wrong one.
+- **A waiting upload can be let onto mobile data**, and one that is over taken off the list: `allowMobileData` and
+  `remove`, on both ports and in JavaScript. Removing a completed upload leaves its file on the server.
 - **Settings that did nothing are gone**: `priority` on both ports, and `requiresCharging` and `isDiscretionary` on
   iOS, where the system decides both.
 - **iOS always gets its completion handler called.** It was dropped when it came before `configure` had finished or

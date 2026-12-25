@@ -85,6 +85,9 @@ public struct UploadJob: Equatable, Codable, Sendable {
 
     public var isTerminal: Bool { state.isTerminal }
 
+    /// What a job that is over, but did not complete, still has on the server. Nobody wants it.
+    var remoteLeftBehind: String? { state == .completed || remoteTerminated ? nil : uploadUrl }
+
     /// The file whose bytes are sent: the staged copy if there is one, else the source.
     var fileURL: URL { stagedPath.map { URL(fileURLWithPath: $0) } ?? Self.fileURL(sourceUri) }
 
