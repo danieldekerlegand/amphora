@@ -64,10 +64,10 @@ class StorageGovernor(
         File(path).delete()
     }
 
-    /** Staged copies live here. Excluded from backup via the manifest's backup rules. */
     /** What the system would make room for, caches of other apps included. Slow: not for the main thread. */
     fun availableBytes(): Long = storageManager.getAllocatableBytes(storageManager.getUuidForPath(context.filesDir))
 
+    /** Staged copies live here. Excluded from backup via the manifest's backup rules. */
     fun stagingDir(): File = File(context.filesDir, "amphora/staging").apply { mkdirs() }
 
     fun stagedFiles(): List<File> = stagingDir().listFiles().orEmpty().toList()

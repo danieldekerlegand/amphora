@@ -42,7 +42,7 @@ function Screens({ uploads, open, file }: { uploads: Uploads; open?: string; fil
   const add = () => pickFile().then(setPicked, () => Alert.alert('That file cannot be opened', 'Choose another one, or try again.'));
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={useColorScheme() === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      <StatusBar barStyle={useColorScheme() === 'dark' ? 'light-content' : 'dark-content'} />
       <Queue uploads={uploads} onOpen={setOpenId} onAdd={add} />
       {job && <Details job={job} uploads={uploads} onClose={() => setOpenId(null)} />}
       {picked && <NewUpload file={picked} server={server} onServer={setServer} onClose={() => setPicked(null)} />}

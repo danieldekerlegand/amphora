@@ -161,7 +161,11 @@ class DefaultUploadEngine(
             }
 
             is Effect.ReserveSpace -> Unit                          // performed inline in prepare()
-            is Effect.ReleaseReservation -> storage.releaseFor(job.id)
+            // Likewise: a retry may have begun, and its copy has the same name.
+            is Effect.ReleaseReservation -> mutex.withLock {
+                val state = dao.get(job.id)?.state
+                if (state == null || state.isTerminal || state == UploadState.EXPIRED) storage.releaseFor(job.id)
+            }
             is Effect.DeleteStagedFile -> storage.deleteStaged(effect.path)
 
             is Effect.TerminateRemote -> {

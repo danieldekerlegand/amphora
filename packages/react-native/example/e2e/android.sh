@@ -24,6 +24,11 @@ check_server
 # How it looks: the uploads above, then each screen with made-up ones.
 if [[ -n "${SHOTS:-}" ]]; then
   mkdir -p "$SHOTS"
+  adb shell settings put global sysui_demo_allowed 1
+  for command in 'clock -e hhmm 0941' 'notifications -e visible false' 'battery -e level 100 -e plugged false' \
+    'network -e wifi show -e level 4 -e fully true'; do
+    adb shell "am broadcast -a com.android.systemui.demo -e command $command" >/dev/null
+  done
   for scheme in light dark; do
     adb shell cmd uimode night "$([[ $scheme == dark ]] && echo yes || echo no)" >/dev/null
     for screen in live queue details new empty; do

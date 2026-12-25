@@ -23,8 +23,8 @@ export function Queue({ uploads, onOpen, onAdd }: { uploads: Uploads; onOpen: (i
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: edge.top + space.l, paddingBottom: edge.bottom + 108 }]}>
         <Label kind="title" accessibilityRole="header">Uploads</Label>
         {uploads.problem && <Label color="bad">{uploads.problem}</Label>}
-        {jobs !== null && <Summary jobs={jobs} uploads={uploads} />}
         {jobs !== null && jobs.length === 0 && <Empty />}
+        {jobs !== null && <Summary jobs={jobs} uploads={uploads} />}
         {groups.map(([group, title]) => {
           const members = inGroup(group);
           return members.length > 0 && (
@@ -58,18 +58,20 @@ function Summary({ jobs, uploads }: { jobs: UploadJob[]; uploads: Uploads }) {
   const left = moving.reduce((sum, job) => sum + job.sizeBytes - job.bytesTransferred, 0);
   const speed = moving.reduce((sum, job) => sum + (speeds[job.id] ?? 0), 0);
   const headline = moving.length > 0 ? `${size(left)} to go`
-    : waiting > 0 ? `${waiting} waiting` : jobs.length > 0 ? 'All done' : 'Nothing to upload';
-  const detail = moving.length === 0 ? (waiting > 0 ? 'Nothing is moving right now' : null)
+    : waiting > 0 ? `${waiting} waiting` : jobs.length > 0 ? 'All done' : null;
+  const detail = moving.length === 0 ? (waiting > 0 ? 'Nothing is moving right now' : 'Everything has arrived')
     : speed > 0 ? `${capital(timeLeft(left / speed))}, at ${size(speed)} a second` : 'Starting';
   return (
     <Card>
-      <View style={styles.summary}>
-        <Label kind="number">{headline}</Label>
-        {detail && <Label kind="body" color="quiet">{detail}</Label>}
-      </View>
+      {headline && (
+        <View style={styles.summary}>
+          <Label kind="number">{headline}</Label>
+          {detail && <Label kind="body" color="quiet">{detail}</Label>}
+        </View>
+      )}
       {conditions && (
         <>
-          <Line />
+          {headline && <Line />}
           <View style={styles.conditions}>
             <Fact icon={({ UNMETERED: 'wifi', METERED: 'cell', LOW_DATA: 'cell', UNAVAILABLE: 'offline' } as const)[conditions.network]}
               text={networkWords[conditions.network]} />
@@ -121,9 +123,9 @@ function Row({ job, uploads, onOpen }: { job: UploadJob; uploads: Uploads; onOpe
 function Empty() {
   return (
     <View style={styles.empty}>
-      <Vessel share={0} tone="accent" theme={useTheme()} height={150} />
+      <Vessel share={0} tone="accent" theme={useTheme()} height={190} />
       <Label kind="heading">Send your first file</Label>
-      <Label color="quiet" style={styles.centered}>Big ones are fine. You can close the app, and lose the connection: the upload picks up where it stopped.</Label>
+      <Label color="quiet" style={styles.centered}>However big it is. Close the app or lose the connection, and it picks up where it stopped.</Label>
     </View>
   );
 }
@@ -141,7 +143,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingRight: space.l, gap: space.s },
   open: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingVertical: space.m },
   words: { flex: 1, gap: 2 },
-  empty: { alignItems: 'center', gap: space.m, paddingTop: space.xxl, paddingHorizontal: space.xl },
+  empty: { alignItems: 'center', gap: space.m, paddingVertical: space.xxl, paddingHorizontal: space.xl },
   centered: { textAlign: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: space.m, paddingHorizontal: space.l, borderTopWidth: StyleSheet.hairlineWidth },
 });

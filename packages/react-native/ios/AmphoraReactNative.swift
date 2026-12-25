@@ -79,7 +79,7 @@ public final class AmphoraReactNative: NSObject {
     }
 
     @objc public static func conditions(resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { js(await $0.conditions()) }
+        answer(resolve, reject) { js(try await $0.conditions()) }
     }
 
     /// Starts Amphora if the host forgot to. Uploads then work while the app runs; what iOS reports to an app

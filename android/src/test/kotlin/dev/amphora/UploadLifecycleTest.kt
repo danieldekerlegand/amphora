@@ -14,6 +14,7 @@ import dev.amphora.model.BlockReason
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.amphora.core.EventEmitter
 import dev.amphora.model.ErrorClass
+import dev.amphora.model.SourceKind
 import dev.amphora.model.UploadJob
 import dev.amphora.model.UploadState
 import dev.amphora.work.SliceOutcome
@@ -319,6 +320,33 @@ class UploadLifecycleTest {
         withTimeoutOrNull(5_000) { while (50L !in heard) delay(5) }
 
         assertEquals(listOf(1L, 50L), heard.toList())
+    }
+
+    /** The next run of a job starts from nothing, and must not be told of before the last one has ended. */
+    @Test
+    fun progressStaysBetweenTheStatesItCameBetween() = runBlocking {
+        val graph = AmphoraGraph.of(context)
+        val go = CountDownLatch(1)
+        val heard = CopyOnWriteArrayList<String>()
+        AmphoraUploader.addListener(context, object : EventEmitter {
+            override fun stateChanged(job: UploadJob) {
+                heard += job.state.name
+                go.await(5, TimeUnit.SECONDS)
+            }
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) { heard += "$bytesTransferred" }
+        })
+        val job = UploadJob(id = "a", sourceKind = SourceKind.FILE, sourceUri = "file:///a", sizeBytes = 100, contentType = "t",
+            fingerprint = "f", endpoint = "e", createdAt = 1, updatedAt = 1)
+        graph.emitter.stateChanged(job.copy(state = UploadState.UPLOADING))
+        withTimeoutOrNull(5_000) { while (heard.isEmpty()) delay(5) }
+        for (bytes in listOf(80L, 90L)) { graph.emitter.progress("a", bytes, 100); graph.emitter.flush("a") }
+        graph.emitter.stateChanged(job.copy(state = UploadState.FAILED))
+        graph.emitter.stateChanged(job)
+        graph.emitter.progress("a", 40, 100)
+        go.countDown()
+        withTimeoutOrNull(5_000) { while ("40" !in heard) delay(5) }
+
+        assertEquals(listOf("UPLOADING", "90", "FAILED", "PENDING", "40"), heard.toList())
     }
 
     /** What a listener does is its own affair: it may wait for a command, and it may be broken. */

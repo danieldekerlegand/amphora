@@ -40,7 +40,8 @@ class AmphoraUploader internal constructor(
 
     suspend fun job(id: String): UploadJob? = dao.get(id)
 
-    /** What the network and the disk allow right now, to show and not to act on: the engine looks for itself. */
+    /** What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
+     *  Throws an `IOException` when the system cannot say how much is free. */
     suspend fun conditions(): Conditions =
         withContext(Dispatchers.IO) { Conditions(network.status.value, storage.availableBytes()) }
 

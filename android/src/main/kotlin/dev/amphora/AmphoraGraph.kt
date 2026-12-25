@@ -26,8 +26,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The process-wide object graph shared by the public API and WorkManager workers.
@@ -35,9 +35,9 @@ import java.util.concurrent.CopyOnWriteArraySet
  * # Concurrency model
  *
  * Five kinds of caller run at once: the host, on any thread, the main one included; workers, on
- * `Dispatchers.Default`, of which one per job holds the lease and any other waits for it; OkHttp's threads,
- * which write the request and report its progress; [scope], which calls the listeners, recovers jobs at launch,
- * and then both deletes remotes left behind and watches the network; and the system, which calls the network
+ * `Dispatchers.Default`, of which one per job holds the lease and any other waits a moment for it, then
+ * leaves; OkHttp's threads, which write the request and report its progress; [scope], which calls the
+ * listeners, recovers jobs at launch, and then both deletes remotes left behind and watches the network; and the system, which calls the network
  * callback on a thread of its own.
  *
  * What each job's state rests on, in this order:
@@ -46,7 +46,8 @@ import java.util.concurrent.CopyOnWriteArraySet
  *    events, because the process can end between them.
  * 2. **One mutex in the engine covers reading the row, reducing the event and writing the row**, for all jobs.
  *    Effects run after it is released, since some take as long as the network does, and a later event may
- *    overtake them. `CancelWorker` and `ScheduleRetry` therefore take it again and look at the row first.
+ *    overtake them. `CancelWorker`, `ScheduleRetry` and
+ *    `ReleaseReservation` therefore take it again and look at the row first.
  *    `EnqueueWorker` does not: a worker too many finds a job that is not its to move, and stops. A transition
  *    and its effects are not cancelable, so a caller that goes away leaves no half of one.
  *    Four writes go past the mutex. Inserting a job, before which there is none to move. The lease, in
@@ -68,9 +69,15 @@ import java.util.concurrent.CopyOnWriteArraySet
  * | `readySignal`, `registryRead` in the engine | [scope] | `CompletableDeferred` |
  * | `status` in `NetworkGovernor` | network callback; before there is one, the first caller | `MutableStateFlow` |
  * | what `CoalescingEmitter` holds back | OkHttp's threads, workers, any dispatcher of an event | its own monitor |
- * | `events`, `untold` | whoever the emitter runs for | `Channel`, read by one coroutine of [scope]; `ConcurrentHashMap` |
+ * | `events` | whoever the emitter runs for | `Channel`, read by one coroutine of [scope] |
+ * | `untold` | whoever the emitter runs for | the emitter's monitor; what is inside is atomic |
  * | `bytesWritten` in a request body | OkHttp's thread | `@Volatile`, one writer |
- * | staged files | the job's worker; who ends the job; recovery, for files nobody owns | the lease: each has its job's name |
+ * | staged files, named after their job | the job's worker; whoever ends the job; recovery | see below |
+ *
+ * Only a worker with the lease writes a staged file. Deleting one needs no lease. Whoever ends a job deletes its
+ * file under the mutex, if the job is still over. (`DeleteStagedFile` does without, because a canceled job
+ * never starts again.) A worker still writing finds the job ended when it is done, and deletes again. Recovery lists the files before it reads the rows, and deletes those that no
+ * unfinished job owns, so it cannot take the file of a job that began since.
  *
  * Listeners are called by that one coroutine, one event at a time, and never with a lock held. States are put
  * in the channel under the engine's mutex, so they arrive in the order in which the job had them.
@@ -92,20 +99,30 @@ class AmphoraGraph private constructor(context: Context) {
     internal val listeners = CopyOnWriteArraySet<EventEmitter>()
 
     private val events = Channel<() -> Unit>(Channel.UNLIMITED)
-    /** The newest progress of a job that has some in [events], so that a slow listener does not pile it up. */
-    private val untold = ConcurrentHashMap<String, Pair<Long, Long>>()
+    /**
+     * For each job, the progress in [events] with no state behind it, or null inside once it was told. Newer
+     * progress takes its place, so that a slow listener does not pile it up.
+     */
+    private val untold = HashMap<String, AtomicReference<Pair<Long, Long>?>>()
 
     /** Hears of each state and flush at once, on the thread that caused it. */
     @VisibleForTesting @Volatile internal var tap: EventEmitter? = null
 
     // Elapsed time, not the wall clock: a device whose clock is set back must not go quiet until it catches up.
     internal val emitter = CoalescingEmitter(object : EventEmitter {
-        override fun stateChanged(job: UploadJob) = pass { it.stateChanged(job) }
+        override fun stateChanged(job: UploadJob) {
+            untold.remove(job.id)
+            pass { it.stateChanged(job) }
+        }
+
         override fun flush(jobId: String) = pass { it.flush(jobId) }
         override fun progress(jobId: String, bytesTransferred: Long, total: Long) {
-            if (untold.put(jobId, bytesTransferred to total) != null) return
+            val newest = bytesTransferred to total
+            if (untold[jobId]?.getAndUpdate { waiting -> if (waiting == null) null else newest } != null) return
+            val slot = AtomicReference<Pair<Long, Long>?>(newest)
+            untold[jobId] = slot
             events.trySend {
-                val (bytes, size) = checkNotNull(untold.remove(jobId))
+                val (bytes, size) = checkNotNull(slot.getAndSet(null))
                 tellAll { it.progress(jobId, bytes, size) }
             }
         }
