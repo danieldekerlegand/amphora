@@ -139,6 +139,7 @@ extension UploadPathTests {
     /// The system can have begun the upload while the app was not running, and then the row has no URL.
     private static func uploadWithoutItsURLIsContinued() async throws {
         #if canImport(Darwin)
+        try await probeResumedTask()
         let wire = try Wire()
         wire.server.stallNextBody(after: 100_000)
         let id = try await wire.engine.enqueue(wire.request)
@@ -1421,3 +1422,52 @@ private struct ScriptedPhotos: PhotosAssetSource {
     }
 
 }
+
+#if canImport(Darwin)
+// TEMPORARY: what a task made from resume data says about itself.
+private final class Probe: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    var ended: [Int: CheckedContinuation<Void, Never>] = [:]
+    func say(_ what: String, _ task: URLSessionTask) {
+        print("PROBE \(what) original=\(task.originalRequest?.httpMethod ?? "-") \(task.originalRequest?.url?.absoluteString ?? "-") "
+            + "current=\(task.currentRequest?.httpMethod ?? "-") \(task.currentRequest?.url?.absoluteString ?? "-") "
+            + "response=\(String(describing: task.response as? HTTPURLResponse))")
+        fflush(stdout)
+    }
+    func urlSession(_ s: URLSession, task: URLSessionTask, didReceiveInformationalResponse r: HTTPURLResponse) {
+        say("informational \(r)", task)
+    }
+    func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive r: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        say("received \(r)", dataTask); completionHandler(.allow)
+    }
+    func urlSession(_ s: URLSession, task: URLSessionTask, didFinishCollecting m: URLSessionTaskMetrics) {
+        for t in m.transactionMetrics {
+            print("PROBE metrics \(t.request.httpMethod ?? "-") \(t.request.url?.absoluteString ?? "-") -> \(String(describing: t.response as? HTTPURLResponse))")
+        }
+        fflush(stdout)
+    }
+    func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) {
+        say("ended \(String(describing: e))", task)
+        ended.removeValue(forKey: task.taskIdentifier)?.resume()
+    }
+}
+
+private func probeResumedTask() async throws {
+    let wire = try Wire(), probe = Probe()
+    let session = URLSession(configuration: .ephemeral, delegate: probe, delegateQueue: nil)
+    let file = try UploadPathTests.temporaryFile(contents: wire.content)
+    var request = URLRequest(url: URL(string: wire.server.endpoint)!)
+    request.httpMethod = "POST"
+    request.setValue("host-token", forHTTPHeaderField: "Authorization")
+    wire.server.stallNextBody(after: 100_000)
+    let first = session.uploadTask(with: request, fromFile: file)
+    first.resume()
+    try await wire.untilHeld(1)
+    guard let data = await first.cancelByProducingResumeData() else { return print("PROBE no data") }
+    if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+        print("PROBE keys \(plist.keys.sorted())")
+        for (key, value) in plist where !(value is Data) { print("PROBE \(key) = \(String(describing: value).prefix(400))") }
+    }
+    let second = session.uploadTask(withResumeData: data)
+    await withCheckedContinuation { probe.ended[second.taskIdentifier] = $0; second.resume() }
+}
+#endif
