@@ -384,7 +384,7 @@ class InvariantsTest {
         database.uploads().let { it.update(it.get("job")!!.copy(sizeBytes = 1_000)) }
         sliceStoppedAfter(content, content.size / 2)
         sliceStoppedAfter(content, 10)
-        assertEquals(content.size / 2L, staged().single().length())
+        assertArrayEquals(content.copyOf(content.size / 2), staged().single().readBytes())
     }
 
     /** The system gives the file its full length when it reserves the space. */
