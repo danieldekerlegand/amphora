@@ -76,3 +76,6 @@ set -e
 [[ $status == 137 ]] || { echo "native-die exited $status; expected 137 (SIGKILL)" >&2; exit 1; }
 "$binary" native-relaunch "$endpoint" "$source_file" "$work/die.db"
 stored_matches 'killed and relaunched'
+
+# And the path below iOS 17, which speaks tus 1.0, through a death of its own.
+TUSD_DATA="$work/data" TUSD_ENDPOINT="$endpoint" "$root/integration/tusd/swift-wire.sh"

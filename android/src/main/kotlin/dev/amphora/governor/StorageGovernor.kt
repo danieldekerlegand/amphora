@@ -1,11 +1,17 @@
 package dev.amphora.governor
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.storage.StorageManager
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.RandomAccessFile
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /**
  * The component no existing upload library has.
@@ -29,6 +35,26 @@ class StorageGovernor(
     private val allocator = allocator ?: SpaceAllocator { fd, bytes -> storageManager.allocateBytes(fd, bytes) }
 
     private val storageManager get() = context.getSystemService(StorageManager::class.java)
+
+    private val signal = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * The device was low on space and no longer is. For one listener. It is only a hint: the system says so about its
+     * own threshold, and nothing at all when an upload that needs much more could now have it. So blocked jobs also poll.
+     */
+    val freed: Flow<Unit> = signal.receiveAsFlow()
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { signal.trySend(Unit) }
+    }
+
+    /** Only while the process lives. Since Android 8 a manifest cannot ask for this one. */
+    fun start() {
+        @Suppress("DEPRECATION") // no replacement tells an app that is not the one that was refused
+        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_DEVICE_STORAGE_OK))
+    }
+
+    fun stop() = context.unregisterReceiver(receiver)
 
     /**
      * Reserve space for a staged copy. Allocation failure is typed so the caller cannot

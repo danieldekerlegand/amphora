@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T09:51:31+00:00",
+  "updated": "2026-12-25T09:54:07+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -539,25 +539,28 @@
       "wave": 4,
       "id": "swift-wire-in-ci",
       "title": "Run the Swift real-wire SIGKILL-resume test in CI",
-      "status": "todo",
+      "status": "in-progress",
       "category": "unblock",
-      "source": "ROADMAP Phase 3"
+      "source": "ROADMAP Phase 3",
+      "note": "Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared."
     },
     {
       "wave": 4,
       "id": "digest-pin-watch",
       "title": "A scheduled check that fails loudly when a pinned image digest stops resolving",
-      "status": "todo",
+      "status": "in-progress",
       "category": "unblock",
-      "source": "ROADMAP Phase 3"
+      "source": "ROADMAP Phase 3",
+      "note": "Done when: a weekly workflow resolves every image integration/tusd pins, and shows in the same run that a digest that is gone, and one that is missing, turn it red."
     },
     {
       "wave": 4,
       "id": "storage-low-fastpath",
       "title": "Android storage-low/ok broadcast fast path beside the poll",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
-      "source": "StorageGovernor.kt:97"
+      "source": "StorageGovernor.kt:97",
+      "note": "Done when: ACTION_DEVICE_STORAGE_OK makes jobs blocked for space look at once, the poll stays, and a test sends the broadcast. Device behaviour stays unverified."
     },
     {
       "wave": 5,

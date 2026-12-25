@@ -444,10 +444,13 @@ class DefaultUploadEngine(
     }
 
     /** The network changed. Jobs waiting for one need not wait for their worker to look. */
-    suspend fun networkChanged() {
-        for (job in dao.unfinished()) {
-            if (job.state == UploadState.BLOCKED && job.blockReason in NETWORK_GATES) reevaluateGates(job)
-        }
+    suspend fun networkChanged() = lookAt(NETWORK_GATES)
+
+    /** The same for space. Whether it is enough shows when the copy asks for it. */
+    suspend fun spaceFreed() = lookAt(setOf(BlockReason.STORAGE_LOW))
+
+    private suspend fun lookAt(gates: Set<BlockReason>) {
+        for (job in dao.unfinished()) if (job.state == UploadState.BLOCKED && job.blockReason in gates) reevaluateGates(job)
     }
 
     override suspend fun reevaluateGates(job: UploadJob) {

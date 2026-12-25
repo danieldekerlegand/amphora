@@ -21,7 +21,9 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # shellcheck source=integration/tusd/lib.sh
 source "$root/integration/tusd/lib.sh"
-amphora_require_docker
+# With TUSD_DATA, the upload directory of a tusd that already listens at TUSD_ENDPOINT, that one is used and no
+# container is started. native-wire.sh does so in CI, whose Macs have no Docker. S3 is then not part of the run.
+[[ -n "${TUSD_DATA:-}" ]] || amphora_require_docker
 amphora_require_commands curl python3 shasum swift
 
 compose=(docker compose -f "$root/integration/tusd/docker-compose.yml")
@@ -40,11 +42,11 @@ sampler_pid=""
 cleanup() {
   [[ -n "$sampler_pid" ]] && kill "$sampler_pid" 2>/dev/null
   rm -rf "$work"
-  "${compose[@]}" down -v --remove-orphans
+  [[ -n "${TUSD_DATA:-}" ]] || "${compose[@]}" down -v --remove-orphans
 }
 trap cleanup EXIT
 
-"${compose[@]}" up -d
+[[ -n "${TUSD_DATA:-}" ]] || "${compose[@]}" up -d
 for _ in $(seq 1 60); do
   curl --silent --output /dev/null "$endpoint" && break
   sleep 1
@@ -113,12 +115,17 @@ echo "sender died: exit status $killed_status (SIGKILL)"
 # `integration/tusd/resume.sh` would have reported had it ever got this far.
 upload_id=${upload_url##*/}
 object_key=${upload_id%%+*}
-stored=$("${compose[@]}" exec -T s3 cat "/data/amphora-uploads/uploads/$object_key" \
-  | shasum -a 256 | awk '{print $1}')
+if [[ -n "${TUSD_DATA:-}" ]]; then
+  store=disk; stored=$(shasum -a 256 <"$TUSD_DATA/$upload_id" | awk '{print $1}')
+else
+  store=S3
+  stored=$("${compose[@]}" exec -T s3 cat "/data/amphora-uploads/uploads/$object_key" \
+    | shasum -a 256 | awk '{print $1}')
+fi
 [[ "$stored" == "$sha" ]] || {
-  echo "S3 object checksum $stored differs from the source $sha" >&2; exit 1;
+  echo "the checksum on $store, $stored, differs from the source $sha" >&2; exit 1;
 }
-echo "bytes at rest in S3 match the source: sha256 $stored"
+echo "bytes at rest on $store match the source: sha256 $stored"
 
 # --- phase 5: protocol pins ----------------------------------------------------------------------
 "$binary" reject-version "$endpoint"

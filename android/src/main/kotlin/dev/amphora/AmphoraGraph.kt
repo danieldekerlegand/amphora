@@ -24,6 +24,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.CopyOnWriteArraySet
@@ -37,7 +39,8 @@ import java.util.concurrent.atomic.AtomicReference
  * Five kinds of caller run at once: the host, on any thread, the main one included; workers, on
  * `Dispatchers.Default`, of which one per job holds the lease and any other waits a moment for it, then
  * leaves; OkHttp's threads, which write the request and report its progress; [scope], which calls the
- * listeners, recovers jobs at launch, and then both deletes remotes left behind and watches the network;
+ * listeners, recovers jobs at launch, and then both deletes remotes left behind and watches the network
+ * and the disk;
  * and the system, which calls the network callback on a thread of its own.
  *
  * What each job's state rests on, in this order:
@@ -92,7 +95,7 @@ class AmphoraGraph private constructor(context: Context) {
     val notifications = UploadNotifications(appContext)
 
     private val network = NetworkGovernor(appContext).also { it.start() }
-    private val storage = StorageGovernor(appContext)
+    private val storage = StorageGovernor(appContext).also { it.start() }
     private val transport = TusTransport(OkHttpClient(), tokenProvider = { tokenProvider() })
     private val sources = SourceResolver(appContext)
     /** Who hears about uploads: a host, the React Native module, or both. */
@@ -183,13 +186,13 @@ class AmphoraGraph private constructor(context: Context) {
                     Log.w("Amphora", "could not delete remotes left on the server", error)
                 }
             }
-            network.changes.collect {
+            merge(network.changes.map { engine::networkChanged }, storage.freed.map { engine::spaceFreed }).collect { look ->
                 try {
-                    engine.networkChanged()
+                    look()
                 } catch (stopped: CancellationException) {
                     throw stopped
                 } catch (error: Exception) {
-                    Log.w("Amphora", "could not resume jobs waiting for a network", error)
+                    Log.w("Amphora", "could not resume jobs waiting for a network or for space", error)
                 }
             }
         }
@@ -219,6 +222,7 @@ class AmphoraGraph private constructor(context: Context) {
             instance?.run {
                 scope.cancel()
                 network.stop()
+                storage.stop()
                 // Room deadlocks when it is closed while another thread still opens it, so that has to be over. One that
                 // cannot be opened is a test's doing.
                 runCatching { database.openHelper.writableDatabase }

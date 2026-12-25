@@ -50,6 +50,8 @@ Two conventions, both consequences of how this repository treats evidence
 - **Mobile data allowed during an upload counts from then on**, not only for one that already waits for Wi-Fi.
 - **iOS: no upload runs on after its job was removed**, and none is stranded if it is resumed during a launch after the
   app died in the middle of a pause.
+- **Android: an upload that waits for space goes on when the system has some again**, rather than at its next look a
+  quarter of an hour later.
 - **Android: a long copy that is stopped is continued**, not started over, by the next worker.
 - **A metadata key with a space or a comma is refused at `enqueue`.** On iOS 15 and 16 it crashed the app later.
 - **iOS: an upload whose half sent file is gone from the server starts over** even if the app was restarted in

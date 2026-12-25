@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**57 of 93 items done** — 4 todo · 12 in-progress · 6 review · 5 decision owed · 7 blocked · 2 parked · 57 done. *Updated 2026-12-25 09:51.*
+**57 of 93 items done** — 1 todo · 15 in-progress · 6 review · 5 decision owed · 7 blocked · 2 parked · 57 done. *Updated 2026-12-25 09:54.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="57 of 93 items done">
 
@@ -123,9 +123,9 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | `fix-content-type-not-sent` | contentType is required and never sent, on Android and on iOS 15 and 16<br>*Done when: a creation request says what kind of file it is on every path, under the name tusd reads.* · rounds 8 | in-progress | fix | Critic round 27 (6144097), item 5 |
 | 3 | `fix-android-tests-hang` | The Android unit tests can hang: CI's step sat for over half an hour<br>*Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes. Cause: Room deadlocks if closed while another thread opens it, which only the tests' reset() did. Creating and resetting in a loop hung within 73 rounds; with the database opened first, 9,804 rounds passed.* | review | fix | CI run 51757995424 |
 | 3 | `fix-resume-during-launch` | iOS: a job resumed during the launch after a crash in mid-pause is stranded<br>*Done when: a resume that finds the dead process's task alive stops it and carries on; tested by 'a resume that beats the old task's end'.* | in-progress | fix | Found by noTaskRunsOnWithoutItsJob's timing, round 28 fixes |
-| 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |
-| 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving | todo | unblock | ROADMAP Phase 3 |
-| 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll | todo | feature | StorageGovernor.kt:97 |
+| 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI<br>*Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared.* | in-progress | unblock | ROADMAP Phase 3 |
+| 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving<br>*Done when: a weekly workflow resolves every image integration/tusd pins, and shows in the same run that a digest that is gone, and one that is missing, turn it red.* | in-progress | unblock | ROADMAP Phase 3 |
+| 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll<br>*Done when: ACTION_DEVICE_STORAGE_OK makes jobs blocked for space look at once, the poll stays, and a test sends the broadcast. Device behaviour stays unverified.* | in-progress | feature | StorageGovernor.kt:97 |
 | 4 | `change-policy-in-flight` | Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one<br>*Done when: a job waiting for Wi-Fi moves on mobile data as soon as the host allows it, on both ports and from JavaScript, and one already queued or retrying is not held to Wi-Fi by its old worker.* · rounds 5 | in-progress | feature | Design judge 1 of the example app |
 | 4 | `remove-finished-job` | A host cannot take a finished, failed or canceled upload off the list<br>*Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch.* · rounds 3 | in-progress | feature | Design judge 2, major 3 |
 | 5 | `device-android15-datasync` | Device: Android 15 dataSync 6 h budget, local file<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |

@@ -1,6 +1,8 @@
 package dev.amphora
 
 import org.junit.Assert.assertNull
+import android.content.Intent
+import android.os.Looper
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.ConnectivityManager
@@ -557,6 +559,25 @@ class UploadLifecycleTest {
 
         shadowOf(connectivity).setActiveNetworkInfo(info)
         shadowOf(connectivity).networkCallbacks.toList().forEach { it.onBlockedStatusChanged(active, false) }
+
+        withTimeoutOrNull(5_000) { while (uploader.job(id)!!.state == UploadState.BLOCKED) delay(5) }
+        assertNotEquals(UploadState.BLOCKED, uploader.job(id)!!.state)
+        uploader.cancel(id)
+    }
+
+    /** Otherwise the job looks again only every quarter of an hour. */
+    @Test
+    fun aJobWaitingForSpaceGoesOnWhenTheSystemHasSome() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        val graph = AmphoraGraph.of(context)
+        WorkManager.getInstance(context).cancelUniqueWork(UploadWorker.tag(id)).result.get()
+        graph.engine.dispatch(id, UploadEvent.SpaceDenied(1))
+        assertEquals(BlockReason.STORAGE_LOW, uploader.job(id)!!.blockReason)
+
+        @Suppress("DEPRECATION") context.sendBroadcast(Intent(Intent.ACTION_DEVICE_STORAGE_OK))
+        shadowOf(Looper.getMainLooper()).idle()
 
         withTimeoutOrNull(5_000) { while (uploader.job(id)!!.state == UploadState.BLOCKED) delay(5) }
         assertNotEquals(UploadState.BLOCKED, uploader.job(id)!!.state)

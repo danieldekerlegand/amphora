@@ -166,7 +166,7 @@ class UploadWorker(
          * A blocked job's worker, which comes back to see whether the gate has opened, also after the
          * process has died. A network gate is mostly WorkManager's to watch: the constraints hold the
          * worker until there is a network of the right kind. The delay only keeps the two from spinning
-         * where they disagree about that. Nothing reports the other gates opening, so they are polled.
+         * where they disagree about that. Nothing reliable reports the other gates opening, so they are polled.
          */
         suspend fun enqueueGateCheck(context: Context, job: UploadJob) = enqueue(
             context, job, when (job.blockReason) {
