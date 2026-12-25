@@ -401,7 +401,7 @@ public actor DefaultUploadEngine: UploadEngine {
         // would belong to a job that never recorded its copy.
         let row = try await store.get(id: job.id)
         guard row?.state == .creating else {
-            if row?.stagedPath == nil { await storage.release(jobId: job.id) }
+            if row.map({ $0.stagedPath == nil || $0.isTerminal }) ?? true { await storage.release(jobId: job.id) }
             return false
         }
         // An earlier task can have left the upload half sent without its URL ever reaching us: the system

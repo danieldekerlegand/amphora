@@ -23,7 +23,7 @@ import os
 /// down rather than inferred: the session's own **delegate queue** (`delegateQueue: nil` means a
 /// private serial `OperationQueue`, so delegate callbacks are serial with respect to each other
 /// but on no queue we control), **`DispatchQueue.main`** in `urlSessionDidFinishEvents`, the
-/// **app delegate's** call to `setSystemCompletionHandler` during launch, and **arbitrary async
+/// **app delegate's** call to `SystemCompletions.add` during launch, and **arbitrary async
 /// callers** of `startUpload` / `pause` / `cancel` / `liveTasks` from whatever executor the engine
 /// happens to be on.
 ///
@@ -38,7 +38,7 @@ import os
 /// | `storedSession` | yes — written once in `init` | every method, via `session` | `lock` |
 /// | `storedStreaming` | yes — written once in `init` | `streamUpload`, `allTasks`, delegate queue | `lock` |
 /// | `streamed` | yes | `streamUpload` + delegate queue | `lock` |
-/// | `storedCompletion`, `finishedUnheard` | yes | app delegate + delegate queue | `lock` |
+/// | `completions` | no | app delegate + delegate queue | it guards its own state |
 ///
 /// `NSLock`, not `OSAllocatedUnfairLock` or `Mutex`: those are iOS 16+ / iOS 18+, and the package
 /// minimum is iOS 15 (`ios/Package.swift`). Not an actor either — `URLSessionDelegate` callbacks
@@ -74,21 +74,7 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
     /// The file each streamed task reads, by that session's task identifier.
     private var streamed: [Int: URL] = [:]
 
-    /// Set by the app delegate's `handleEventsForBackgroundURLSession`. Must be invoked on the
-    /// main thread once `urlSessionDidFinishEvents` fires, or the system stops relaunching us.
-    private var storedCompletion: SystemCompletion?
-    /// The events finished before the handler came. The two arrive on different threads, in either order.
-    private var finishedUnheard = false
-
-    /// UIKit hands the app delegate a bare `() -> Void`, and we do not get to change that
-    /// signature. Boxing it is what lets the handler be carried from the delegate queue to
-    /// `DispatchQueue.main` without demanding a `@Sendable` closure the host cannot produce.
-    /// Safe because the box is *handed off*, never shared: `urlSessionDidFinishEvents` takes it
-    /// out from under `lock` and nils the field in the same critical section, so the closure has
-    /// exactly one owner and is called exactly once.
-    private struct SystemCompletion: @unchecked Sendable {
-        let call: () -> Void
-    }
+    private let completions: SystemCompletions
 
     /// Never `nil` in practice — `init` assigns it before returning, and nothing clears it.
     private var session: URLSession {
@@ -100,14 +86,18 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         return storedSession
     }
 
-    public convenience init(events: any UploadEventSink, progress: ProgressCoalescer) {
+    public convenience init(events: any UploadEventSink, progress: ProgressCoalescer, completions: SystemCompletions) {
         self.init(events: events, progress: progress,
-                  configuration: .background(withIdentifier: Self.sessionIdentifier))
+                  configuration: .background(withIdentifier: Self.sessionIdentifier), completions: completions)
     }
 
     /// The configuration is a parameter so tests can put this type's real tasks on a real wire: a
     /// command-line process has no bundle, and a background session needs one.
-    public init(events: any UploadEventSink, progress: ProgressCoalescer, configuration config: URLSessionConfiguration) {
+    public init(
+        events: any UploadEventSink, progress: ProgressCoalescer, configuration config: URLSessionConfiguration,
+        completions: SystemCompletions = SystemCompletions()
+    ) {
+        self.completions = completions
         self.events = events
         self.progress = progress
         super.init()
@@ -244,16 +234,6 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         }
     }
 
-    public func setSystemCompletionHandler(_ handler: @escaping () -> Void) {
-        let boxed = SystemCompletion(call: handler)
-        lock.lock()
-        let isLate = finishedUnheard
-        finishedUnheard = false
-        if !isLate { storedCompletion = boxed }
-        lock.unlock()
-        if isLate { DispatchQueue.main.async { boxed.call() } }
-    }
-
     public struct LiveTask: Sendable {
         public let jobId: String
         public let taskIdentifier: Int
@@ -268,17 +248,7 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
     /// The system has finished replaying every queued event into a relaunched app. Calling the
     /// stored handler is not optional — skip it and iOS deprioritises, then stops, relaunching us.
     public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        // Take it and clear it in one critical section, then hop. The old code did both *inside*
-        // the main-queue block, so two events replayed close together could each see the handler
-        // still set and call it twice — and it also mutated the field from a second thread.
-        lock.lock()
-        let completion = storedCompletion
-        storedCompletion = nil
-        finishedUnheard = completion == nil
-        lock.unlock()
-
-        guard let completion else { return }
-        DispatchQueue.main.async { completion.call() }
+        completions.finished()
     }
 
     /// The server has made the resource and says where. This is the first anyone hears of the URL, so it
@@ -346,6 +316,7 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
     public func urlSession(
         _ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?
     ) {
+        completions.eventsArrived()
         guard let jobId = task.taskDescription else { return }
         let id = identifier(task, in: session)
         if id < 0 {

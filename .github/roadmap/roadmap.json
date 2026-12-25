@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T08:31:07+00:00",
+  "updated": "2026-12-25T08:44:51+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2091,7 +2091,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 11",
-      "note": "Done when: a seekable source holding more than its provider stated is uploaded whole, with a test that fails without it; one that states more fails and is not reported complete."
+      "note": "Done when: a seekable source holding more than its provider stated is uploaded whole, with a test that fails without it; one that states more fails and is not reported complete.",
+      "rounds": [
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 25 (0f806d7): the overstated half has no test; a size corrected before the first slice still fails the job, loudly"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2270,10 +2279,10 @@
       "wave": 3,
       "id": "fix-events-out-of-order",
       "title": "Android: two events of one job can reach the host's listener in the wrong order",
-      "status": "in-progress",
+      "status": "review",
       "category": "fix",
       "source": "Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading",
-      "note": "Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it. Swift's actor could reorder two only across task priorities, by reading; not changed.",
+      "note": "One clean round, 25, and it was the fifth, the cap. Needs a second in another session. Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it.",
       "rounds": [
         {
           "at": "2026-12-25T07:44:14+00:00",
@@ -2302,6 +2311,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 24 (5a8c4b2): an effect that fails keeps the host from hearing"
+        },
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 25 (0f806d7): clean"
         }
       ]
     },
@@ -2312,7 +2328,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Found writing the React Native binding, by reading",
-      "note": "Done when: the system's completion handler is called once whether it arrives before configure, before the events or after them, with a test of both orders; the guide makes its folder."
+      "note": "Done when: the system's completion handler is called once whether it arrives before configure, before the events or after them, with a test of both orders; the guide makes its folder.",
+      "rounds": [
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 25 (0f806d7): the test of both orders passes without the fix, and nothing tests a handler before configure"
+        }
+      ]
     },
     {
       "wave": 3,
@@ -2329,7 +2354,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 23; Kotlin half done, Swift by reading",
-      "note": "Done when: neither a finished job's release nor launch cleanup can delete a copy made by a run begun since; read and delete are one step to such a run."
+      "note": "Done when: neither a finished job's release nor launch cleanup can delete a copy made by a run begun since; read and delete are one step to such a run.",
+      "rounds": [
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 25 (0f806d7): right by reading, but no test fails without it"
+        }
+      ]
     }
   ],
   "loops": [

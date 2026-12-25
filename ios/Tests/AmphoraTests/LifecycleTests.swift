@@ -42,6 +42,7 @@ extension UploadPathTests {
         ("launch: a live task is adopted, or stopped if its job was", recoverLiveTasks),
         ("launch: a pause that beats recovery stands", pauseBeatsRecovery),
         ("launch: the system is answered in whichever order it speaks", systemIsAnsweredInEitherOrder),
+        ("a retry keeps its copy whatever is being cleaned up", retryKeepsItsCopy),
         ("launch: cleanup spares the files of jobs that are not over", cleanupSparesWhatIsStillWanted),
         ("launch: an expired job gives up the copy an earlier process made", expiryReleasesOldCopies),
         ("a photo with a host fingerprint restarts", hostFingerprintedPhotoRestarts),
@@ -1062,19 +1063,60 @@ extension UploadPathTests {
     }
 
     private static func systemIsAnsweredInEitherOrder() async throws {
-        for handlerFirst in [true, false] {
-            let session = BackgroundSessionManager(
-                events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral
-            )
-            let log = CallLog()
-            func finish() { session.urlSessionDidFinishEvents(forBackgroundURLSession: .shared) }
-            if !handlerFirst { finish() }
-            session.setSystemCompletionHandler { Task { await log.record("answered") } }
-            if handlerFirst { finish() }
-            finish()
-            try await Task.sleep(nanoseconds: 100_000_000)
+        let completions = SystemCompletions(), log = CallLog()
+        func add(_ name: String) { completions.add { Task { await log.record(name) } } }
+        func expect(_ wanted: [String], _ what: String) async throws {
+            try await Task.sleep(nanoseconds: 50_000_000)
             let calls = await log.calls
-            precondition(calls == ["answered"], "handler first: \(handlerFirst): \(calls)")
+            precondition(calls.sorted() == wanted, "\(what): \(calls)")
+        }
+        add("1"); add("2")      // no session yet
+        try await expect([], "nothing has finished")
+        let session = BackgroundSessionManager(
+            events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral, completions: completions
+        )
+        func finish() { session.urlSessionDidFinishEvents(forBackgroundURLSession: .shared) }
+        finish()
+        try await expect(["1", "2"], "handlers first")
+        finish(); add("3")
+        try await expect(["1", "2", "3"], "events first")
+        finish()
+        let task = URLSession.shared.dataTask(with: URL(string: "https://example.test")!)
+        session.urlSession(.shared, task: task, didCompleteWithError: nil)     // of a later wake
+        add("4")
+        try await expect(["1", "2", "3"], "these events have not finished")
+        finish()
+        try await expect(["1", "2", "3", "4"], "now they have")
+    }
+
+    /// Photos, because only such a job has a copy to lose.
+    private static func retryKeepsItsCopy() async throws {
+        for cleanupReadsFirst in [true, false] {
+            let f = try Fixture()
+            let store = WatchedStore(f.store)
+            let engine = UploadPathTests.makeEngine(store: store, transport: f.transport, storage: f.storage, photos: f.photos)
+            let id = try await f.insert(cleanupReadsFirst ? .failed : .creating, uploadUrl: nil)
+            let probe = try await SourceResolver(storage: f.storage, photos: f.photos).probe("ph://asset")
+            try await f.store.update(id: id) {
+                $0.sourceUri = "ph://asset"; $0.sourceKind = probe.kind; $0.fingerprint = probe.fingerprint
+            }
+            if cleanupReadsFirst {
+                // It has read that the job failed. The retry has all the time it needs before the deletion.
+                store.afterGet = { _ in
+                    store.afterGet = nil
+                    Task { await engine.retry(id: id) }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                }
+                await engine.releaseIfOver(id)
+            } else {
+                // The failure is recorded, and its effects come after a whole retry.
+                store.afterTransition = { store.afterTransition = nil; await engine.retry(id: id) }
+                await engine.dispatch(jobId: id, event: .sourceMissing)
+            }
+            try await f.wait(for: id, .uploading)
+            let copies = try await f.staged(id)
+            precondition(copies == ["\(id).part"], "cleanup reads first: \(cleanupReadsFirst): \(copies)")
+            await f.storage.release(jobId: id)
         }
     }
 

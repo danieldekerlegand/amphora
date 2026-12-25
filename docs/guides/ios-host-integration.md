@@ -37,11 +37,7 @@ func application(
     // Not optional. Fail to invoke this handler and iOS first deprioritises, then stops,
     // relaunching the app for background events — uploads quietly stop progressing.
     // It may run before the task above has finished. The handler is kept until it can be used.
-    Task {
-        await AmphoraUploader.shared.handleBackgroundEvents(
-            identifier: identifier, completionHandler: completionHandler
-        )
-    }
+    AmphoraUploader.shared.handleBackgroundEvents(identifier: identifier, completionHandler: completionHandler)
 }
 ```
 
@@ -63,6 +59,6 @@ expires in between, the rest is sent with a new one, but only while the app is r
 
 **2026-12-25, `fix-ios-guide-launch-race`.** The sample started two tasks whose order nothing fixed, and the handler
 was dropped when its task ran first. The library now keeps it. The sample also wrote to a folder that does not
-exist on a new install. Read from `AmphoraUploader.swift` and `BackgroundSessionManager.swift`.
+exist on a new install. Read from `AmphoraUploader.swift` and `SystemCompletions.swift`.
 
 **What this pass did not check:** the sample was not compiled, and no device has run it.

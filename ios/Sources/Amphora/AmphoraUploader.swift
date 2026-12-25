@@ -10,11 +10,10 @@ public actor AmphoraUploader {
     public static let shared = AmphoraUploader()
 
     private var engine: (any UploadEngine)?
-    private var sessionManager: BackgroundSessionManager?
     private var store: (any UploadStore)?
     private var network: NetworkGovernor?
     private var storage: StorageGovernor?
-    private var earlyCompletion: (() -> Void)?
+    private let completions = SystemCompletions()
 
     public init() {}
 
@@ -40,7 +39,7 @@ public actor AmphoraUploader {
         let progress = ProgressCoalescer { [emitter] jobId, sent, total in
             emitter.progress(jobId: jobId, bytesTransferred: sent, total: total)
         }
-        let session = BackgroundSessionManager(events: sink, progress: progress)
+        let session = BackgroundSessionManager(events: sink, progress: progress, completions: completions)
         let transport = TransportSelector.select(
             session: session, storage: storage, tokenProvider: tokenProvider
         )
@@ -66,9 +65,6 @@ public actor AmphoraUploader {
         self.store = store
         self.network = network
         self.storage = storage
-        self.sessionManager = session
-        if let earlyCompletion { session.setSystemCompletionHandler(earlyCompletion) }
-        earlyCompletion = nil
         self.engine = engine
         Task {
             let report = await reconciler.reconcile()
@@ -90,14 +86,13 @@ public actor AmphoraUploader {
     /// Not optional. If the stored handler is never invoked, iOS first deprioritises and then
     /// stops relaunching the app for background events — the uploads do not fail loudly, they
     /// simply stop making progress, which is far harder to diagnose.
-    public func handleBackgroundEvents(identifier: String, completionHandler: @escaping () -> Void) {
+    /// It may be called before `configure` has finished, and at once: there is nothing to await.
+    public nonisolated func handleBackgroundEvents(identifier: String, completionHandler: @escaping () -> Void) {
         guard identifier == BackgroundSessionManager.sessionIdentifier else {
             completionHandler()
             return
         }
-        // It may come before `configure` has done its work, and must not be lost.
-        guard let sessionManager else { return earlyCompletion = completionHandler }
-        sessionManager.setSystemCompletionHandler(completionHandler)
+        completions.add(completionHandler)
     }
 
     // MARK: - Discovery

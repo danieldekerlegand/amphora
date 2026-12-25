@@ -36,7 +36,7 @@ public final class AmphoraReactNative: NSObject {
         Task {
             // Nobody would call it if `start` failed.
             guard (try? await uploader()) != nil else { return handler.value() }
-            await AmphoraUploader.shared.handleBackgroundEvents(identifier: identifier, completionHandler: handler.value)
+            AmphoraUploader.shared.handleBackgroundEvents(identifier: identifier, completionHandler: handler.value)
         }
     }
 
