@@ -69,6 +69,10 @@ extension UploadPathTests {
         ("a task's report that beats its record is the job's", quickReportIsNotMistaken),
         ("an interrupted upload resumes with the remainder", interruptedUploadSendsTheRemainder),
         ("a paused upload resumes where it stopped", pausedUploadKeepsItsPlace),
+        ("a resume right behind the pause does too", resumeRightBehindThePauseKeepsThePlace),
+        ("an upload whose URL never arrived is carried on with", uploadWithoutItsURLIsContinued),
+        ("a creation redirected to a page is made again", redirectedCreationIsRetried),
+        ("launch: creations are heard out together", creationsAreHeardOutTogether),
     ]
 
     // MARK: - on the wire
@@ -110,7 +114,88 @@ extension UploadPathTests {
         #if canImport(Darwin)
         // Streaming the rest would also have completed, but not with the app suspended.
         precondition(job.taskIdentifier! > 0, "the resume data was not used")
+        precondition(wire.progress.seen.last == 300_000, "progress ended elsewhere: \(wire.progress.seen)")
         #endif
+    }
+
+    /// The new task has to wait for what the old one leaves.
+    private static func resumeRightBehindThePauseKeepsThePlace() async throws {
+        let wire = try Wire()
+        wire.server.stallNextBody(after: 100_000)
+        let id = try await wire.engine.enqueue(wire.request)
+        try await wire.untilHeld(1)
+        async let pause: Void = wire.engine.pause(id: id)
+        while try await wire.store.get(id: id)?.state != .paused { await Task.yield() }
+        await wire.engine.resume(id: id)
+        await pause
+        let job = try await wire.wait(for: id) { $0.isTerminal }
+        precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
+        onlyOneCreation(wire)
+        #if canImport(Darwin)
+        precondition(job.taskIdentifier! > 0, "the resume data was not used")
+        #endif
+    }
+
+    /// The system can have begun the upload while the app was not running, and then the row has no URL.
+    private static func uploadWithoutItsURLIsContinued() async throws {
+        #if canImport(Darwin)
+        let wire = try Wire()
+        wire.server.stallNextBody(after: 100_000)
+        let id = try await wire.engine.enqueue(wire.request)
+        try await wire.untilHeld(1)
+        await wire.engine.pause(id: id)
+        try await wire.store.update(id: id) { $0.uploadUrl = nil }
+        await wire.engine.resume(id: id)
+        let done = try await wire.wait(for: id) { $0.isTerminal }
+        precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(done.errorDetail ?? "") \(wire.server.requests)")
+        precondition(done.uploadUrl == wire.server.endpoint + "one", "\(done.uploadUrl ?? "no URL")")
+        onlyOneCreation(wire)
+        #endif
+
+        let f = try Fixture()
+        let job = try await f.insert(.paused, uploadUrl: nil)
+        try await f.store.storeResumeData(id: job, data: Data("blob".utf8))
+        await f.engine.resume(id: job)
+        try await f.expect(job, .creating, calls: ["continue:blob"])
+        // And if that upload is gone after all, the next attempt makes another.
+        f.engine.send(jobId: job, task: 1, event: .gone)
+        try await f.wait(for: job, .retryWait)
+        await f.engine.dispatch(jobId: job, event: .deadlineReached)
+        try await f.expect(job, .uploading, calls: ["continue:blob", "create", "head", "append:0"])
+
+        // It continues one file. A copy made since is another.
+        let p = try Fixture()
+        await p.photos.before.set { await p.engine.pause(id: try! await p.store.all()[0].id) }
+        let photo = try await p.engine.enqueue(p.request("ph://asset"))
+        await p.photos.before.set {}
+        try await p.store.storeResumeData(id: photo, data: Data("blob".utf8))
+        await p.engine.resume(id: photo)
+        try await p.expect(photo, .uploading, calls: ["export", "export", "create", "head", "append:0"])
+        await p.storage.release(jobId: photo)
+    }
+
+    /// An expired session behind a proxy, say. The page must not be taken for the upload.
+    private static func redirectedCreationIsRetried() async throws {
+        let wire = try Wire()
+        wire.server.redirectNextCreation()
+        let id = try await wire.engine.enqueue(wire.request)
+        let waiting = try await wire.wait(for: id) { $0.state == .retryWait || $0.isTerminal || $0.uploadUrl != nil }
+        precondition(waiting.state == .retryWait && waiting.uploadUrl == nil, "\(waiting.state) \(waiting.uploadUrl ?? "")")
+        let job = try await wire.wait(for: id) { $0.isTerminal }
+        precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
+    }
+
+    private static func creationsAreHeardOutTogether() async throws {
+        let f = try Fixture()
+        await f.transport.setOffset(.success(10))
+        for task in 1...6 {
+            let id = try await f.insert(.creating, uploadUrl: nil)
+            try await f.store.update(id: id) { $0.taskIdentifier = task }
+        }
+        let start = Date()
+        _ = await f.reconcile()
+        let took = Date().timeIntervalSince(start)
+        precondition(took < 5, "the launch waited \(took) s")
     }
 
     /// Nothing the server held was sent again. Only Apple's `URLSession` speaks the draft; elsewhere there
@@ -133,6 +218,7 @@ extension UploadPathTests {
         precondition(wire.server.bytes == wire.content, "the server holds other bytes: \(wire.server.requests)")
         precondition(!wire.server.requests.contains { $0.hasPrefix("POST") }, "\(wire.server.requests)")
         let sent = wire.progress.seen
+        precondition(job.taskIdentifier! < 0, "a background session refuses a streamed body")
         precondition(sent.allSatisfy { $0 > 100_000 } && sent.last == 300_000, "progress went back: \(sent)")
     }
 
@@ -1160,9 +1246,9 @@ private struct HookedTransport: UploadTransport {
     let real: any UploadTransport
     let before: Hook?
     let after: Hook?
-    func create(job: UploadJob) async throws -> Creation {
+    func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
         await before?.run()
-        let creation = try await real.create(job: job)
+        let creation = try await real.create(job: job, resumeData: resumeData)
         await after?.run()
         return creation
     }
@@ -1281,7 +1367,11 @@ private actor ScriptedTransport: UploadTransport {
         running -= 1
     }
 
-    func create(job: UploadJob) async throws -> Creation {
+    func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
+        if let resumeData {
+            await call("continue:\(String(decoding: resumeData, as: UTF8.self))")
+            return .uploading(TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil))
+        }
         await call("create", createHook)
         return .created(CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
     }

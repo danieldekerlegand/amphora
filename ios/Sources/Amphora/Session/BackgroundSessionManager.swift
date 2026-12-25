@@ -118,9 +118,10 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         config.isDiscretionary = true
         #endif
 
-        // Respect Low Data Mode. `waitsForConnectivity` is deliberately not set: background
-        // sessions always wait for connectivity, so setting it has no effect.
-        config.allowsConstrainedNetworkAccess = false
+        // Low Data Mode and cellular are each job's own choice, and each request states it.
+        // `waitsForConnectivity` is deliberately not set: background sessions always wait for
+        // connectivity, so setting it has no effect.
+        config.allowsConstrainedNetworkAccess = true
         config.allowsExpensiveNetworkAccess = true
         config.sessionSendsLaunchEvents = true
         config.timeoutIntervalForResource = 7 * 24 * 60 * 60   // a week; large uploads are slow
@@ -129,7 +130,6 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         // deliver events, and the delegate has to exist before the first one arrives.
         let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         let plain = URLSessionConfiguration.default
-        plain.allowsConstrainedNetworkAccess = false
         plain.timeoutIntervalForResource = config.timeoutIntervalForResource
         let streaming = URLSession(configuration: plain, delegate: self, delegateQueue: nil)
         lock.lock()
@@ -217,7 +217,9 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
     /// persisted so the upload can continue from its offset rather than from zero.
     public func pause(jobId: String) async -> Data? {
         guard let task = await task(for: jobId) as? URLSessionUploadTask else { return nil }
-        if #available(iOS 17.0, *) {
+        // Resume data is for uploads the system created, and the streamed rest of one is ours.
+        let own = await session.allTasks.contains { $0 === task }
+        if #available(iOS 17.0, *), own {
             return await task.cancelByProducingResumeData()
         }
         task.cancel()
@@ -291,8 +293,10 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
         guard task.originalRequest?.httpMethod == "POST", let endpoint = task.originalRequest?.url else { return }
         let location = response.value(forHTTPHeaderField: "Location")
             .flatMap { URL(string: $0, relativeTo: endpoint)?.absoluteURL }
-        // An upload the system resumed is answered by the resource itself.
-        guard let url = location ?? response.url, url != endpoint else { return }
+        // An upload the system resumed is answered by the resource itself, and says how far it is. A page the
+        // server redirected to does not, and must not be taken for the upload.
+        let resource = response.value(forHTTPHeaderField: "Upload-Offset") == nil ? nil : response.url
+        guard let url = location ?? resource, url != endpoint else { return }
         events.send(jobId: jobId, task: identifier(task, in: session), event: .remoteCreated(
             uploadUrl: url.absoluteString, expiresAt: RufhDialect().readExpiry(response, now: Date())))
     }

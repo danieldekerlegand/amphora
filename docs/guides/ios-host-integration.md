@@ -52,3 +52,6 @@ On iOS 17+ uploads speak the IETF draft. tusd does so only when started with
 `-enable-experimental-protocol`, and v2.4.0 is too old; v2.10.4 is the version tested. Behind a proxy, the
 `104` interim response must get through, or uploads run but start over when interrupted. The server is
 told the content type and `metadata["filename"]`, and no other metadata. iOS 15 and 16 speak tus 1.0.
+
+The `Authorization` header an upload starts with is also the one the system resumes it with. If the token
+expires in between, the rest is sent with a new one, but only while the app is running.

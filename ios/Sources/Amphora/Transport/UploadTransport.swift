@@ -5,7 +5,8 @@ import Foundation
 public protocol UploadTransport: Sendable {
     /// Creates the remote upload resource, either on its own or with the bytes following in the same
     /// request. The URL is persisted as soon as it is known (state machine I2).
-    func create(job: UploadJob) async throws -> Creation
+    /// `resumeData` is what the system left of an upload it had begun for this job, if it left any.
+    func create(job: UploadJob, resumeData: Data?) async throws -> Creation
 
     /// The authoritative offset. Called before every entry into `.uploading` (I1).
     func head(uploadUrl: String) async throws -> HeadResult

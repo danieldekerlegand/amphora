@@ -356,6 +356,8 @@ extension UploadPathTests {
             "uploadUrl": "https://example.test/uploads/\(id)",
         ])
         job.sourceUri = source.path
+        job.policy.allowsConstrainedNetwork = true
+        job.policy.allowsExpensiveNetwork = false
 
         let recorder = RecordingBackgroundSession()
         let dialect = RufhDialect()
@@ -363,7 +365,7 @@ extension UploadPathTests {
             session: recorder, dialect: dialect, control: ControlPlaneClient(dialect: dialect)
         )
         // A fresh transfer is normally the creation itself. From 0 it can also be a stream.
-        if resumeFrom == 0 { _ = try await transport.create(job: job) }
+        if resumeFrom == 0 { _ = try await transport.create(job: job, resumeData: nil) }
         let handle = try await transport.startTransfer(job: job, from: resumeFrom, resumeData: nil)
 
         let created = try inventory(of: scratch).subtracting(before)
@@ -384,6 +386,10 @@ extension UploadPathTests {
         let calls = resumeFrom == 0 ? 2 : 1
         precondition(starts.count == calls, "\(id): expected exactly one upload task per call (\(calls)), got \(starts.count)")
         for start in starts {
+            #if canImport(Darwin)
+            precondition(start.request.allowsConstrainedNetworkAccess && !start.request.allowsExpensiveNetworkAccess,
+                         "\(id): the request does not state which networks the job allows")
+            #endif
             precondition(
                 start.fileURL.path == source.path,
                 "\(id): the session was handed \(start.fileURL.path), not the original source \(source.path) — a slice of the file is a chunk temp file under another name"
@@ -425,6 +431,7 @@ extension UploadPathTests {
 private final class RecordingBackgroundSession: BackgroundUploadStarting, @unchecked Sendable {
     struct Start {
         let jobId: String
+        let request: URLRequest
         let fileURL: URL
         let expectedBytes: Int64
     }
@@ -432,7 +439,7 @@ private final class RecordingBackgroundSession: BackgroundUploadStarting, @unche
     private(set) var started: [Start] = []
 
     func startUpload(jobId: String, request: URLRequest, fileURL: URL, expectedBytes: Int64) -> Int {
-        started.append(Start(jobId: jobId, fileURL: fileURL, expectedBytes: expectedBytes))
+        started.append(Start(jobId: jobId, request: request, fileURL: fileURL, expectedBytes: expectedBytes))
         return started.count
     }
 

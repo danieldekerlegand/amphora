@@ -249,7 +249,7 @@ actor RecordingTransport: UploadTransport {
         self.log = log
     }
 
-    func create(job: UploadJob) async throws -> Creation {
+    func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
         await log.record("create")
         return .created(CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
     }

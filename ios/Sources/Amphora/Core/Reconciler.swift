@@ -53,8 +53,10 @@ public actor Reconciler {
             liveByJob[task.jobId] = task
         }
 
+        // Once for all of them, or a batch the user force-quit would hold up the launch job by job.
+        let replayed = DispatchTime.now() + 2
         for job in unfinished {
-            if job.state == .creating, job.taskIdentifier != nil, liveByJob[job.id] == nil { await hearOut(job) }
+            if job.state == .creating, job.taskIdentifier != nil, liveByJob[job.id] == nil { await hearOut(job, until: replayed) }
             // Read again: recovery is slow, and commands are open. A job this process has moved or
             // started since is not a leftover of the dead one, and recovering it would start a second
             // writer on its upload URL.
@@ -127,8 +129,8 @@ public actor Reconciler {
     /// The system was creating this upload and has no task for it now, so the task ended while the app was
     /// away. How it ended is still being replayed, and is the only record of the upload's URL: recovering
     /// first would send the whole file again. Nothing comes if the user force-quit the app.
-    private func hearOut(_ job: UploadJob) async {
-        for _ in 0..<40 {
+    private func hearOut(_ job: UploadJob, until deadline: DispatchTime) async {
+        while DispatchTime.now() < deadline {
             guard (try? await store.get(id: job.id))?.state == .creating else { return }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }

@@ -64,7 +64,9 @@ On iOS 17+ the **system creates the upload**: we hand it a plain `POST` of the o
 the draft's headers, takes the `104 Upload Resumption Supported`, and after an interruption asks for the
 offset and sends the rest. `cancelByProducingResumeData()` gives a resume blob for a pause, and a failed
 upload can carry one in `URLError.uploadTaskResumeData`. The blob is stored, given to the next task,
-used once, and dropped with its upload.
+used once, and dropped with its upload. The system repeats the headers the upload was created with, so a
+token that has expired since is refused; the engine then asks the host for a new one and streams the rest,
+which needs the app running. Prefer tokens that outlast an upload.
 
 Some ends leave no blob: a force-quit, for one, may not. The rest is then **streamed** from the original
 file at the server's offset, by an ordinary session. That loses nothing and stages nothing, but a

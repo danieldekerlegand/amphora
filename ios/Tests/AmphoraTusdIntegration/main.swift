@@ -100,7 +100,9 @@ struct AmphoraTusdIntegration {
         let done = try await wait("end") { $0.isTerminal }
         expect(done.state == .completed && done.uploadUrl == started.uploadUrl,
                "\(done.state) \(done.errorDetail ?? "") at \(done.uploadUrl ?? "no URL")")
-        emit("paused at \(offset), resumed, and completed the same upload")
+        // The streamed fallback would also complete, but it is not what this is here to show.
+        expect((done.taskIdentifier ?? 0) > 0, "resumed by streaming, not with the system's resume data")
+        emit("paused at \(offset), resumed with its resume data, and completed the same upload")
     }
 
     private final class Sink: UploadEventSink, @unchecked Sendable {

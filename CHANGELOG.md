@@ -72,6 +72,8 @@ Two conventions, both consequences of how this repository treats evidence
   does not work) and run with `-enable-experimental-protocol`.** On this path the server receives the
   content type and `metadata["filename"]`, and no other metadata. Progress after a resume counts from the
   start of the file. Tested with an ordinary session on macOS, **not** a background one or a device.
+- **iOS: `allowsConstrainedNetwork` and `allowsExpensiveNetwork` reach every request.** Low Data Mode was
+  refused by the session whatever the job said.
 - **iOS: every request carries the host's token.** The one that sent the bytes did not.
 - **Android: `AmphoraUploader.setTokenProvider`.** Requests carried no credentials, and a host had no way to
   supply any. Call it from `Application.onCreate`, because the system also starts the process just to upload.

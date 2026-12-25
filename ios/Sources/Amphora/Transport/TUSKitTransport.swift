@@ -44,7 +44,7 @@ public struct TUSKitTransport: UploadTransport {
     // TUSKit itself is not used for these: its value was tus 1.0 request construction, and
     // `Tus10Dialect` now covers that in ~40 lines without the dependency or its own scheduler
     // fighting our state machine.
-    public func create(job: UploadJob) async throws -> Creation {
+    public func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
         .created(try await control.create(endpoint: job.endpoint, sizeBytes: job.sizeBytes, metadata: job.metadata))
     }
 
@@ -84,6 +84,7 @@ public struct TUSKitTransport: UploadTransport {
         }
 
         await control.authorize(&request)
+        request.permitNetworks(of: job.policy)
         let taskId = session.startUpload(
             jobId: job.id, request: request, fileURL: bodyURL,
             expectedBytes: job.sizeBytes - offset

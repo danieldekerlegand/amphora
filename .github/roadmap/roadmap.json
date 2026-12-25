@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T01:52:24+00:00",
+  "updated": "2026-12-25T02:02:30+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -1814,7 +1814,7 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default",
-      "note": "Done when: a host can supply the Authorization header, every request carries it, and a refusal asks for it again, through the real graph."
+      "note": "Done when: a host can supply the Authorization header, every request carries it, and a refusal asks for it again, through the real graph. Code and tests written; awaits its critic rounds."
     },
     {
       "wave": 2,

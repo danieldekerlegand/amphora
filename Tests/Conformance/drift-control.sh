@@ -9,15 +9,16 @@
 # green today proves the two ports AGREE. It does not prove the suite would NOTICE if they did not.
 #
 # So this script introduces a deliberate divergence into ONE port at a time, runs that port's
-# vectors, and requires them to go RED naming the vector that caught it. Six controls, three per
-# port:
+# vectors, and requires them to go RED naming the vector that caught it. Four controls for Swift and
+# three for Kotlin:
 #
 #   1. state-machine drift — `SourceMissing` stops meaning FAILED(SOURCE_GONE) and starts meaning
 #      BLOCKED(STORAGE_LOW) in one port. `row-04-source-missing` must catch it.
 #   2. I6 drift — the transport materialises a chunk temp file during an attempt. The
 #      `transportInvariants.i6NoChunkTempFiles` rows must catch it. This is the one worth the most:
 #      staging "just the remainder" is the plausible, well-meaning change that takes peak extra
-#      storage from about zero to the size of the file, and no transition vector would notice.
+#      storage from about zero to the size of the file, and no transition vector would notice. Swift has
+#      two, because iOS 17+ sends a file in two ways.
 #   3. staging drift — the engine stops staging a source it cannot seek, which is not a hypothesis:
 #      it is the defect tasklist `150` fixed, shipped for the whole life of the Swift port while
 #      forty vectors reported green. The mutation is anchored at the CALL, in the engine and in the

@@ -91,10 +91,10 @@ Everything in this class reports zero callers and is invoked by code this reposi
 
 One of these deserves singling out. `urlSession(_:task:didReceiveInformationalResponse:)` is
 `@available(iOS 17.0, *)` and fires only when a real server sends a real `104 Upload Resumption
-Supported` to a real device. It is not merely uncalled in this tree — it is uncallable by anything
-this repository can run, including its own test suite. It is also the sole insert point that
+Supported`. **Since 2026-12-25 the macOS suite and `native-wire.sh` both do that**, and it is how an iOS 17+
+upload learns its URL; this entry used to call it uncallable by anything this repository can run. It was also the sole insert point that
 [inventory §2.4](dead-code-inventory.md#24-nativeresumeunavailable--plumbing-that-computes-nothing-guarding-a-documented-contract)'s
-`nativeResumeUnavailable` chain is waiting on.
+`nativeResumeUnavailable` chain was waiting on, which is gone.
 
 **What would decide it.** A device or simulator run with a real tusd behind it, i.e. exactly the
 evidence [`ROADMAP.md` §1](../../ROADMAP.md) records as absent for all 40 device-matrix cells.

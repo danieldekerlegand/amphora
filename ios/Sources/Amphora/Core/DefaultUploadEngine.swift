@@ -34,6 +34,8 @@ public actor DefaultUploadEngine: UploadEngine {
     @TaskLocal private static var startingJob: String?
     /// Tasks being stopped. A new one for the same job waits, for what the old one leaves to resume with.
     private var stopping: [String: Task<Void, Never>] = [:]
+    /// Jobs in CREATING whose task carries on with an upload from resume data, instead of making one.
+    private var continued: Set<String> = []
     /// What the session's delegate reported, per job, in the order it did.
     private let reports = InOrder()
 
@@ -375,10 +377,14 @@ public actor DefaultUploadEngine: UploadEngine {
             if row?.stagedPath == nil { await storage.release(jobId: job.id) }
             return false
         }
-        // Left by a task whose upload has no URL here, so it cannot be carried on with.
-        _ = try? await store.takeResumeData(id: job.id)
+        // An earlier task can have left the upload half sent without its URL ever reaching us: the system
+        // had it from the server while the app was not running. What it left names one file, so a new copy
+        // is a new upload.
+        var resumeData = try? await store.takeResumeData(id: job.id)
+        if row?.stagedPath != job.stagedPath { resumeData = nil }
         try? await store.update(id: job.id) { $0.taskIdentifier = nil }
-        switch try await transport.create(job: row!) {
+        if resumeData == nil { continued.remove(job.id) } else { continued.insert(job.id) }
+        switch try await transport.create(job: row!, resumeData: resumeData) {
         case let .created(remote):
             await dispatch(jobId: job.id, event: .remoteCreated(uploadUrl: remote.uploadUrl, expiresAt: remote.expiresAt))
             return true
@@ -493,9 +499,16 @@ extension DefaultUploadEngine: UploadEventSink {
         }
         switch event {
         case .remoteCreated where job.uploadUrl != nil:
-            return      // said again in the final answer
+            // Said again in the final answer. Possibly in another spelling, so not deleted if it differs:
+            // that could delete the finished upload.
+            return
         case .gone where job.state == .creating:
-            // There is no upload to be gone. It is the endpoint that does not exist.
+            // It was the half sent upload that is gone: make another. Otherwise there was none to be
+            // gone, and it is the endpoint that does not exist.
+            if continued.remove(jobId) != nil {
+                await dispatch(jobId: jobId, event: .transportError(.transient, detail: "the upload to resume is gone"))
+                return
+            }
             await dispatch(jobId: jobId, event: .transportError(.fatal, detail: "the endpoint answered 404 or 410"))
             return
         case .transportComplete where job.state == .creating:

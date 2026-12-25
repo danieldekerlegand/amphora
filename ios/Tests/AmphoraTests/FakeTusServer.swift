@@ -30,6 +30,7 @@ final class FakeTusServer: @unchecked Sendable {
 
     /// While true, a request with a body is received and not answered. Turned off, those whose client is still there are.
     /// Answer the HEAD that confirms a complete upload with 503, once.
+    private var redirects = false
     func refuseNextFinalHead() { lock.withLock { refusesNextFinalHead = true } }
     private var refusesNextFinalHead = false
 
@@ -137,11 +138,18 @@ final class FakeTusServer: @unchecked Sendable {
         return whole
     }
 
+    /// Answer the next creation with a redirect to an ordinary page, as a proxy does once a session expires.
+    func redirectNextCreation() { lock.withLock { redirects = true } }
+
     private func answer(_ method: String, _ headers: [String: String], _ body: Data) -> (Int, String) {
         var status = 204, extra = ""
         switch method {
         // Every request must carry the host's token, the ones the system makes for itself included.
         case _ where headers["authorization"] != "host-token": status = 401
+        case "POST" where redirects:
+            redirects = false
+            (status, extra) = (302, "Location: /login\r\n")
+        case "GET": status = 200
         case "POST":
             stored = body
             if body.isEmpty { length = Int(headers["upload-length"] ?? "0")! }

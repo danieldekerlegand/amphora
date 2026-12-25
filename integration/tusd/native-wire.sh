@@ -23,10 +23,12 @@ esac
 
 work=$(mktemp -d)
 tusd_pid=""
+sampler=""
 cleanup() {
   status=$?
   [[ $status == 0 ]] || tail -40 "$work/tusd.log" >&2 || true
   [[ -n "$tusd_pid" ]] && kill "$tusd_pid" 2>/dev/null
+  [[ -n "$sampler" ]] && kill "$sampler" 2>/dev/null
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -54,12 +56,15 @@ stored_matches() {
   stored=$(find "$work/data" -type f ! -name '*.info' ! -name '*.lock')
   [[ $(printf '%s\n' "$stored" | wc -l) -eq 1 ]] || { echo "expected one upload, found: $stored" >&2; exit 1; }
   cmp "$stored" "$source_file"
-  # I6: nothing was staged on the way.
-  [[ -z $(find "$staging" -type f 2>/dev/null) ]] || { echo "files left in $staging" >&2; exit 1; }
+  [[ ! -s "$work/staged" ]] || { echo "I6: files were staged on the way:" >&2; sort -u "$work/staged" >&2; exit 1; }
   grep -q 'Ünïcode name.bin' "$stored.info" || { echo "tusd was not told the file name" >&2; cat "$stored.info" >&2; exit 1; }
   rm -rf "${work:?}/data/"*
   echo "$1: the bytes at rest are identical to the source"
 }
+
+# I6 asks about the whole run, not only its end.
+( while :; do find "$staging" -type f 2>/dev/null; sleep 0.05; done >"$work/staged" ) &
+sampler=$!
 
 "$binary" native-pause "$endpoint" "$source_file" "$work/pause.db"
 stored_matches 'paused and resumed'

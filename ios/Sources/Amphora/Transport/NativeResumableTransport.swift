@@ -55,7 +55,12 @@ public struct NativeResumableTransport: UploadTransport {
         self.control = control
     }
 
-    public func create(job: UploadJob) async throws -> Creation {
+    /// With resume data the upload exists already; only its URL never got here. The system knows it.
+    public func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
+        if let resumeData {
+            let taskId = session.continueUpload(jobId: job.id, resumeData: resumeData)
+            return .uploading(TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil))
+        }
         guard let url = URL(string: job.endpoint) else { throw TransportError.missingUploadURL }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -65,6 +70,7 @@ public struct NativeResumableTransport: UploadTransport {
             request.setValue("attachment; filename*=UTF-8''\(encoded)", forHTTPHeaderField: "Content-Disposition")
         }
         await control.authorize(&request)
+        request.permitNetworks(of: job.policy)
         let taskId = session.startUpload(
             jobId: job.id, request: request, fileURL: job.fileURL, expectedBytes: job.sizeBytes
         )
@@ -97,6 +103,7 @@ public struct NativeResumableTransport: UploadTransport {
             request.setValue(v, forHTTPHeaderField: k)
         }
         await control.authorize(&request)
+        request.permitNetworks(of: job.policy)
 
         let taskId = session.streamUpload(
             jobId: job.id, request: request, fileURL: fileURL, offset: offset,
@@ -107,6 +114,15 @@ public struct NativeResumableTransport: UploadTransport {
 
     public func terminate(uploadUrl: String) async throws {
         try await control.terminate(uploadUrl: uploadUrl)
+    }
+}
+
+extension URLRequest {
+    /// The session allows every network, because the choice is the job's. A background session waits for one
+    /// that is allowed; the streaming one fails, and the next attempt meets the engine's own gate.
+    mutating func permitNetworks(of policy: UploadPolicy) {
+        allowsConstrainedNetworkAccess = policy.allowsConstrainedNetwork
+        allowsExpensiveNetworkAccess = policy.allowsExpensiveNetwork
     }
 }
 

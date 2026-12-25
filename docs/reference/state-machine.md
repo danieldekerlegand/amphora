@@ -206,9 +206,10 @@ These are the assertions the test suite exists to defend.
   because tusd has no enumeration endpoint (`persistence-and-recovery.md` §4).
 
   On iOS 17+ the system creates the upload and sends the file in one request, because it resumes no
-  other kind. The URL arrives in the server's `104` and is written then, so the exposure is one round
-  trip: an app killed inside it learns the URL from the task's final answer, or, if the task was
-  canceled first, never. The row itself is still durable before the request is made (I3).
+  other kind. The URL arrives in the server's `104` and is written then. If the app is not running at that
+  moment, which for a queued upload may be hours after it was asked for, the row has no URL until the
+  task's final answer. A task stopped before that leaves resume data, and the next attempt carries on with
+  it; one that ends without any (a force-quit may) leaves a remote nobody knows, for the server to expire. The row itself is still durable before the request is made (I3).
 
 - **I3 — No bytes in flight without a durable record.** Corollary of I2.
 
@@ -332,6 +333,6 @@ Linux evidence only: no device has shown WorkManager running the delayed worker.
 re-read §§3 to 6.
 
 **2026-12-25, `fix-ios-native-wire`.** I2 said the URL is always written before the first byte. By the
-operator's decision the system creates iOS 17+ uploads, so I2 now states the one round trip in which it
+operator's decision the system creates iOS 17+ uploads, so I2 now states when it
 is not. No transition changed: the `104` raises the `RemoteCreated` that a creation always did. This pass
 did not re-read the rest of the document.
