@@ -60,11 +60,15 @@ start to replace it.
 | Peak extra storage | **0** | up to 1× remaining bytes |
 | Interrupt behaviour | resumes at offset | pre-17 OS retries **from the beginning** |
 
-On iOS 17+, `URLSession` negotiates support via `Upload-Complete`, handles the `104 Upload
-Resumption Supported` handshake, and on a background session resumes across interruptions with no
-app code running. `cancelByProducingResumeData()` gives a resume blob for explicit pause; a failed
-upload can carry one in `URLError.uploadTaskResumeData`, which we persist **before** reporting the
-error, since its presence means "resumable" rather than "start over".
+On iOS 17+ the **system creates the upload**: we hand it a plain `POST` of the original file, and it adds
+the draft's headers, takes the `104 Upload Resumption Supported`, and after an interruption asks for the
+offset and sends the rest. `cancelByProducingResumeData()` gives a resume blob for a pause, and a failed
+upload can carry one in `URLError.uploadTaskResumeData`. The blob is stored, given to the next task,
+used once, and dropped with its upload.
+
+Some ends leave no blob: a force-quit, for one, may not. The rest is then **streamed** from the original
+file at the server's offset, by an ordinary session. That loses nothing and stages nothing, but a
+background session refuses such a body, so it runs only while the app does.
 
 We hand the system the original file and it manages the offset internally. No chunk files, no
 remainder files, no staging — the configuration that structurally cannot reproduce the original
@@ -78,15 +82,15 @@ session, or on a device. The probe is in commit `122b071`.
 
 | The task | Cut off by the server | Canceled with resume data |
 |---|---|---|
-| Our `PATCH` to a URL we created, which is what this library sends | Fails. No retry, no resume data, whether or not the server answers `104` | not tried |
+| Our `PATCH` to a URL we created, which is what this library used to send | Fails. No retry, no resume data, whether or not the server answers `104` | not tried |
 | A plain `POST` of the file, where the system creates the upload | Resumes by itself: `HEAD`, then a `PATCH` holding only the remainder. Three cuts in a row, one task, `201` | 2.9 KB of resume data; a new session carries on from the server's offset |
 
-- The system resumes only an upload **it** created. Our transport creates its own, so it never gets this.
+- The system resumes only an upload **it** created.
 - For its own uploads it sends draft revision **6**, and adds the headers itself. The new URL reaches the
   delegate in the `104`'s `Location`; no body bytes had been counted as sent by then.
 - If the server cannot be reached to resume, the task fails and its error carries the resume data.
 - tusd **v2.10.4** with `-enable-experimental-protocol` completed a 400 MB upload this way, and one
-  canceled after 58 MB and resumed. Both files compared identical. tusd **v2.4.0**, pinned in
+  canceled after 58 MB and resumed. Both files compared identical. tusd **v2.4.0**, once pinned in
   `integration/tusd`, refuses revision 6 (`412`).
 - A `PATCH` from an offset with a *streamed* body works, with nothing written to disk. Background
   sessions do not accept streamed bodies (§1), so it serves only while the app is running.
@@ -153,7 +157,7 @@ Worth being explicit, because it is easy to duplicate work the OS already does:
 |---|---|
 | Waiting for connectivity | **iOS.** Background sessions always wait; `waitsForConnectivity` is ignored |
 | Retrying after interruption | **iOS**, at increasing intervals |
-| Resuming at an offset (17+) | **iOS** |
+| Resuming at an offset (17+) | **iOS**, if it has resume data; else us, while the app runs |
 | Whether cellular / Low Data Mode is acceptable | **us** — `NetworkGovernor` + `UploadPolicy` |
 | Whether there is disk space | **us** — `StorageGovernor` |
 | Pause / cancel / retry semantics | **us** — `UploadStateMachine` |
@@ -170,6 +174,12 @@ are what makes uploads work is a common and misleading misconfiguration.
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-ios-native-wire` and `fix-resume-data`.** The first two claims below are now fixed: the
+operator chose to let the system create the upload. `integration/tusd/native-wire.sh` interrupts one twice
+against tusd v2.10.4 in the `ios` CI job. **What this does not show:** anything on iOS, in a background
+session, or on a device; whether a background session delivers the `104` to an app that is suspended; and
+what a force-quit leaves.
 
 **2026-12-24, gauntlet loop.** Three claims here do not hold, and the first is not fixed.
 

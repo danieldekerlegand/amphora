@@ -108,7 +108,7 @@ Formally, as `(state, event) → state'`:
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
 | `PREPARING`, `CREATING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
 | `PENDING`, `PREPARING` | `Blocked(reason)`, `Pause` | `BLOCKED(reason)`, `PAUSED` | abort attempt, keep record |
-| `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2) |
+| `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2). On iOS 17+ the bytes are already following |
 | `CREATING`, `UPLOADING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation. Raised only while bytes are still owed |
 | `CREATING` | `TransportError(retryable)` | `RETRY_WAIT` | `attemptCount++` |
 | `CREATING` | `TransportError(fatal)` | `FAILED` | release reservation |
@@ -203,6 +203,11 @@ These are the assertions the test suite exists to defend.
 - **I2 — Persist before you act.** `uploadUrl` is durably written *before* the first byte is
   sent. Violating this orphans a server-side resource that can never be resumed **or deleted**,
   because tusd has no enumeration endpoint (`persistence-and-recovery.md` §4).
+
+  On iOS 17+ the system creates the upload and sends the file in one request, because it resumes no
+  other kind. The URL arrives in the server's `104` and is written then, so the exposure is one round
+  trip: an app killed inside it learns the URL from the task's final answer, or, if the task was
+  canceled first, never. The row itself is still durable before the request is made (I3).
 
 - **I3 — No bytes in flight without a durable record.** Corollary of I2.
 
@@ -324,3 +329,8 @@ often. A staged job was also blocked on low storage after its copy was finished,
 room (iOS 15 and 16 still reserve one for the remainder of a resumed transfer); that gate is gone. Read from both engines, and from tests that fail without each change. JVM and
 Linux evidence only: no device has shown WorkManager running the delayed worker. This pass did not
 re-read §§3 to 6.
+
+**2026-12-25, `fix-ios-native-wire`.** I2 said the URL is always written before the first byte. By the
+operator's decision the system creates iOS 17+ uploads, so I2 now states the one round trip in which it
+is not. No transition changed: the `104` raises the `RemoteCreated` that a creation always did. This pass
+did not re-read the rest of the document.

@@ -102,7 +102,8 @@ TurboModule. The state machine lives in Swift and Kotlin.
 
 - tusd v2 speaks tus 1.0 and the IETF draft, with an S3 backend. The version this repository
   actually runs against is pinned by **digest** in `integration/tusd/docker-compose.yml` —
-  **v2.4.0** as of 2026-09-03. The Compose file is the authority; anything that names the version
+  **v2.10.4** as of 2026-12-25, with `-enable-experimental-protocol`, without which it does not speak
+  the draft and iOS 17+ cannot resume. The Compose file is the authority; anything that names the version
   is quoting it.
 - **No Expiration extension** — abandoned uploads need `tusd-cleaner` on a schedule or an S3
   `AbortIncompleteMultipartUpload` lifecycle rule.

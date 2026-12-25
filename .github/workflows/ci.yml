@@ -42,6 +42,8 @@ jobs:
         run: swift build --package-path ios -Xswiftc -warnings-as-errors
       - name: Run Swift path tests
         run: swift run --package-path ios AmphoraPathTests
+      - name: iOS 17+ upload against a real tusd
+        run: integration/tusd/native-wire.sh
       # Green vectors prove the two ports AGREE. They do not prove the suite would NOTICE if they
       # stopped agreeing. This introduces a divergence into the Swift port on purpose and requires
       # the vectors to go red — see Tests/Conformance/drift-control.sh.

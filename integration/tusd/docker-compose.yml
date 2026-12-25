@@ -27,8 +27,8 @@ services:
       retries: 30
 
   tusd:
-    # tusproject/tusd:v2.4.0
-    image: tusproject/tusd@sha256:6c5e17dcb9441d773b7547a5b0eaa356ea77b6a4b6b35ce5cb25660b9a164e58
+    # tusproject/tusd:v2.10.4
+    image: tusproject/tusd@sha256:ec682f1113ec5a2855fd537a8c8316a6cef6060c945272396e5199a231693027
     depends_on:
       s3:
         condition: service_healthy
@@ -43,5 +43,7 @@ services:
       - -s3-endpoint=http://s3:9000
       - -s3-object-prefix=uploads/
       - -behind-proxy
+      # The IETF draft, which iOS 17+ speaks. Off by default in tusd.
+      - -enable-experimental-protocol
     ports:
       - "8080:8080"

@@ -178,10 +178,18 @@ if [ "$port" = "swift" ] || [ "$port" = "both" ]; then
     run_control "swift / state-machine drift: SourceMissing becomes BLOCKED" "row-04-source-missing" swift_vectors
     restore_last
 
+    # The two ways iOS 17+ sends a file: the upload the system creates, and the rest of one streamed.
     mutate ios/Sources/Amphora/Transport/NativeResumableTransport.swift \
-      '        return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil)' \
-      '        try? Data(count: 16).write(to: fileURL.deletingLastPathComponent().appendingPathComponent(job.id + ".chunk"))
-        return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil)'
+      'guard let url = URL(string: job.endpoint) else { throw TransportError.missingUploadURL }' \
+      'guard let url = URL(string: job.endpoint) else { throw TransportError.missingUploadURL }
+        try? Data(count: 16).write(to: job.fileURL.deletingLastPathComponent().appendingPathComponent(job.id + ".chunk"))'
+    run_control "swift / I6 drift: creating an upload writes a temp file" "i6-01-fresh-transfer: I6 violated" swift_vectors
+    restore_last
+
+    mutate ios/Sources/Amphora/Transport/NativeResumableTransport.swift \
+      'let fileURL = job.fileURL' \
+      'let fileURL = job.fileURL
+        try? Data(count: 16).write(to: fileURL.deletingLastPathComponent().appendingPathComponent(job.id + ".chunk"))'
     run_control "swift / I6 drift: the transport writes a chunk temp file" "I6 violated" swift_vectors
     restore_last
 

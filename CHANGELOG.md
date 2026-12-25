@@ -65,11 +65,14 @@ Two conventions, both consequences of how this repository treats evidence
 - **More iOS fixes from review:** a relaunch in the middle of a backoff no longer strands a job whose
   transfer is still running; pausing no longer spends a retry; copies made by an earlier process are
   deleted when their job ends; a Photos job with a host fingerprint can be restarted.
-- **Known broken: iOS 17+ resume.** Confirmed on macOS CI: `URLSession` resumes only an upload it created
-  itself, and this library creates its own. An interrupted upload is sent whole again, the server answers
-  `413`, and the job fails for good, so the `ios` job is red. No released tusd accepts the pinned draft
-  revision either. How to fix it is `decide-ios-upload-path`; what was measured is in
-  `ios-background-transfer.md` §3.
+- **iOS 17+: an interrupted upload resumes.** `URLSession` resumes only an upload it created itself, and
+  this library created its own, so an interruption sent the whole file again and the job failed for good.
+  The system now creates the upload. A pause keeps what the system needs to carry on; without that, the
+  rest is streamed from the file while the app runs. **Your tusd must be recent (v2.10.4 is tested, v2.4.0
+  does not work) and run with `-enable-experimental-protocol`.** On this path the server receives the
+  content type and `metadata["filename"]`, and no other metadata. Progress after a resume counts from the
+  start of the file. Tested with an ordinary session on macOS, **not** a background one or a device.
+- **iOS: every request carries the host's token.** The one that sent the bytes did not.
 - **iOS on a nearly full device.** A leftover staged file no longer counts against the job that is about
   to replace it, and a pre-iOS-17 remainder is deleted as soon as its request ends. A retry whose
   deadline passed while the app was suspended now runs.

@@ -362,6 +362,8 @@ extension UploadPathTests {
         let transport = NativeResumableTransport(
             session: recorder, dialect: dialect, control: ControlPlaneClient(dialect: dialect)
         )
+        // A fresh transfer is normally the creation itself. From 0 it can also be a stream.
+        if resumeFrom == 0 { _ = try await transport.create(job: job) }
         let handle = try await transport.startTransfer(job: job, from: resumeFrom, resumeData: nil)
 
         let created = try inventory(of: scratch).subtracting(before)
@@ -379,22 +381,24 @@ extension UploadPathTests {
         }
 
         let starts = recorder.started
-        precondition(starts.count == 1, "\(id): expected exactly one upload task to be started, got \(starts.count)")
-        let start = starts[0]
-        precondition(
-            start.fileURL.path == source.path,
-            "\(id): the session was handed \(start.fileURL.path), not the original source \(source.path) — a slice of the file is a chunk temp file under another name"
-        )
-        let handedSize = (try FileManager.default.attributesOfItem(atPath: start.fileURL.path)[.size] as! NSNumber).int64Value
-        precondition(
-            handedSize == sizeBytes,
-            "\(id): the file handed to the session is \(handedSize) bytes, the source is \(sizeBytes) — the transport must not rewrite or truncate it"
-        )
-        let expectedBytes = Int64(expect["bytesFromSource"] as! Int)
-        precondition(
-            start.expectedBytes == expectedBytes,
-            "\(id): resuming from \(resumeFrom) should send \(expectedBytes) bytes, the session was told \(start.expectedBytes)"
-        )
+        let calls = resumeFrom == 0 ? 2 : 1
+        precondition(starts.count == calls, "\(id): expected exactly one upload task per call (\(calls)), got \(starts.count)")
+        for start in starts {
+            precondition(
+                start.fileURL.path == source.path,
+                "\(id): the session was handed \(start.fileURL.path), not the original source \(source.path) — a slice of the file is a chunk temp file under another name"
+            )
+            let handedSize = (try FileManager.default.attributesOfItem(atPath: start.fileURL.path)[.size] as! NSNumber).int64Value
+            precondition(
+                handedSize == sizeBytes,
+                "\(id): the file handed to the session is \(handedSize) bytes, the source is \(sizeBytes) — the transport must not rewrite or truncate it"
+            )
+            let expectedBytes = Int64(expect["bytesFromSource"] as! Int)
+            precondition(
+                start.expectedBytes == expectedBytes,
+                "\(id): resuming from \(resumeFrom) should send \(expectedBytes) bytes, the session was told \(start.expectedBytes)"
+            )
+        }
     }
 
     /// Every path under `directory`, relative to it. A set so the diff across an attempt names

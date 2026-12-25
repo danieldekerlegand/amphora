@@ -134,6 +134,8 @@ reconcile():
        everything else      → leave as persisted (PAUSED stays PAUSED, BLOCKED re-evaluates)
      skip any job this process has moved or started since step 1: it is not a leftover
   4. for each RECOVERING job:
+       (iOS 17+: a CREATING job whose task is gone is first given 2 s. How the task ended is replayed
+        at launch, and is the only record of the upload's URL)
        a. uploadUrl is null?      source intact → PENDING (restart from creation), else FAILED(SOURCE_GONE)
        b. uploadExpiresAt elapsed?                        yes → EXPIRED
        c. HEAD uploadUrl:

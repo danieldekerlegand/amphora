@@ -1,6 +1,6 @@
 # iOS host integration
 
-> **Status:** Draft · **Updated:** 2026-08-19 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
 
 Two call sites, both mandatory.
 
@@ -45,3 +45,10 @@ func application(
 Info.plist needs no `UIBackgroundModes` entry for this. Background `URLSession` transfers are
 managed by the system daemon, not by app background execution — a common misconfiguration is
 adding `fetch`/`processing` modes and concluding they are what makes uploads work.
+
+## What your server needs
+
+On iOS 17+ uploads speak the IETF draft. tusd does so only when started with
+`-enable-experimental-protocol`, and v2.4.0 is too old; v2.10.4 is the version tested. Behind a proxy, the
+`104` interim response must get through, or uploads run but start over when interrupted. The server is
+told the content type and `metadata["filename"]`, and no other metadata. iOS 15 and 16 speak tus 1.0.

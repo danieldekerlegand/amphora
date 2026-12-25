@@ -3,7 +3,7 @@
 > **Status:** Live · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
 
 The wire layers are exercised against the pinned server and an S3-compatible backend by
-[`integration/tusd/run.sh`](../../integration/tusd/run.sh). The environment uses tusd v2.4.0,
+[`integration/tusd/run.sh`](../../integration/tusd/run.sh). The environment uses tusd v2.10.4 with `-enable-experimental-protocol`,
 versitygw v1.12.0 as the S3 backend, and fixed credentials that are local to the disposable Compose stack.
 No production credentials are needed.
 
@@ -148,6 +148,7 @@ a failure — same contract as the shell harnesses, for the same reason.
 | Harness | Runs in CI? | Why |
 | --- | --- | --- |
 | `run.sh`, `resume.sh`, `swift-wire.sh` | No | GitHub's `macos-*` runners have no Docker daemon, and the Swift toolchain is only on the macOS runner. Run them locally. |
+| `native-wire.sh` | Yes — the `ios` job | The iOS 17+ path: the production engine and transport, paused and resumed, then killed and relaunched, against a pinned tusd release binary. Only macOS has the `URLSession` it needs; elsewhere it exits `77`. An ordinary session, not a background one. |
 | `TusdIntegrationTest` | Yes — the `android` job | `ubuntu-latest` has Docker, and no JDK exists on the machines these stories are written on, so CI is the only place the Kotlin port can be put on a socket at all. |
 
 The `android` job stands the Compose stack up, runs the test with `AMPHORA_REQUIRE_DOCKER=1`, and
