@@ -20,10 +20,15 @@ final class FakeTusServer: @unchecked Sendable {
     var bytes: Data { lock.withLock { stored } }
     var requests: [String] { lock.withLock { log } }
 
-    /// Drop the connection of the next PATCH once this many bytes of it have been stored.
+    /// Drop the connection of the next request with a body once this many bytes of it have been stored.
     func cutNextPatch(after count: Int) { lock.withLock { cuts.append(count) } }
+    /// Store this many bytes of the next body, then read no more until the client goes away.
+    func stallNextBody(after count: Int) { lock.withLock { stall = count } }
+    private var stall: Int?
+    /// An upload that already holds these.
+    func preload(_ bytes: Data, of total: Int) { lock.withLock { stored = bytes; length = total } }
 
-    /// While true, a PATCH is received and not answered. Turned off, those whose client is still there are.
+    /// While true, a request with a body is received and not answered. Turned off, those whose client is still there are.
     /// Answer the HEAD that confirms a complete upload with 503, once.
     func refuseNextFinalHead() { lock.withLock { refusesNextFinalHead = true } }
     private var refusesNextFinalHead = false
@@ -32,7 +37,7 @@ final class FakeTusServer: @unchecked Sendable {
         get { lock.withLock { holding } }
         set { lock.withLock { holding = newValue } }
     }
-    /// PATCH requests that have been held so far.
+    /// Requests that have been held so far.
     var heldPatches: Int { lock.withLock { held } }
 
     init() throws {
@@ -82,13 +87,34 @@ final class FakeTusServer: @unchecked Sendable {
         }
         let contentLength = Int(headers["content-length"] ?? "0")!
 
-        if method == "PATCH", let cut = lock.withLock({ cuts.isEmpty ? nil : cuts.removeFirst() }) {
+        // `URLSession` states a draft revision for an upload it may resume, and needs the 104 to do it.
+        let draft = headers["upload-draft-interop-version"].map { "Upload-Draft-Interop-Version: \($0)\r\n" } ?? ""
+        let hasBody = contentLength > 0
+        func reply(_ text: String) { _ = Array(text.utf8).withUnsafeBytes { send(client, $0.baseAddress, $0.count, 0) } }
+        if method == "POST", hasBody {
+            lock.withLock { stored = Data(); length = contentLength }
+            if !draft.isEmpty { reply("HTTP/1.1 104 Upload Resumption Supported\r\n\(draft)Location: \(endpoint)one\r\n\r\n") }
+        }
+        if hasBody, let cut = lock.withLock({ cuts.isEmpty ? nil : cuts.removeFirst() }) {
             while buffer.count < cut { if !receive() { return } }
-            lock.withLock { stored.append(buffer.prefix(cut)); log.append("PATCH cut") }
+            lock.withLock { stored.append(buffer.prefix(cut)); log.append("\(method) cut") }
+            // The client must have read the 104 before the connection goes.
+            if !draft.isEmpty { usleep(200_000) }
             return
         }
+        if hasBody, let count = lock.withLock({ defer { stall = nil }; return stall }) {
+            while buffer.count < count { if !receive() { return } }
+            lock.withLock { stored.append(buffer.prefix(count)); held += 1; log.append("\(method) stalled") }
+            while receive() { buffer.removeAll() }
+            return
+        }
+        if headers["transfer-encoding"] == "chunked" {
+            // How a streamed body may arrive. The last chunk is empty.
+            while buffer.suffix(5) != Data("0\r\n\r\n".utf8) { if !receive() { return } }
+            buffer = Self.unchunked(buffer)
+        }
         while buffer.count < contentLength { if !receive() { return } }
-        if method == "PATCH", holdsPatches {
+        if hasBody, holdsPatches {
             lock.withLock { held += 1 }
             while holdsPatches { usleep(2_000) }
             var next: UInt8 = 0
@@ -96,23 +122,33 @@ final class FakeTusServer: @unchecked Sendable {
         }
 
         let (status, extra) = lock.withLock { answer(method, headers, buffer) }
-        let response = "HTTP/1.1 \(status) Status\r\nContent-Length: 0\r\nConnection: close\r\n\(extra)\r\n"
-        _ = Array(response.utf8).withUnsafeBytes { send(client, $0.baseAddress, $0.count, 0) }
+        let response = "HTTP/1.1 \(status) Status\r\nContent-Length: 0\r\nConnection: close\r\n\(draft)\(extra)\r\n"
+        reply(response)
         shutdown(client, Int32(SHUT_WR))
+    }
+
+    private static func unchunked(_ body: Data) -> Data {
+        var rest = body[...], whole = Data()
+        while let end = rest.range(of: Data("\r\n".utf8)),
+              let size = Int(String(decoding: rest[..<end.lowerBound], as: UTF8.self), radix: 16), size > 0 {
+            whole.append(rest[end.upperBound..<(end.upperBound + size)])
+            rest = rest[(end.upperBound + size + 2)...]
+        }
+        return whole
     }
 
     private func answer(_ method: String, _ headers: [String: String], _ body: Data) -> (Int, String) {
         var status = 204, extra = ""
         switch method {
         case "POST":
-            stored = Data()
-            length = Int(headers["upload-length"] ?? "0")!
-            (status, extra) = (201, "Location: /files/one\r\n")
+            stored = body
+            if body.isEmpty { length = Int(headers["upload-length"] ?? "0")! }
+            (status, extra) = (201, "Location: /files/one\r\nUpload-Offset: \(stored.count)\r\n")
         case "HEAD" where refusesNextFinalHead && stored.count == length:
             refusesNextFinalHead = false
             status = 503
         case "HEAD":
-            (status, extra) = (200, "Upload-Offset: \(stored.count)\r\n")
+            (status, extra) = (200, "Upload-Offset: \(stored.count)\r\nUpload-Complete: ?\(stored.count == length ? 1 : 0)\r\nCache-Control: no-store\r\n")
         case "PATCH" where headers["upload-offset"] != "\(stored.count)": status = 409
         case "PATCH" where stored.count + body.count > length: status = 413
         case "PATCH":

@@ -133,31 +133,28 @@ public struct NoopEventEmitter: EventEmitter {
 private final class EventSinkProxy: UploadEventSink, @unchecked Sendable {
     private let lock = NSLock()
     private var target: (any UploadEventSink)?
+    /// A relaunched app is told at once what became of its tasks, possibly before there is an engine.
+    private var waiting: [@Sendable (any UploadEventSink) -> Void] = []
 
     func install(_ target: any UploadEventSink) {
         lock.lock()
+        defer { lock.unlock() }
         self.target = target
-        lock.unlock()
+        waiting.forEach { $0(target) }
+        waiting.removeAll()
     }
 
-    func send(jobId: String, event: UploadEvent) {
-        lock.lock()
-        let target = self.target
-        lock.unlock()
-        target?.send(jobId: jobId, event: event)
+    func send(jobId: String, task: Int?, event: UploadEvent) {
+        pass { $0.send(jobId: jobId, task: task, event: event) }
     }
 
-    func storeResumeData(jobId: String, data: Data) {
-        lock.lock()
-        let target = self.target
-        lock.unlock()
-        target?.storeResumeData(jobId: jobId, data: data)
+    func storeResumeData(jobId: String, task: Int?, data: Data) {
+        pass { $0.storeResumeData(jobId: jobId, task: task, data: data) }
     }
 
-    func noteNativeResumeSupported(jobId: String) {
+    private func pass(_ report: @escaping @Sendable (any UploadEventSink) -> Void) {
         lock.lock()
-        let target = self.target
-        lock.unlock()
-        target?.noteNativeResumeSupported(jobId: jobId)
+        defer { lock.unlock() }
+        if let target { report(target) } else { waiting.append(report) }
     }
 }

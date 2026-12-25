@@ -32,8 +32,10 @@ public actor DefaultUploadEngine: UploadEngine {
     private var lastRun = 0
     /// The job whose `startTransfer` is the current task, so an event it raises cannot wait for itself.
     @TaskLocal private static var startingJob: String?
-    /// Jobs that never saw a `104`. They cannot rely on OS-managed resumption.
-    private var nativeResumeUnavailable: Set<String> = []
+    /// Tasks being stopped. A new one for the same job waits, for what the old one leaves to resume with.
+    private var stopping: [String: Task<Void, Never>] = [:]
+    /// What the session's delegate reported, per job, in the order it did.
+    private let reports = InOrder()
 
     public init(
         store: any UploadStore,
@@ -150,14 +152,16 @@ public actor DefaultUploadEngine: UploadEngine {
 
         case .cancelTransfer:
             if job.state == .blocked { watchGate(job.id) }
-            await sessionManager.cancel(jobId: job.id)
+            await stopTransfer(id: job.id, keepingPlace: job.state != .canceled)
             // Not while a run is making a task: the remainder is that run's, and it clears up itself.
             if starting[job.id] == nil, await !sessionManager.isTransferring(jobId: job.id) {
                 await storage.releaseRemainder(jobId: job.id)
             }
             // A resume that landed before the line above took effect found the old task alive and
             // started none, or had its new one canceled. Asked again; it does nothing if one is running.
-            if (try? await store.get(id: job.id))?.state == .uploading { await startTransfer(job.id) }
+            if let now = (try? await store.get(id: job.id))?.state, Self.transferring.contains(now) {
+                await startTransfer(job.id)
+            }
 
         case let .scheduleRetry(at):
             // No WorkManager equivalent. Background sessions already retry at increasing
@@ -196,6 +200,20 @@ public actor DefaultUploadEngine: UploadEngine {
         }
     }
 
+    private static let transferring: Set<UploadState> = [.preparing, .creating, .uploading]
+
+    public func stopTransfer(id: String, keepingPlace: Bool) async {
+        let previous = stopping[id]
+        let stop = Task { [sessionManager, store] in
+            await previous?.value
+            guard keepingPlace else { return await sessionManager.cancel(jobId: id) }
+            if let data = await sessionManager.pause(jobId: id) { try? await store.storeResumeData(id: id, data: data) }
+        }
+        stopping[id] = stop
+        await stop.value
+        if stopping[id] == stop { stopping[id] = nil }
+    }
+
     /// The timer of a backoff that a pause and resume ended may ring during a later, longer one.
     private func deadlineReached(jobId: String, at deadline: Date) async {
         guard let next = (try? await store.get(id: jobId))?.nextAttemptAt,
@@ -229,8 +247,9 @@ public actor DefaultUploadEngine: UploadEngine {
     public func isStarting(id: String) -> Bool { starting[id] != nil }
 
     private func transfer(_ jobId: String) async {
+        await stopping[jobId]?.value
         guard var job = try? await store.get(id: jobId) else { return }
-        guard [.preparing, .creating, .uploading].contains(job.state),
+        guard Self.transferring.contains(job.state),
               await !sessionManager.isTransferring(jobId: jobId) else { return }
 
         if let reason = await checkGates(job) {
@@ -294,15 +313,12 @@ public actor DefaultUploadEngine: UploadEngine {
         do {
             // Hands the file to the background session and returns. Completion arrives through the
             // delegate, possibly in a future process — which is the whole point.
-            let handle = try await transport.startTransfer(job: ready, from: offset)
+            let resumeData = try? await store.takeResumeData(id: jobId)
+            try? await store.update(id: jobId) { $0.taskIdentifier = nil }
+            let handle = try await transport.startTransfer(job: ready, from: offset, resumeData: resumeData)
             // A remainder is not recorded as the job's staged copy. It is only the end of the source, and
             // the next resume would measure offsets in it as if it were the whole.
-            try? await store.update(id: jobId) { $0.taskIdentifier = handle.taskIdentifier }
-            // A pause that landed while the task was being made found nothing to cancel.
-            if let row = try? await store.get(id: jobId), row.state != .uploading, row.state != .finalizing {
-                await sessionManager.cancel(jobId: jobId)
-                await storage.releaseRemainder(jobId: jobId)
-            }
+            await started(handle, for: jobId)
         } catch let TransportError.remainderStagingDenied(needed) {
             // Pre-iOS-17 only. Wait for space rather than corrupting.
             log.notice("job \(jobId) needs \(needed) bytes to stage a remainder; blocking")
@@ -312,12 +328,21 @@ public actor DefaultUploadEngine: UploadEngine {
         }
     }
 
+    private func started(_ handle: TransferHandle, for jobId: String) async {
+        try? await store.update(id: jobId) { $0.taskIdentifier = handle.taskIdentifier }
+        // A pause that landed while the task was being made found nothing to cancel.
+        guard let state = (try? await store.get(id: jobId))?.state,
+              !Self.transferring.contains(state), state != .finalizing else { return }
+        await stopTransfer(id: jobId, keepingPlace: state != .canceled)
+        await storage.releaseRemainder(jobId: jobId)
+    }
+
     /// Stage if the source demands it, announce the source, then create the remote — the order of
     /// `SourcePreparation` in the Kotlin port. A `ph://` asset cannot be seeked, so it must become a
     /// real file first; doing it after `create` would orphan a server resource whenever the
     /// reservation is refused. The reducer, not this method, records the path and flips `sourceKind`.
     ///
-    /// Returns false when the job stopped here and nothing was created.
+    /// Returns false when there is nothing left to start: the job stopped here, or its bytes are on the way.
     private func prepare(_ job: UploadJob) async throws -> Bool {
         let staged: URL?
         do {
@@ -350,9 +375,17 @@ public actor DefaultUploadEngine: UploadEngine {
             if row?.stagedPath == nil { await storage.release(jobId: job.id) }
             return false
         }
-        let created = try await transport.create(endpoint: job.endpoint, sizeBytes: size, metadata: job.metadata)
-        await dispatch(jobId: job.id, event: .remoteCreated(uploadUrl: created.uploadUrl, expiresAt: created.expiresAt))
-        return true
+        // Left by a task whose upload has no URL here, so it cannot be carried on with.
+        _ = try? await store.takeResumeData(id: job.id)
+        try? await store.update(id: job.id) { $0.taskIdentifier = nil }
+        switch try await transport.create(job: row!) {
+        case let .created(remote):
+            await dispatch(jobId: job.id, event: .remoteCreated(uploadUrl: remote.uploadUrl, expiresAt: remote.expiresAt))
+            return true
+        case let .uploading(handle):
+            await started(handle, for: job.id)
+            return false
+        }
     }
 
     /// The session reports that its request was answered. The server's offset says whether that was the
@@ -435,27 +468,72 @@ public actor DefaultUploadEngine: UploadEngine {
 
 extension DefaultUploadEngine: UploadEventSink {
 
-    public nonisolated func send(jobId: String, event: UploadEvent) {
-        Task {
-            switch event {
-            case .transportError, .transportComplete: await storage.releaseRemainder(jobId: jobId)
-            default: break
-            }
-            await dispatch(jobId: jobId, event: event)
-            if event == .transportComplete { await confirmCompletion(jobId) }
+    public nonisolated func send(jobId: String, task: Int?, event: UploadEvent) {
+        reports.run(jobId) { [self] in await heard(jobId, task, event) }
+    }
+
+    public nonisolated func storeResumeData(jobId: String, task: Int?, data: Data) {
+        reports.run(jobId) { [self] in
+            guard let job = try? await store.get(id: jobId), Self.isCurrent(task, job) else { return }
+            try? await store.storeResumeData(id: jobId, data: data)
         }
     }
 
-    public nonisolated func storeResumeData(jobId: String, data: Data) {
-        Task { try? await store.storeResumeData(id: jobId, data: data) }
+    /// The row names no task while one is being made, and its first report can beat the name.
+    private static func isCurrent(_ task: Int?, _ job: UploadJob) -> Bool {
+        task == nil || job.taskIdentifier == nil || job.taskIdentifier == task
     }
 
-    public nonisolated func noteNativeResumeSupported(jobId: String) {
-        Task { await markNativeResumeSupported(jobId) }
+    private func heard(_ jobId: String, _ task: Int?, _ event: UploadEvent) async {
+        guard let job = try? await store.get(id: jobId) else { return }
+        guard Self.isCurrent(task, job) else {
+            // Nobody else will ever know of it.
+            if case let .remoteCreated(url, _) = event, url != job.uploadUrl { try? await transport.terminate(uploadUrl: url) }
+            return
+        }
+        switch event {
+        case .remoteCreated where job.uploadUrl != nil:
+            return      // said again in the final answer
+        case .gone where job.state == .creating:
+            // There is no upload to be gone. It is the endpoint that does not exist.
+            await dispatch(jobId: jobId, event: .transportError(.fatal, detail: "the endpoint answered 404 or 410"))
+            return
+        case .transportComplete where job.state == .creating:
+            await dispatch(jobId: jobId, event: .transportError(.protocolError, detail: "\(TransportError.missingLocation)"))
+            return
+        case .transportError, .transportComplete:
+            await storage.releaseRemainder(jobId: jobId)
+        default:
+            break
+        }
+        await dispatch(jobId: jobId, event: event)
+        if event == .transportComplete { await confirmCompletion(jobId) }
+    }
+}
+
+/// Runs each job's work one piece after another. Separate `Task`s may start in any order, and "created"
+/// followed by "complete" must not be heard the other way round.
+private final class InOrder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: [String: (Int, Task<Void, Never>)] = [:]
+    private var count = 0
+
+    func run(_ key: String, _ work: @escaping @Sendable () async -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        count += 1
+        let mine = count, previous = last[key]?.1
+        last[key] = (mine, Task {
+            await previous?.value
+            await work()
+            self.done(key, mine)
+        })
     }
 
-    private func markNativeResumeSupported(_ jobId: String) {
-        nativeResumeUnavailable.remove(jobId)
+    private func done(_ key: String, _ mine: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        if last[key]?.0 == mine { last[key] = nil }
     }
 }
 

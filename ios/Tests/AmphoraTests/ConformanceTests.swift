@@ -362,7 +362,7 @@ extension UploadPathTests {
         let transport = NativeResumableTransport(
             session: recorder, dialect: dialect, control: ControlPlaneClient(dialect: dialect)
         )
-        let handle = try await transport.startTransfer(job: job, from: resumeFrom)
+        let handle = try await transport.startTransfer(job: job, from: resumeFrom, resumeData: nil)
 
         let created = try inventory(of: scratch).subtracting(before)
         let allowedFiles = expect["filesCreatedInWorkDir"] as! Int
@@ -431,6 +431,13 @@ private final class RecordingBackgroundSession: BackgroundUploadStarting, @unche
         started.append(Start(jobId: jobId, fileURL: fileURL, expectedBytes: expectedBytes))
         return started.count
     }
+
+    func streamUpload(jobId: String, request: URLRequest, fileURL: URL, offset: Int64, expectedBytes: Int64) -> Int {
+        precondition(request.value(forHTTPHeaderField: "Upload-Offset") == String(offset))
+        return startUpload(jobId: jobId, request: request, fileURL: fileURL, expectedBytes: expectedBytes)
+    }
+
+    func continueUpload(jobId: String, resumeData: Data) -> Int { preconditionFailure("there is no resume data") }
 }
 
 // MARK: - Source staging, the step no transition vector reaches

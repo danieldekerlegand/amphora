@@ -32,9 +32,11 @@ public protocol UploadStore: Sendable {
     func breakStaleLeases(asOf: Date) async throws
 
     /// iOS 17 resume-data blobs, kept out of the row itself — they can reach hundreds of KB and
-    /// would bloat every query that reads the registry.
+    /// would bloat every query that reads the registry. A blob belongs to one upload resource, so a job
+    /// that has none, or is finished with it, keeps none: `transition` drops it and this ignores it.
     func storeResumeData(id: String, data: Data) async throws
-    func loadResumeData(id: String) async throws -> Data?
+    /// Used once. Whatever stops the task it starts leaves a new one.
+    func takeResumeData(id: String) async throws -> Data?
 
     /// Completed rows are retained, not deleted — "did it upload last Tuesday?" is a real question.
     func pruneCompleted(before: Date) async throws

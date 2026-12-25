@@ -189,7 +189,7 @@ if [ "$port" = "swift" ] || [ "$port" = "both" ]; then
     # zero callers. `staged = nil` is the bug as it actually shipped — the copy never happens, the
     # machine is told there is no staged path, and the transport gets `file:///ph://…`.
     mutate ios/Sources/Amphora/Core/DefaultUploadEngine.swift \
-      'staged = try await sources.stageIfRequired(current)' \
+      'staged = try await sources.stageIfRequired(job)' \
       'staged = nil'
     run_control "swift / staging drift: the engine stops staging an unseekable source" "stage-01-unseekable-source" swift_vectors
     restore_last

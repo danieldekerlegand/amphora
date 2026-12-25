@@ -107,7 +107,8 @@ public struct ControlPlaneClient: Sendable {
         else { throw TransportError.http(http.statusCode) }
     }
 
-    private func authorize(_ request: inout URLRequest) async {
+    /// Every request needs it, including those the transports hand to the background session.
+    func authorize(_ request: inout URLRequest) async {
         if let token = await tokenProvider() {
             request.setValue(token, forHTTPHeaderField: "Authorization")
         }

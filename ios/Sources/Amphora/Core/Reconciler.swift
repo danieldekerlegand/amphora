@@ -54,6 +54,7 @@ public actor Reconciler {
         }
 
         for job in unfinished {
+            if job.state == .creating, job.taskIdentifier != nil, liveByJob[job.id] == nil { await hearOut(job) }
             // Read again: recovery is slow, and commands are open. A job this process has moved or
             // started since is not a leftover of the dead one, and recovering it would start a second
             // writer on its upload URL.
@@ -63,7 +64,7 @@ public actor Reconciler {
 
             if let task = liveByJob[job.id] {
                 switch current.state {
-                case .uploading, .finalizing, .retryWait:
+                case .creating, .uploading, .finalizing, .retryWait:
                     // ADOPT. Do not restart: a live task plus a fresh one is two writers on one upload
                     // URL, which corrupts silently.
                     adopted += 1
@@ -78,9 +79,10 @@ public actor Reconciler {
                 default:
                     // The process died between recording a stop and stopping the task, or halfway
                     // through recovery. Nothing in these states hears a task finish.
-                    await sessionManager.cancel(jobId: job.id)
+                    await engine.stopTransfer(id: job.id, keepingPlace: true)
                     // A resume that landed since the read above found that task and started none.
-                    if (try? await store.get(id: job.id))?.state == .uploading, await !engine.isStarting(id: job.id),
+                    if let now = (try? await store.get(id: job.id))?.state, now != current.state,
+                       [.preparing, .creating, .uploading].contains(now), await !engine.isStarting(id: job.id),
                        await !sessionManager.isTransferring(jobId: job.id) {
                         await engine.dispatch(jobId: job.id, event: .transportError(.transient, detail: "its old task was stopped"))
                     }
@@ -120,6 +122,16 @@ public actor Reconciler {
             adopted: adopted, recovered: recovered, expired: expired,
             failed: failed, orphanedFilesRemoved: orphans
         )
+    }
+
+    /// The system was creating this upload and has no task for it now, so the task ended while the app was
+    /// away. How it ended is still being replayed, and is the only record of the upload's URL: recovering
+    /// first would send the whole file again. Nothing comes if the user force-quit the app.
+    private func hearOut(_ job: UploadJob) async {
+        for _ in 0..<40 {
+            guard (try? await store.get(id: job.id))?.state == .creating else { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
     }
 
     private func recover(_ job: UploadJob) async -> Recovery {

@@ -249,9 +249,9 @@ actor RecordingTransport: UploadTransport {
         self.log = log
     }
 
-    func create(endpoint: String, sizeBytes: Int64, metadata: [String: String]) async throws -> CreateResult {
+    func create(job: UploadJob) async throws -> Creation {
         await log.record("create")
-        return CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil)
+        return .created(CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
     }
 
     func head(uploadUrl: String) async throws -> HeadResult {
@@ -259,7 +259,7 @@ actor RecordingTransport: UploadTransport {
         return HeadResult(offset: 0, expiresAt: nil)
     }
 
-    func startTransfer(job: UploadJob, from offset: Int64) async throws -> TransferHandle {
+    func startTransfer(job: UploadJob, from offset: Int64, resumeData: Data?) async throws -> TransferHandle {
         await log.record("append:\(offset)")
         transferredJob = job
         return TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil)
@@ -288,7 +288,6 @@ struct FakePhotosAssetSource: PhotosAssetSource {
 }
 
 struct SilentSink: UploadEventSink {
-    func send(jobId: String, event: UploadEvent) {}
-    func storeResumeData(jobId: String, data: Data) {}
-    func noteNativeResumeSupported(jobId: String) {}
+    func send(jobId: String, task: Int?, event: UploadEvent) {}
+    func storeResumeData(jobId: String, task: Int?, data: Data) {}
 }

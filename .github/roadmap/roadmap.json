@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-24T23:16:39+00:00",
+  "updated": "2026-12-25T01:18:55+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -200,10 +200,10 @@
       "wave": 2,
       "id": "fix-resume-data",
       "title": "resume_data is written but never read or pruned: read it or stop writing",
-      "status": "blocked",
+      "status": "in-progress",
       "category": "fix",
       "source": "dead-code-removal §2.1",
-      "note": "Waits on decide-ios-upload-path. With our own PATCH URLSession never produces resume data (measured), so today the table can only stay empty. If the system creates the upload, the blob is what resumes it: consume it through uploadTask(withResumeData:) and delete it on use and on every terminal state. Otherwise remove the write path, table and loadResumeData. A path test covers whichever is chosen. The UI track waits on this item."
+      "note": "Done when: the blob a stopped task leaves is what the next one resumes with, is used once, and does not outlive its upload; a path test on macOS covers a pause and resume that sends no byte twice."
     },
     {
       "wave": 2,
@@ -1598,10 +1598,10 @@
       "wave": 2,
       "id": "fix-ios-native-wire",
       "title": "iOS 17+ cannot upload to any released tusd: pin 8 is refused, its create is malformed, and a resume sends the whole file",
-      "status": "blocked",
+      "status": "in-progress",
       "category": "fix",
       "source": "Measured 2026-12-24 with curl against tusd v2.4.0 (pinned here) and v2.10.4, and by LifecycleTests",
-      "note": "Waits on decide-ios-upload-path. Confirmed on macOS CI (arm64 and Intel): pin 8 gets 412 from tusd v2.4.0 and v2.10.4, and a resumed PATCH carries the whole file and gets 413. Done when: an interrupted upload completes byte for byte through the production iOS 17+ transport against a real tusd, in CI, with no staged file."
+      "note": "Done when: an interrupted upload completes byte for byte through the production iOS 17+ transport against a real tusd, in CI, with no staged file."
     },
     {
       "wave": 2,
@@ -1741,10 +1741,11 @@
       "wave": 1,
       "id": "decide-ios-upload-path",
       "title": "iOS 17+: let URLSession create the upload, or resume only while the app is open",
-      "status": "decision",
+      "status": "done",
       "category": "unblock",
       "source": "Measured on macOS CI, run 51667323592",
-      "note": "Evidence: ios-background-transfer.md §3. A (recommended): URLSession creates the upload. Resumes by itself, no staging. Needs tusd with draft 6 (v2.10.4 works, v2.4.0 does not) and -enable-experimental-protocol; the URL is known from the 104, so I2 becomes 'persist the URL as soon as the server gives it'; tus Upload-Metadata does not apply. B: keep creating it ourselves, and stream the remainder in the foreground. Any tusd, I2 unchanged, but an interrupted upload waits until the app is open. Staging a remainder is ruled out by I6."
+      "note": "The operator chose A on 2026-12-25: URLSession creates the upload.",
+      "doneAt": "2026-12-25T01:18:55+00:00"
     },
     {
       "wave": 2,
@@ -1814,6 +1815,15 @@
       "category": "unblock",
       "source": "Critic round 11",
       "note": "Today the copy wins, as fix-android-staged-size asks, because providers misstate sizes. The cost: a writer that dies halfway looks the same as a provider that overstated. Failing whenever the copy is shorter would be safe but would reject honest overstaters."
+    },
+    {
+      "wave": 3,
+      "id": "fix-swift-drift-anchor",
+      "title": "The Swift staging drift control looks for a line that is gone, so it cannot run",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "Found while reading drift-control.sh; the control has never run in CI",
+      "note": "Done when: all three Swift drift controls go red for the named reason in macOS CI."
     }
   ],
   "loops": [

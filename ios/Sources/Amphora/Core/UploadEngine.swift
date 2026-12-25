@@ -19,6 +19,9 @@ public protocol UploadEngine: Actor {
     /// Re-check network/storage/power for a blocked job and unblock if the gate has cleared.
     func reevaluateGates(_ job: UploadJob) async
 
+    /// Stop the job's task and wait until it has. `keepingPlace` saves what the system needs to go on.
+    func stopTransfer(id: String, keepingPlace: Bool) async
+
     /// Whether this process is already preparing or starting the job. Such a job is not a leftover.
     func isStarting(id: String) async -> Bool
 
@@ -29,13 +32,16 @@ public protocol UploadEngine: Actor {
 /// Where session-delegate callbacks land. Kept as a protocol so `BackgroundSessionManager` does
 /// not depend on the engine's concrete type — the delegate must be constructible at launch,
 /// before the rest of the graph exists.
+///
+/// Every report names the task it came from, because a job outlives its tasks: a report from one that
+/// has since been replaced says nothing about the upload now running.
 public protocol UploadEventSink: Sendable {
-    func send(jobId: String, event: UploadEvent)
-    func storeResumeData(jobId: String, data: Data)
-    /// A `104` arrived: iOS and the server agreed on a draft revision and native resumption is
-    /// live for this job. Its absence means the opposite, and matters — see
-    /// docs/reference/wire-protocol.md.
-    func noteNativeResumeSupported(jobId: String)
+    func send(jobId: String, task: Int?, event: UploadEvent)
+    func storeResumeData(jobId: String, task: Int?, data: Data)
+}
+
+public extension UploadEventSink {
+    func send(jobId: String, event: UploadEvent) { send(jobId: jobId, task: nil, event: event) }
 }
 
 public struct UploadRequest: Sendable {

@@ -18,16 +18,22 @@ import Foundation
 /// requirement is stated where it belongs and the wrapper is gone.
 public protocol BackgroundUploadStarting: AnyObject, Sendable {
     func startUpload(jobId: String, request: URLRequest, fileURL: URL, expectedBytes: Int64) -> Int
+    /// Lets the system carry on with an upload it created, from the server's offset.
+    @available(iOS 17.0, *)
+    func continueUpload(jobId: String, resumeData: Data) -> Int
+    /// Reads the body from the file at `offset`. Background sessions refuse such a body, so this one
+    /// ends when the app is suspended.
+    func streamUpload(jobId: String, request: URLRequest, fileURL: URL, offset: Int64, expectedBytes: Int64) -> Int
 }
 
 extension BackgroundSessionManager: BackgroundUploadStarting {}
 
 /// iOS 17+ path. The good one.
 ///
-/// `URLSession` implements `draft-ietf-httpbis-resumable-upload` natively: it discovers server
-/// support via `Upload-Complete`, handles the `104` handshake, and on a *background* session
-/// resumes interrupted uploads automatically with no app code running. We hand it the original
-/// file and the system does offset management internally.
+/// `URLSession` implements `draft-ietf-httpbis-resumable-upload`, but resumes only an upload **it**
+/// created (measured: docs/reference/ios-background-transfer.md §3). So there is no request of our own
+/// first. The system POSTs the original file, adds the draft's headers itself, and learns the upload's
+/// URL from the `104`; cut off, it asks for the offset and sends the rest with no app code running.
 ///
 /// The consequence that matters: **no chunk files, no remainder files, no staging.** Peak extra
 /// storage is zero. This is the configuration that structurally cannot reproduce the
@@ -49,35 +55,51 @@ public struct NativeResumableTransport: UploadTransport {
         self.control = control
     }
 
-    /// Runs on the foreground session: small request, and the reply is needed synchronously
-    /// before we may start the background task (I2).
-    public func create(endpoint: String, sizeBytes: Int64, metadata: [String: String]) async throws -> CreateResult {
-        try await control.create(endpoint: endpoint, sizeBytes: sizeBytes, metadata: metadata)
+    public func create(job: UploadJob) async throws -> Creation {
+        guard let url = URL(string: job.endpoint) else { throw TransportError.missingUploadURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(job.contentType, forHTTPHeaderField: "Content-Type")
+        // The draft has no `Upload-Metadata`. A file name is the one entry HTTP has a place for.
+        if let name = job.metadata["filename"], let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            request.setValue("attachment; filename*=UTF-8''\(encoded)", forHTTPHeaderField: "Content-Disposition")
+        }
+        await control.authorize(&request)
+        let taskId = session.startUpload(
+            jobId: job.id, request: request, fileURL: job.fileURL, expectedBytes: job.sizeBytes
+        )
+        return .uploading(TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil))
     }
 
     public func head(uploadUrl: String) async throws -> HeadResult {
         try await control.head(uploadUrl: uploadUrl)
     }
 
-    public func startTransfer(job: UploadJob, from offset: Int64) async throws -> TransferHandle {
+    /// With resume data the system carries on by itself. Without it (the app was force-quit, or the
+    /// system had none to give) the rest is streamed from the original file, which keeps the bytes the
+    /// server already holds and writes nothing to disk, but only runs while the app does.
+    public func startTransfer(job: UploadJob, from offset: Int64, resumeData: Data?) async throws -> TransferHandle {
         guard let url = job.uploadUrl.flatMap(URL.init(string:)) else {
             throw TransportError.missingUploadURL
         }
-        // Always the *original* file. The system sends from `offset` itself once the server
-        // confirms resumability, so we never slice the file ourselves.
+        if let resumeData {
+            let taskId = session.continueUpload(jobId: job.id, resumeData: resumeData)
+            return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil)
+        }
         let fileURL = job.fileURL
-
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"
         request.setValue(dialect.appendContentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(String(job.sizeBytes - offset), forHTTPHeaderField: "Content-Length")
         dialect.decorate(&request)
         // The whole remainder goes in one task, so this slice is always the final one.
         for (k, v) in dialect.appendHeaders(offset: offset, isFinalSlice: true) {
             request.setValue(v, forHTTPHeaderField: k)
         }
+        await control.authorize(&request)
 
-        let taskId = session.startUpload(
-            jobId: job.id, request: request, fileURL: fileURL,
+        let taskId = session.streamUpload(
+            jobId: job.id, request: request, fileURL: fileURL, offset: offset,
             expectedBytes: job.sizeBytes - offset
         )
         return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: nil)

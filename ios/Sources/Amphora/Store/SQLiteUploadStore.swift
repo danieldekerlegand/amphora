@@ -97,6 +97,9 @@ public actor SQLiteUploadStore: UploadStore {
         guard let job = try read(id) else { return nil }
         let transition = reduce(job)
         if transition.job != job { try write(transition.job) }
+        if Self.withoutResource.contains(transition.job.state), !Self.withoutResource.contains(job.state) {
+            try execute("DELETE FROM resume_data WHERE id = ?", bindings: [id])
+        }
         return transition
     }
 
@@ -143,10 +146,19 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func storeResumeData(id: String, data: Data) async throws {
+        guard let job = try read(id), !Self.withoutResource.contains(job.state) else { return }
         try execute("INSERT INTO resume_data (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data", bindings: [id, data])
     }
 
-    public func loadResumeData(id: String) async throws -> Data? {
+    private static let withoutResource: Set<UploadState> = [.pending, .completed, .failed, .canceled, .expired]
+
+    public func takeResumeData(id: String) async throws -> Data? {
+        let data = try resumeData(id)
+        if data != nil { try execute("DELETE FROM resume_data WHERE id = ?", bindings: [id]) }
+        return data
+    }
+
+    private func resumeData(_ id: String) throws -> Data? {
         let statement = try prepare("SELECT data FROM resume_data WHERE id = ?")
         defer { sqlite3_finalize(statement) }
         try bind(id, at: 1, in: statement)

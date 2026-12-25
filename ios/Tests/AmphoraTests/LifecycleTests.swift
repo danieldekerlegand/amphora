@@ -60,7 +60,14 @@ extension UploadPathTests {
         ("a resume that beats the pause's cancel is not stranded", resumeBeatsThePause),
         ("an old backoff's timer does not end a new one", oldTimerIsIgnored),
         ("a retry whose deadline passed in suspension still runs", overdueRetryRuns),
+        ("a task's reports are heard in order", reportsAreHeardInOrder),
+        ("a report from a replaced task is not the job's", replacedTasksAreIgnored),
+        ("a creation answered without a URL is retried, and a missing endpoint is not", creationWithoutURL),
+        ("resume data does not outlive its upload", resumeDataGoesWithTheUpload),
+        ("launch: how a creation ended is heard before it is recovered", creationIsHeardOut),
+        ("without resume data the rest is streamed from the file", restIsStreamedWithoutResumeData),
         ("an interrupted upload resumes with the remainder", interruptedUploadSendsTheRemainder),
+        ("a paused upload resumes where it stopped", pausedUploadKeepsItsPlace),
     ]
 
     // MARK: - on the wire
@@ -80,6 +87,112 @@ extension UploadPathTests {
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed, "\(job.state) \(job.errorDetail ?? "") \(wire.server.requests)")
         precondition(wire.server.bytes == wire.content, "the server holds other bytes: \(wire.server.requests)")
+        onlyOneCreation(wire)
+        precondition(job.attemptCount == 0, "the system resumes by itself, without a retry of ours")
+    }
+
+    private static func pausedUploadKeepsItsPlace() async throws {
+        let wire = try Wire()
+        wire.server.stallNextBody(after: 100_000)
+        let id = try await wire.engine.enqueue(wire.request)
+        try await wire.untilHeld(1)
+        await wire.engine.pause(id: id)
+        #if canImport(Darwin)
+        let kept = try await wire.store.takeResumeData(id: id)
+        precondition(kept != nil, "the pause left nothing to resume with")
+        try await wire.store.storeResumeData(id: id, data: kept!)
+        #endif
+        await wire.engine.resume(id: id)
+        let job = try await wire.wait(for: id) { $0.isTerminal }
+        precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
+        onlyOneCreation(wire)
+    }
+
+    /// Nothing the server held was sent again. Only Apple's `URLSession` speaks the draft; elsewhere there
+    /// is no 104, and starting over is right.
+    private static func onlyOneCreation(_ wire: Wire) {
+        #if canImport(Darwin)
+        let creations = wire.server.requests.filter { $0.hasPrefix("POST") }.count
+        precondition(creations == 1, "started over: \(wire.server.requests)")
+        #endif
+    }
+
+    /// Force-quitting the app cancels the system's task, and not every end leaves resume data.
+    private static func restIsStreamedWithoutResumeData() async throws {
+        let wire = try Wire()
+        wire.server.preload(wire.content.prefix(100_000), of: wire.content.count)
+        let id = try await wire.insert(.paused)
+        await wire.engine.resume(id: id)
+        let job = try await wire.wait(for: id) { $0.isTerminal }
+        precondition(job.state == .completed, "\(job.state) \(job.errorDetail ?? "") \(wire.server.requests)")
+        precondition(wire.server.bytes == wire.content, "the server holds other bytes: \(wire.server.requests)")
+        precondition(!wire.server.requests.contains { $0.hasPrefix("POST") }, "\(wire.server.requests)")
+    }
+
+    private static func reportsAreHeardInOrder() async throws {
+        for _ in 0..<20 {
+            let f = try Fixture()
+            await f.transport.setOffset(.success(10))
+            let id = try await f.insert(.creating, uploadUrl: nil)
+            f.engine.send(jobId: id, event: .remoteCreated(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
+            f.engine.send(jobId: id, event: .transportComplete)
+            try await f.wait(for: id, .completed)
+        }
+    }
+
+    private static func replacedTasksAreIgnored() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.uploading)
+        try await f.store.update(id: id) { $0.taskIdentifier = 2 }
+        f.engine.send(jobId: id, task: 1, event: .remoteCreated(uploadUrl: "https://example.test/uploads/old", expiresAt: nil))
+        f.engine.send(jobId: id, task: 1, event: .transportError(.fatal, detail: nil))
+        f.engine.storeResumeData(jobId: id, task: 1, data: Data("old".utf8))
+        // The one that counts, and the same URL said again in its final answer.
+        f.engine.send(jobId: id, task: 2, event: .remoteCreated(uploadUrl: "https://example.test/uploads/1b", expiresAt: nil))
+        f.engine.send(jobId: id, task: 2, event: .transportError(.transient, detail: nil))
+        try await f.wait(for: id, .retryWait)
+        try await f.expect(id, .retryWait, calls: ["terminate"])
+        let data = try await f.store.takeResumeData(id: id), url = try await f.job(id).uploadUrl
+        precondition(data == nil && url == "https://example.test/uploads/1", "\(String(describing: url))")
+    }
+
+    private static func creationWithoutURL() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.creating, uploadUrl: nil), other = try await f.insert(.creating, uploadUrl: nil)
+        f.engine.send(jobId: id, event: .transportComplete)
+        try await f.wait(for: id, .retryWait)
+        f.engine.send(jobId: other, event: .gone)
+        try await f.wait(for: other, .failed)
+    }
+
+    private static func resumeDataGoesWithTheUpload() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.paused), blob = Data("blob".utf8)
+        try await f.store.storeResumeData(id: id, data: blob)
+        let first = try await f.store.takeResumeData(id: id), second = try await f.store.takeResumeData(id: id)
+        precondition(first == blob && second == nil, "used once")
+        try await f.store.storeResumeData(id: id, data: blob)
+        await f.engine.cancel(id: id)
+        let afterwards = try await f.store.takeResumeData(id: id)
+        // The stopped task may report only now.
+        try await f.store.storeResumeData(id: id, data: blob)
+        let late = try await f.store.takeResumeData(id: id)
+        precondition(afterwards == nil && late == nil)
+    }
+
+    private static func creationIsHeardOut() async throws {
+        let f = try Fixture()
+        await f.transport.setOffset(.success(10))
+        let id = try await f.insert(.creating, uploadUrl: nil)
+        try await f.store.update(id: id) { $0.taskIdentifier = 7 }
+        async let report = f.reconcile()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        f.engine.send(jobId: id, task: 7, event: .remoteCreated(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
+        f.engine.send(jobId: id, task: 7, event: .transportComplete)
+        _ = await report
+        try await f.wait(for: id, .completed)
+        let calls = await f.transport.log.calls
+        precondition(!calls.contains("create"), "sent again: \(calls)")
     }
 
     /// Below iOS 17 a resume sends a file that starts at the offset. That file is not the source, and
@@ -378,7 +491,7 @@ extension UploadPathTests {
         wire.session.urlSession(.shared, task: stopped, didCompleteWithError: URLError(.cancelled))
         try await Task.sleep(nanoseconds: 100_000_000)
         let job = try await wire.store.get(id: id)!
-        precondition(job.state == .uploading && job.attemptCount == 0, "\(job.state) after \(job.attemptCount) failures")
+        precondition([.creating, .uploading].contains(job.state) && job.attemptCount == 0, "\(job.state) after \(job.attemptCount) failures")
         wire.server.holdsPatches = false
         let done = try await wire.wait(for: id) { $0.isTerminal }
         precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(wire.server.requests)")
@@ -645,7 +758,10 @@ extension UploadPathTests {
         let second = try await wire.engine.enqueue(wire.request)
         try await wire.untilHeld(2)
         // Both rows say UPLOADING and nothing is running, as after a crash.
-        for id in [first, second] { await wire.session.cancel(jobId: id) }
+        for id in [first, second] {
+            await wire.session.cancel(jobId: id)
+            try await wire.store.update(id: id) { $0.state = .uploading; $0.uploadUrl = wire.server.endpoint + "one" }
+        }
         let store = WatchedStore(wire.store)
         let restarted = Emitted()
         store.afterGet = { id in
@@ -666,7 +782,7 @@ extension UploadPathTests {
     }
 
     private static func recoverLiveTasks() async throws {
-        for state in [UploadState.uploading, .retryWait, .paused] {
+        for state in [UploadState.creating, .uploading, .retryWait, .paused] {
             let wire = try Wire()
             wire.server.holdsPatches = true
             let id = try await wire.engine.enqueue(wire.request)
@@ -674,6 +790,7 @@ extension UploadPathTests {
             // What a process that died at the wrong moment leaves: a row, and a task that carries on.
             try await wire.store.update(id: id) {
                 $0.state = state
+                if state != .creating { $0.uploadUrl = wire.server.endpoint + "one" }
                 $0.nextAttemptAt = state == .retryWait ? Date().addingTimeInterval(3600) : nil
             }
             let report = await wire.reconciler.reconcile()
@@ -687,7 +804,8 @@ extension UploadPathTests {
                 precondition(report.adopted == 1 && live, "\(state): the transfer was not adopted")
                 let done = try await wire.wait(for: id) { $0.isTerminal }
                 precondition(done.state == .completed, "\(state): \(done.state) \(wire.server.requests)")
-                precondition(wire.server.requests.filter { $0.hasPrefix("PATCH") } == ["PATCH 204"], "\(wire.server.requests)")
+                let sent = wire.server.requests.filter { $0.hasPrefix("PATCH") || $0.hasPrefix("POST") }
+                precondition(sent == ["POST 201"], "\(wire.server.requests)")
             }
         }
     }
@@ -863,6 +981,14 @@ private struct Wire {
         sink.target = engine
     }
 
+    func insert(_ state: UploadState) async throws -> String {
+        let id = UUID().uuidString
+        let probe = try await SourceResolver(storage: storage).probe(request.sourceUri)
+        try await store.insert(Fixture.row(
+            id, state, probe, request.sourceUri, endpoint: server.endpoint, uploadUrl: server.endpoint + "one"))
+        return id
+    }
+
     func reconciler(over store: any UploadStore) -> Reconciler {
         Reconciler(
             store: store, sessionManager: session, transport: transport, engine: engine, storage: storage,
@@ -888,9 +1014,8 @@ private struct Wire {
 
 private final class LateSink: UploadEventSink, @unchecked Sendable {
     var target: DefaultUploadEngine!
-    func send(jobId: String, event: UploadEvent) { target.send(jobId: jobId, event: event) }
-    func storeResumeData(jobId: String, data: Data) { target.storeResumeData(jobId: jobId, data: data) }
-    func noteNativeResumeSupported(jobId: String) { target.noteNativeResumeSupported(jobId: jobId) }
+    func send(jobId: String, task: Int?, event: UploadEvent) { target.send(jobId: jobId, task: task, event: event) }
+    func storeResumeData(jobId: String, task: Int?, data: Data) { target.storeResumeData(jobId: jobId, task: task, data: data) }
 }
 
 private struct Fixture: Sendable {
@@ -926,19 +1051,26 @@ private struct Fixture: Sendable {
         return request
     }
 
-    func insert(_ state: UploadState, uploadUrl: String? = "https://example.test/uploads/1") async throws -> String {
-        let id = UUID().uuidString
-        let probe = try await SourceResolver(storage: storage, photos: photos).probe(source.path)
-        try await store.insert(UploadJob(
-            id: id, groupId: nil, sourceKind: .file, sourceUri: source.path, stagedPath: nil,
+    static func row(
+        _ id: String, _ state: UploadState, _ probe: SourceResolver.Probe, _ path: String,
+        endpoint: String = "https://example.test/uploads", uploadUrl: String?
+    ) -> UploadJob {
+        UploadJob(
+            id: id, groupId: nil, sourceKind: .file, sourceUri: path, stagedPath: nil,
             sizeBytes: probe.sizeBytes, contentType: "a/b", fingerprint: probe.fingerprint,
-            endpoint: "https://example.test/uploads", uploadUrl: uploadUrl, uploadExpiresAt: nil, metadata: [:],
+            endpoint: endpoint, uploadUrl: uploadUrl, uploadExpiresAt: nil, metadata: [:],
             state: state, pauseReason: nil, blockReason: nil, errorClass: nil, errorDetail: nil,
             bytesTransferred: 0, serverOffset: 0, serverOffsetAt: nil, attemptCount: 0, nextAttemptAt: nil,
             reservedBytes: 0, ownerToken: nil, leaseExpiresAt: nil, taskIdentifier: nil, sessionIdentifier: nil,
             policy: UploadPolicy(allowsConstrainedNetwork: true), remoteTerminated: uploadUrl == nil,
             createdAt: Date(), updatedAt: Date(), completedAt: nil, schemaVersion: UploadJob.schemaVersion
-        ))
+        )
+    }
+
+    func insert(_ state: UploadState, uploadUrl: String? = "https://example.test/uploads/1") async throws -> String {
+        let id = UUID().uuidString
+        let probe = try await SourceResolver(storage: storage, photos: photos).probe(source.path)
+        try await store.insert(Self.row(id, state, probe, source.path, uploadUrl: uploadUrl))
         return id
     }
 
@@ -990,13 +1122,14 @@ private actor Hook {
 private struct HookedTransport: UploadTransport {
     let real: any UploadTransport
     let before: Hook
-    func create(endpoint: String, sizeBytes: Int64, metadata: [String: String]) async throws -> CreateResult {
-        try await real.create(endpoint: endpoint, sizeBytes: sizeBytes, metadata: metadata)
+    func create(job: UploadJob) async throws -> Creation {
+        await before.run()
+        return try await real.create(job: job)
     }
     func head(uploadUrl: String) async throws -> HeadResult { try await real.head(uploadUrl: uploadUrl) }
-    func startTransfer(job: UploadJob, from offset: Int64) async throws -> TransferHandle {
+    func startTransfer(job: UploadJob, from offset: Int64, resumeData: Data?) async throws -> TransferHandle {
         await before.run()
-        return try await real.startTransfer(job: job, from: offset)
+        return try await real.startTransfer(job: job, from: offset, resumeData: resumeData)
     }
     func terminate(uploadUrl: String) async throws { try await real.terminate(uploadUrl: uploadUrl) }
 }
@@ -1078,7 +1211,7 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     }
     func breakStaleLeases(asOf: Date) async throws { try await real.breakStaleLeases(asOf: asOf) }
     func storeResumeData(id: String, data: Data) async throws { try await real.storeResumeData(id: id, data: data) }
-    func loadResumeData(id: String) async throws -> Data? { try await real.loadResumeData(id: id) }
+    func takeResumeData(id: String) async throws -> Data? { try await real.takeResumeData(id: id) }
     func pruneCompleted(before: Date) async throws { try await real.pruneCompleted(before: before) }
 }
 
@@ -1106,9 +1239,9 @@ private actor ScriptedTransport: UploadTransport {
         running -= 1
     }
 
-    func create(endpoint: String, sizeBytes: Int64, metadata: [String: String]) async throws -> CreateResult {
+    func create(job: UploadJob) async throws -> Creation {
         await call("create", createHook)
-        return CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil)
+        return .created(CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
     }
 
     func head(uploadUrl: String) async throws -> HeadResult {
@@ -1116,7 +1249,7 @@ private actor ScriptedTransport: UploadTransport {
         return HeadResult(offset: try offset.get(), expiresAt: nil)
     }
 
-    func startTransfer(job: UploadJob, from offset: Int64) async throws -> TransferHandle {
+    func startTransfer(job: UploadJob, from offset: Int64, resumeData: Data?) async throws -> TransferHandle {
         await call("append:\(offset)", appendHook)
         appended.append(job.id)
         return TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil)
