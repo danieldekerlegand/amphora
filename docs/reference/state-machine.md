@@ -118,7 +118,7 @@ Formally, as `(state, event) → state'`:
 | `UPLOADING` | `Blocked(reason)` | `BLOCKED(reason)` | abort attempt, keep record |
 | `UPLOADING` | `Pause` | `PAUSED` | abort attempt, keep record |
 | `UPLOADING` | `Gone(404\|410)` | `EXPIRED` | clear `uploadUrl`, release reservation |
-| `UPLOADING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7 |
+| `UPLOADING`, `RECOVERING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7; `DELETE` the remote |
 | `FINALIZING` | `ServerAck` | `COMPLETED` | release reservation, delete staged copy, `completedAt` |
 | `FINALIZING` | `TransportError(retryable)` | `RETRY_WAIT` | re-`HEAD` on next attempt |
 | `FINALIZING` | `Blocked(reason)` | `BLOCKED` | the missing acknowledgement cannot be asked for now |
@@ -228,7 +228,8 @@ These are the assertions the test suite exists to defend.
   peak storage. See [conformance-vectors.md](conformance-vectors.md).
 
 - **I7 — Offsets are monotonic.** A server offset lower than a previously acked one means the
-  resource was recycled underneath us. Treat as `EXPIRED`; never "resume" downward.
+  resource was recycled underneath us. Treat as `EXPIRED`; never "resume" downward. The remote answered, so it
+  still exists, and is deleted.
 
 - **I8 — At most one runner per job, enforced by a durable lease.** A row holds
   `ownerToken` + `leaseExpiresAt`; a runner renews while active. Two concurrent `PATCH`es on
@@ -337,3 +338,7 @@ re-read §§3 to 6.
 operator's decision the system creates iOS 17+ uploads, so I2 now states when it
 is not. No transition changed: the `104` raises the `RemoteCreated` that a creation always did. This pass
 did not re-read the rest of the document.
+
+**2026-12-25, critic round 17.** §2 gave `OffsetDiverged` in `UPLOADING` only, though §5 sends it in
+`RECOVERING`, where both machines ignored it and the job stayed there. Neither deleted the remote, which the
+row then forgot. Two rows in the fixture now cover both. **Not checked:** the other rows of §2.

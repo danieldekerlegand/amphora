@@ -93,7 +93,6 @@ class Reconciler(
         // here whose job is not in the later read really has no owner.
         val files = storage.stagedFiles()
         val orphanedFiles = storage.collectOrphans(files, dao.unfinished().map { it.id })
-        retryPendingTerminations()
 
         return ReconcileReport(adopted, recovered, expired, failed, orphanedFiles)
     }
@@ -150,8 +149,11 @@ class Reconciler(
         engine.dispatch(job.id, UploadEvent.SourceMissing); return Recovery.FAILED
     }
 
-    /** Remotes whose DELETE never landed, because the device was offline at the time. */
-    private suspend fun retryPendingTerminations() {
+    /**
+     * Remotes whose DELETE never landed, because the device was offline at the time. Not part of
+     * [reconcile]: no job waits for these, and a server that refuses them would hold up every launch.
+     */
+    suspend fun deleteRemotes() {
         for (job in dao.pendingTerminations()) {
             val url = job.uploadUrl ?: continue
             // False is the server refusing, and the remote is still there to be asked about next time.
@@ -159,6 +161,8 @@ class Reconciler(
             if (gone) dao.update(job.copy(remoteTerminated = true, updatedAt = now()))
         }
         for (url in dao.strayRemotes()) {
+            // An earlier one was slow, and a retry has been given this URL again meanwhile.
+            if (url !in dao.strayRemotes()) continue
             if (runCatching { transport.terminate(url) }.getOrDefault(false)) dao.forgetStray(url)
         }
     }

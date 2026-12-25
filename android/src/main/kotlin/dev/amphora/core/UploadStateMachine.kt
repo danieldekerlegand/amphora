@@ -85,7 +85,7 @@ object UploadStateMachine {
             UploadState.UPLOADING -> when (event) {
                 // Only ever written from an acked response. I7: never accept a lower offset.
                 is UploadEvent.OffsetAdvanced ->
-                    if (event.serverOffset < job.serverOffset) expire(job, now)
+                    if (event.serverOffset < job.serverOffset) diverged(job, now)
                     else t(job.copy(
                         serverOffset = event.serverOffset,
                         bytesTransferred = event.serverOffset,
@@ -97,7 +97,8 @@ object UploadStateMachine {
                     // The server took the request, so an earlier refusal no longer stands.
                     t(job.copy(state = UploadState.FINALIZING, errorClass = null, errorDetail = null, updatedAt = now),
                       emit(job.id, UploadState.FINALIZING))
-                is UploadEvent.OffsetDiverged, is UploadEvent.Gone -> expire(job, now)
+                is UploadEvent.OffsetDiverged -> diverged(job, now)
+                is UploadEvent.Gone -> expire(job, now)
                 is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.TransportError -> classify(job, event, now)
                 is UploadEvent.Blocked -> block(job, event.reason, now)
@@ -152,7 +153,7 @@ object UploadStateMachine {
                 is UploadEvent.Retry -> if (job.uploadUrl == null) restart(job, now, copy = job.stagedPath) else noop(job)
                 is UploadEvent.SourceMissing -> fail(job, ErrorClass.SOURCE_GONE, "source no longer readable", now)
                 is UploadEvent.OffsetAdvanced ->
-                    if (event.serverOffset < job.serverOffset) expire(job, now)
+                    if (event.serverOffset < job.serverOffset) diverged(job, now)
                     else if (event.serverOffset >= job.sizeBytes)
                         t(job.copy(state = UploadState.FINALIZING, serverOffset = event.serverOffset,
                                    serverOffsetAt = now, attemptCount = attemptsAfter(job, event.serverOffset),
@@ -161,6 +162,7 @@ object UploadStateMachine {
                                     bytesTransferred = event.serverOffset, serverOffsetAt = now,
                                     attemptCount = attemptsAfter(job, event.serverOffset), updatedAt = now),
                            Effect.EnqueueWorker(job.id), emit(job.id, UploadState.UPLOADING))
+                is UploadEvent.OffsetDiverged -> diverged(job, now)
                 is UploadEvent.Gone -> expire(job, now)
                 is UploadEvent.Blocked -> block(job, event.reason, now)
                 is UploadEvent.Pause -> pause(job, now)
@@ -281,6 +283,12 @@ object UploadStateMachine {
         job.copy(state = UploadState.BLOCKED, blockReason = reason, updatedAt = now),
         Effect.CancelWorker(job.id), Effect.ReleaseLease, emit(job.id, UploadState.BLOCKED),
     )
+
+    /** The server has just said how much it holds, so unlike one that is gone this remote is still there. */
+    private fun diverged(job: UploadJob, now: Long): Transition {
+        val (expired, effects) = expire(job, now)
+        return Transition(expired, listOfNotNull(job.uploadUrl?.let(Effect::TerminateRemote)) + effects)
+    }
 
     private fun expire(job: UploadJob, now: Long) = t(
         job.copy(state = UploadState.EXPIRED, uploadUrl = null, serverOffset = 0, bytesTransferred = 0,

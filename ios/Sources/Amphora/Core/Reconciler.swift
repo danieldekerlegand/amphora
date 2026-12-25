@@ -118,7 +118,6 @@ public actor Reconciler {
         if let files = try? await storage.stagedFiles(), let owners = try? await store.unfinished() {
             orphans = await storage.collectOrphans(files, unfinishedJobIds: Set(owners.map(\.id)))
         }
-        await retryPendingTerminations()
 
         return ReconcileReport(
             adopted: adopted, recovered: recovered, expired: expired,
@@ -186,8 +185,9 @@ public actor Reconciler {
         return .failed
     }
 
-    /// Remotes whose DELETE never landed, because the device was offline at the time.
-    private func retryPendingTerminations() async {
+    /// Remotes whose DELETE never landed, because the device was offline at the time. Not part of
+    /// `reconcile`: no job waits for these, and a server that refuses them would hold up every launch.
+    public func deleteRemotes() async {
         let pending = (try? await store.pendingTerminations()) ?? []
         for job in pending {
             guard let url = job.uploadUrl else { continue }
@@ -195,8 +195,10 @@ public actor Reconciler {
                 try? await store.update(id: job.id) { $0.remoteTerminated = true }
             }
         }
-        for url in (try? await store.strayRemotes()) ?? [] where (try? await transport.terminate(uploadUrl: url)) != nil {
-            try? await store.forgetStray(url)
+        for url in (try? await store.strayRemotes()) ?? [] {
+            // An earlier one was slow, and a retry has been given this URL again meanwhile.
+            guard let listed = try? await store.strayRemotes(), listed.contains(url) else { continue }
+            if (try? await transport.terminate(uploadUrl: url)) != nil { try? await store.forgetStray(url) }
         }
     }
 

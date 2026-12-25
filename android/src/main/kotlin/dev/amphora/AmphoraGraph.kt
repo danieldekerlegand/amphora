@@ -83,6 +83,15 @@ class AmphoraGraph private constructor(context: Context) {
             } catch (error: Exception) {
                 engine.failReady(error)
             }
+            launch {
+                try {
+                    reconciler.deleteRemotes()
+                } catch (stopped: CancellationException) {
+                    throw stopped
+                } catch (error: Exception) {
+                    Log.w("Amphora", "could not delete remotes left on the server", error)
+                }
+            }
             network.status.collect {
                 try {
                     engine.networkChanged()

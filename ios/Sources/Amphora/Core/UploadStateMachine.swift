@@ -96,7 +96,7 @@ public enum UploadStateMachine {
             switch event {
             // Only ever written from an acked response. I7: never accept a lower offset.
             case let .offsetAdvanced(offset):
-                guard offset >= job.serverOffset else { return expire(job, now) }
+                guard offset >= job.serverOffset else { return diverged(job, now) }
                 var j = job
                 j.serverOffset = offset
                 j.bytesTransferred = offset
@@ -112,8 +112,8 @@ public enum UploadStateMachine {
                 j.errorDetail = nil
                 j.updatedAt = now
                 return t(j, .emit(jobId: job.id, state: .finalizing))
-            case .offsetDiverged, .gone:
-                return expire(job, now)
+            case .offsetDiverged: return diverged(job, now)
+            case .gone: return expire(job, now)
             case .sourceMissing: return fail(job, .sourceGone, "source no longer readable", now)
             case let .transportError(cls, detail): return classify(job, cls, detail, now)
             case let .blocked(reason): return block(job, reason, now)
@@ -176,7 +176,7 @@ public enum UploadStateMachine {
             case .sourceMissing:
                 return fail(job, .sourceGone, "source no longer readable", now)
             case let .offsetAdvanced(offset):
-                guard offset >= job.serverOffset else { return expire(job, now) }
+                guard offset >= job.serverOffset else { return diverged(job, now) }
                 var j = job
                 j.serverOffset = offset
                 j.bytesTransferred = offset
@@ -189,6 +189,7 @@ public enum UploadStateMachine {
                 }
                 j.state = .uploading
                 return t(j, .startTransfer(jobId: job.id), .emit(jobId: job.id, state: .uploading))
+            case .offsetDiverged: return diverged(job, now)
             case .gone: return expire(job, now)
             case let .blocked(reason): return block(job, reason, now)
             case .pause: return pause(job, now)
@@ -349,6 +350,13 @@ public enum UploadStateMachine {
         j.updatedAt = now
         return t(j, .cancelTransfer(jobId: job.id), .releaseLease,
                  .emit(jobId: job.id, state: .blocked))
+    }
+
+    /// The server has just said how much it holds, so unlike one that is gone this remote is still there.
+    private static func diverged(_ job: UploadJob, _ now: Date) -> Transition {
+        let expired = expire(job, now)
+        guard let url = job.uploadUrl else { return expired }
+        return Transition(job: expired.job, effects: [.terminateRemote(uploadUrl: url)] + expired.effects)
     }
 
     private static func expire(_ job: UploadJob, _ now: Date) -> Transition {

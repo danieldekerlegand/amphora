@@ -95,7 +95,7 @@ extension UploadPathTests {
     /// in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
     /// along with it. `ConformanceVectorsTest.kt` carries the identical three.
     static let expectedSchemaVersion = 3
-    static let expectedVectorCount = 74
+    static let expectedVectorCount = 76
 
     /// `Enqueue` is the one event that creates a job rather than reducing one, so it has no
     /// `reduce` call to exercise and is counted instead of run. Asserting how many were skipped

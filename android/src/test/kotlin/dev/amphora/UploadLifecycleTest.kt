@@ -21,6 +21,9 @@ import dev.amphora.work.UploadWorker
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import dev.amphora.store.StrayRemote
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -85,6 +88,23 @@ class UploadLifecycleTest {
         assertEquals("${job.errorDetail}", UploadState.COMPLETED, job.state)
         assertEquals(listOf("POST", "POST", "HEAD", "PATCH"), server.requests.toList())
         uploader.cancel(uploader.enqueue(request()))
+    }
+
+    /** Nobody waits for them, so a server that takes its time over each must not hold up the launch. */
+    @Test
+    fun remotesLeftBehindAreDeletedOnceTheLaunchIsDone() = runBlocking {
+        AmphoraGraph.of(context).dao.addStrays(listOf(StrayRemote(server.endpoint + "old")))
+        AmphoraGraph.reset()
+        val launched = CountDownLatch(1)
+        server.onRequest = { launched.await(10, TimeUnit.SECONDS) }
+
+        withTimeout(5_000) { AmphoraUploader.get(context).ready() }
+        launched.countDown()
+
+        val dao = AmphoraGraph.of(context).dao
+        withTimeoutOrNull(5_000) { while (dao.strayRemotes().isNotEmpty()) delay(20) }
+        assertEquals(emptyList<String>(), dao.strayRemotes())
+        assertEquals(listOf("DELETE"), server.requests.toList())
     }
 
     /** A refresh that fails says nothing about the upload. */

@@ -118,7 +118,13 @@ public actor SQLiteUploadStore: UploadStore {
         // First: if the row were written and this were not, nobody would know the remote.
         for case let .terminateRemote(url) in transition.effects where url != transition.job.uploadUrl { try insertStray(url) }
         if transition.job != job { try write(transition.job) }
-        if Self.withoutResource.contains(transition.job.state), !Self.withoutResource.contains(job.state) {
+        // Named again, so no stray: a server that names an upload after its file gives a retry the URL of
+        // the upload it replaced.
+        if let url = transition.job.uploadUrl, url != job.uploadUrl {
+            try execute("DELETE FROM stray_remotes WHERE upload_url = ?", bindings: [url])
+        }
+        // Not when recovery starts a job again (pending): what is left of its upload is how it carries on.
+        if Self.finished.contains(transition.job.state), !Self.finished.contains(job.state) {
             try execute("DELETE FROM resume_data WHERE id = ?", bindings: [id])
         }
         return transition
@@ -167,11 +173,11 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func storeResumeData(id: String, data: Data) async throws {
-        guard let job = try read(id), !Self.withoutResource.contains(job.state) else { return }
+        guard let job = try read(id), job.state != .pending, !Self.finished.contains(job.state) else { return }
         try execute("INSERT INTO resume_data (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data", bindings: [id, data])
     }
 
-    private static let withoutResource: Set<UploadState> = [.pending, .completed, .failed, .canceled, .expired]
+    private static let finished: Set<UploadState> = [.completed, .failed, .canceled, .expired]
 
     public func takeResumeData(id: String) async throws -> Data? {
         let data = try resumeData(id)

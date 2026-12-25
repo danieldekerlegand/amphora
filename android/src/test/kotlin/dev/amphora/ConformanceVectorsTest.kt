@@ -130,7 +130,7 @@ class ConformanceVectorsTest {
         )
 
         const val EXPECTED_SCHEMA_VERSION = 3
-        const val EXPECTED_VECTOR_COUNT = 74
+        const val EXPECTED_VECTOR_COUNT = 76
 
         /**
          * `Enqueue` is the one event that creates a job rather than reducing one, so it has no

@@ -74,6 +74,9 @@ extension UploadPathTests {
         ("a creation redirected to a page is made again", redirectedCreationIsRetried),
         ("launch: creations are heard out together", creationsAreHeardOutTogether),
         ("launch: a remote whose DELETE was refused is asked about again", refusedDeleteIsAskedAgain),
+        ("a URL the server uses again is not deleted", reusedURLIsNotDeleted),
+        ("launch: an upload the server lost bytes of is deleted", uploadTheServerLostBytesOfIsDeleted),
+        ("launch: what is left of an upload is carried on with", relaunchKeepsWhatIsLeftOfAnUpload),
     ]
 
     // MARK: - on the wire
@@ -259,12 +262,12 @@ extension UploadPathTests {
     private static func refusedDeleteIsAskedAgain() async throws {
         let f = try Fixture()
         await f.transport.refuseDeletes(true)
-        let id = try await f.insert(.failed)
+        let id = try await f.insert(.failed, uploadUrl: "https://example.test/uploads/0")
         await f.engine.retry(id: id)
         try await f.wait(for: id, .uploading)
         try await f.store.update(id: id) { $0.taskIdentifier = 2 }
         f.engine.send(jobId: id, task: 1, event: .remoteCreated(uploadUrl: "https://example.test/uploads/old", expiresAt: nil))
-        let both = ["https://example.test/uploads/1", "https://example.test/uploads/old"]
+        let both = ["https://example.test/uploads/0", "https://example.test/uploads/old"]
         for _ in 0..<500 where try await f.store.strayRemotes() != both { try await Task.sleep(nanoseconds: 10_000_000) }
         let strays = try await f.store.strayRemotes()
         precondition(strays == both, "\(strays)")
@@ -275,6 +278,41 @@ extension UploadPathTests {
         _ = await f.reconcile()
         let left = try await f.store.strayRemotes(), deletes = await f.transport.log.calls.filter { $0 == "terminate" }.count
         precondition(left.isEmpty && deletes == 4, "\(left), \(deletes) deletes")
+    }
+
+    /// A server that names an upload after its file gives the retry the old URL.
+    private static func reusedURLIsNotDeleted() async throws {
+        let f = try Fixture()
+        await f.transport.refuseDeletes(true)
+        let id = try await f.insert(.failed)
+        await f.engine.retry(id: id)
+        try await f.wait(for: id, .uploading)
+        await f.transport.refuseDeletes(false)
+        await f.engine.pause(id: id)
+        _ = await f.reconcile()
+        let url = try await f.job(id).uploadUrl, calls = await f.transport.log.calls
+        precondition(url == "https://example.test/uploads/1" && calls.filter { $0 == "terminate" }.count == 1, "\(calls)")
+    }
+
+    /// It answered the HEAD, so it exists, and the row is about to forget it.
+    private static func uploadTheServerLostBytesOfIsDeleted() async throws {
+        let f = try Fixture()
+        let id = try await f.insert(.uploading)
+        try await f.store.update(id: id) { $0.serverOffset = 5 }
+        let report = await f.reconcile()
+        precondition(report.expired == 1)
+        try await f.expect(id, .expired, calls: ["head", "terminate"])
+    }
+
+    /// The app was killed between hearing that the task ended and starting the next.
+    private static func relaunchKeepsWhatIsLeftOfAnUpload() async throws {
+        for state in [UploadState.preparing, .creating, .retryWait] {
+            let f = try Fixture()
+            let id = try await f.insert(state, uploadUrl: nil)
+            try await f.store.storeResumeData(id: id, data: Data("blob".utf8))
+            _ = await f.reconcile()
+            try await f.expect(id, .creating, calls: ["continue:blob"])
+        }
     }
 
     private static func replacedTasksAreIgnored() async throws {
@@ -1239,13 +1277,16 @@ private struct Fixture: Sendable {
     }
 
     func reconcile(online: Bool = true, store: (any UploadStore)? = nil) async -> ReconcileReport {
-        await Reconciler(
+        let reconciler = Reconciler(
             store: store ?? self.store,
             sessionManager: BackgroundSessionManager(
                 events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral
             ),
             transport: transport, engine: engine, storage: storage, isOnline: { online }
-        ).reconcile()
+        )
+        let report = await reconciler.reconcile()
+        await reconciler.deleteRemotes()
+        return report
     }
 
     func job(_ id: String) async throws -> UploadJob { try await store.get(id: id)! }

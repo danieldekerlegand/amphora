@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T02:44:59+00:00",
+  "updated": "2026-12-25T06:34:35+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -218,6 +218,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 16 (86cdbdf): earlier major fixed; a copy made again is not told apart from the old one"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 17 (2dc0fd4): a relaunch throws the resume data away when the row has no URL"
         }
       ]
     },
@@ -1148,6 +1155,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 16 (86cdbdf): a refused DELETE forgets the remote"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): clean"
         }
       ]
     },
@@ -1682,6 +1696,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 16 (86cdbdf): earlier majors fixed; an upload the server already holds whole loses its URL"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): clean"
         }
       ]
     },
@@ -1725,7 +1746,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Critic round 5",
-      "note": "Done when: on both ports a remote no row names stays listed until its DELETE lands, tested through the real store and reconciler, and rows from the previous Android schema survive."
+      "note": "Done when: on both ports a remote no row names stays listed until its DELETE lands, tested through the real store and reconciler, and rows from the previous Android schema survive.",
+      "rounds": [
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 17 (2dc0fd4): a listed URL the server reuses is deleted; an upload whose offset went back is not listed"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1846,6 +1876,13 @@
           "blockers": 0,
           "majors": 2,
           "note": "Critic round 16 (86cdbdf): a provider that times out or throws strands or fails the upload"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): docs do not say that failing refreshes use up attempts"
         }
       ]
     },
@@ -1948,10 +1985,10 @@
       "wave": 2,
       "id": "fix-finalizing-ignores-gates",
       "title": "Android: a FINALIZING job whose gate is shut ends with no worker queued",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 14, finding 2, reproduced on the JVM",
-      "note": "Done when: a FINALIZING job whose gate is shut has a worker queued and completes once the network returns, with a shared row on both ports.",
+      "note": "Done: a FINALIZING job whose gate is shut has a worker queued and completes once the network returns, shared row on both ports. Two consecutive clean rounds; CI green on run 51738765960 (2dc0fd4).",
       "rounds": [
         {
           "at": "2026-12-25T02:37:41+00:00",
@@ -1959,8 +1996,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 16 (86cdbdf): clean"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): second clean round"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T06:30:26+00:00"
     },
     {
       "wave": 2,
@@ -1977,6 +2022,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 16 (86cdbdf): two documents still describe the old behaviour"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): clean"
         }
       ]
     },
@@ -2011,6 +2063,15 @@
       "status": "todo",
       "category": "fix",
       "source": "Critic round 16, finding 10, by reading"
+    },
+    {
+      "wave": 3,
+      "id": "fix-diverged-at-launch",
+      "title": "Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "Critic round 17, finding 7, reproduced on Kotlin",
+      "note": "Done when: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with a shared row."
     }
   ],
   "loops": [

@@ -457,6 +457,37 @@ class RecoveryTest {
         assertEquals("refused, then done, then not asked for again", 2, server.requests.count { it == "DELETE" })
     }
 
+    @Test
+    fun aRemoteTheRetryWasGivenAgainIsNotDeleted() = runBlocking {
+        insert("job", UploadState.FAILED)
+        reconcile()
+        server.failDeletesWith = 503
+        engine.retry("job")
+        server.failDeletesWith = null
+
+        slice()     // the server names an upload after its file, so this one has the old URL
+        reconcile()
+
+        assertEquals(UploadState.COMPLETED, state())
+        assertEquals(server.endpoint + "one", database.uploads().get("job")!!.uploadUrl)
+        assertEquals("only the retry's own", 1, server.requests.count { it == "DELETE" })
+    }
+
+    /** It answered the HEAD, so it exists, and the row is about to forget it. */
+    @Test
+    fun anUploadTheServerLostBytesOfExpiresAndIsDeleted() = runBlocking {
+        insert("job", UploadState.UPLOADING, serverOffset = 500)
+        server.failDeletesWith = 503
+
+        assertEquals(1, reconciler.reconcile().expired)
+        assertEquals(UploadState.EXPIRED, state())
+        assertEquals(listOf(server.endpoint + "one"), database.uploads().strayRemotes())
+
+        server.failDeletesWith = null
+        reconciler.deleteRemotes()
+        assertEquals(emptyList<String>(), database.uploads().strayRemotes())
+    }
+
     /** One slow token refresh must not cost the other jobs their recovery. */
     @Test
     fun aTokenProviderThatTimesOutDoesNotEndTheLaunch() = runBlocking {
@@ -475,7 +506,7 @@ class RecoveryTest {
     fun aLockedUploadIsWorthAnotherAttempt() =
         assertSame(ErrorClass.TRANSIENT, TusTransport(OkHttpClient()).classify(HttpFailure(423, "HEAD failed")))
 
-    private suspend fun reconcile(): ReconcileReport = reconciler.reconcile()
+    private suspend fun reconcile(): ReconcileReport = reconciler.reconcile().also { reconciler.deleteRemotes() }
     private suspend fun slice(id: String = "job") = engine.runSlice(id, "test", Long.MAX_VALUE, Long.MAX_VALUE)
     private suspend fun state(id: String = "job") = database.uploads().get(id)!!.state
     private fun work(id: String) =
@@ -483,7 +514,9 @@ class RecoveryTest {
     private fun queued(id: String = "job") = work(id).size
     private fun delayOf(id: String) = work(id).single().initialDelayMillis
 
-    private suspend fun insert(id: String, state: UploadState, uploadUrl: String? = server.endpoint + "one") {
+    private suspend fun insert(
+        id: String, state: UploadState, uploadUrl: String? = server.endpoint + "one", serverOffset: Long = 0,
+    ) {
         val source = File(context.filesDir, "source.bin")
         if (!source.exists()) source.writeBytes(content)
         val uri = source.toURI().toString()
@@ -491,7 +524,7 @@ class RecoveryTest {
             UploadJob(
                 id = id, sourceKind = SourceKind.FILE, sourceUri = uri, sizeBytes = content.size.toLong(),
                 contentType = "application/octet-stream", fingerprint = SourceResolver(context).probe(uri).fingerprint,
-                endpoint = server.endpoint, uploadUrl = uploadUrl, state = state,
+                endpoint = server.endpoint, uploadUrl = uploadUrl, state = state, serverOffset = serverOffset,
                 remoteTerminated = uploadUrl == null, createdAt = 1, updatedAt = 1,
             ),
         )

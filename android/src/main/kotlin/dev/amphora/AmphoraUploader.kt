@@ -55,7 +55,8 @@ class AmphoraUploader internal constructor(
          * none. Call it from `Application.onCreate`: uploads also run in processes the system started for
          * them, where no activity ever does.
          *
-         * Throwing, a timeout included, counts as a lost connection: the upload tries again later. Null
+         * Throwing, a timeout included, counts as a lost connection: the upload tries again later, and each time uses
+         * up one of its `maxAttempts`. Null
          * sends the request without the header, and a server that refuses it twice fails the upload.
          */
         fun setTokenProvider(provider: suspend () -> String?) { AmphoraGraph.tokenProvider = provider }

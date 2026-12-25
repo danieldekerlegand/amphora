@@ -157,8 +157,8 @@ reconcile():
   5. garbage collect
        staged files with no owning row         → delete
        storage reservations with no owning row → release
-       CANCELED rows with remoteTerminated=false, and stray remotes → retry DELETE
   6. emit `ready`; host app may now call getJobs()
+  7. CANCELED rows with remoteTerminated=false, and stray remotes → retry DELETE. Nothing waits for it
 ```
 
 Step 3's *adopt* branch is the one that is easy to get wrong and expensive to get wrong: if you

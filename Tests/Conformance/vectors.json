@@ -139,6 +139,22 @@
         "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:EXPIRED"] }
     },
     {
+      "id": "row-17-offset-diverged-deletes-the-remote",
+      "spec": "§2 transition table: UPLOADING + OffsetDiverged with an uploadUrl; §4 I7",
+      "given": { "state": "UPLOADING", "serverOffset": 500, "uploadUrl": "https://example.test/uploads/1" },
+      "event": { "type": "OffsetDiverged", "serverOffset": 400 },
+      "expect": { "state": "EXPIRED", "uploadUrl": null, "serverOffset": 0,
+        "effects": ["TERMINATE_REMOTE:https://example.test/uploads/1", "RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:EXPIRED"] }
+    },
+    {
+      "id": "recovery-offset-diverged",
+      "spec": "§2 transition table: RECOVERING + OffsetDiverged; §5 step 4",
+      "given": { "state": "RECOVERING", "serverOffset": 500, "uploadUrl": "https://example.test/uploads/1" },
+      "event": { "type": "OffsetDiverged", "serverOffset": 400 },
+      "expect": { "state": "EXPIRED", "uploadUrl": null, "serverOffset": 0,
+        "effects": ["TERMINATE_REMOTE:https://example.test/uploads/1", "RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:EXPIRED"] }
+    },
+    {
       "id": "row-18-server-ack",
       "spec": "§2 transition table: FINALIZING + ServerAck",
       "given": { "state": "FINALIZING", "sizeBytes": 1000, "stagedPath": "/staged/vector" },

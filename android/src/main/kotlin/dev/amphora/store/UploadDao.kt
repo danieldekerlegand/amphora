@@ -30,11 +30,15 @@ interface UploadDao {
     @Query("DELETE FROM stray_remote WHERE uploadUrl = :uploadUrl")
     suspend fun forgetStray(uploadUrl: String)
 
-    /** [update], and the remotes the row stops naming, both or neither. */
+    /**
+     * [update], and the remotes the row stops naming, both or neither. The one it names is no stray: a server
+     * that names an upload after its file gives a retry the URL of the upload it replaced.
+     */
     @Transaction
     suspend fun transition(job: UploadJob, strays: List<String>) {
         update(job)
         addStrays(strays.map(::StrayRemote))
+        job.uploadUrl?.let { forgetStray(it) }
     }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
