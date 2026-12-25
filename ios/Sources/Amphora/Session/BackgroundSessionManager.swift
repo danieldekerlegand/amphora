@@ -289,14 +289,14 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
         report(created: response, by: task, in: session, jobId: jobId)
     }
 
+    /// Judged by the answer, not by the task: one made from resume data does not say what it was made from.
     private func report(created response: HTTPURLResponse, by task: URLSessionTask, in session: URLSession, jobId: String) {
-        guard task.originalRequest?.httpMethod == "POST", let endpoint = task.originalRequest?.url else { return }
         let location = response.value(forHTTPHeaderField: "Location")
-            .flatMap { URL(string: $0, relativeTo: endpoint)?.absoluteURL }
+            .flatMap { URL(string: $0, relativeTo: response.url ?? task.originalRequest?.url)?.absoluteURL }
         // An upload the system resumed is answered by the resource itself, and says how far it is. A page the
         // server redirected to does not, and must not be taken for the upload.
         let resource = response.value(forHTTPHeaderField: "Upload-Offset") == nil ? nil : response.url
-        guard let url = location ?? resource, url != endpoint else { return }
+        guard let url = location ?? resource else { return }
         events.send(jobId: jobId, task: identifier(task, in: session), event: .remoteCreated(
             uploadUrl: url.absoluteString, expiresAt: RufhDialect().readExpiry(response, now: Date())))
     }

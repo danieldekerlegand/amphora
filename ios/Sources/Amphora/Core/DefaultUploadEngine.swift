@@ -502,6 +502,8 @@ extension DefaultUploadEngine: UploadEventSink {
             // Said again in the final answer. Possibly in another spelling, so not deleted if it differs:
             // that could delete the finished upload.
             return
+        case let .remoteCreated(url, _) where url == job.endpoint:
+            return      // the endpoint answered for itself, and named no upload
         case .gone where job.state == .creating:
             // It was the half sent upload that is gone: make another. Otherwise there was none to be
             // gone, and it is the endpoint that does not exist.

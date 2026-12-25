@@ -146,7 +146,7 @@ extension UploadPathTests {
         await wire.engine.pause(id: id)
         try await wire.store.update(id: id) { $0.uploadUrl = nil }
         await wire.engine.resume(id: id)
-        let done = try await wire.wait(for: id) { $0.isTerminal }
+        let done = try await wire.wait(for: id) { $0.isTerminal || $0.state == .retryWait }
         precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(done.errorDetail ?? "") \(wire.server.requests)")
         precondition(done.uploadUrl == wire.server.endpoint + "one", "\(done.uploadUrl ?? "no URL")")
         onlyOneCreation(wire)
@@ -270,8 +270,11 @@ extension UploadPathTests {
     private static func creationWithoutURL() async throws {
         let f = try Fixture()
         let id = try await f.insert(.creating, uploadUrl: nil), other = try await f.insert(.creating, uploadUrl: nil)
+        f.engine.send(jobId: id, event: .remoteCreated(uploadUrl: "https://example.test/uploads", expiresAt: nil))
         f.engine.send(jobId: id, event: .transportComplete)
         try await f.wait(for: id, .retryWait)
+        let url = try await f.job(id).uploadUrl
+        precondition(url == nil, "the endpoint was taken for the upload")
         f.engine.send(jobId: other, event: .gone)
         try await f.wait(for: other, .failed)
     }
