@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Run the real-wire smoke test. The compose file deliberately pins every image so a
-# future tusd or MinIO upgrade cannot silently change the protocol under test.
+# future tusd or S3-server upgrade cannot silently change the protocol under test.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # shellcheck source=integration/tusd/lib.sh
 source "$root/integration/tusd/lib.sh"

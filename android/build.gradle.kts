@@ -38,6 +38,10 @@ android {
             isReturnDefaultValues = true
 
             all {
+                // Robolectric fetches its Android jar itself, past settings.gradle.kts and its mirror.
+                it.systemProperty("robolectric.dependency.repo.id", "google-mirror")
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+
                 // Both ports read the SAME Tests/Conformance/vectors.json — one file, no
                 // per-platform copy, because a second copy would reintroduce exactly the drift
                 // the vectors exist to catch. Tell the tests where the repository root is
@@ -129,4 +133,9 @@ dependencies {
     // org.json ships in android.jar as stubs only; ConformanceVectorsTest parses the shared
     // vector file with it, so the unit tests need a real implementation on the classpath.
     testImplementation("org.json:json:20240303")
+    // ReconcilerAdoptTest needs a WorkManager that really stores and matches tags. A fake would
+    // agree with whatever the reconciler asked it, which is how the adopt path stayed dead.
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("androidx.work:work-testing:2.9.1")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

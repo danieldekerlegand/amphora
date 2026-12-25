@@ -6,15 +6,22 @@
   "source": "src/index.ts",
   "main": "lib/index.js",
   "module": "lib/index.js",
-  "types": "lib/index.d.ts",
+  "react-native": "src/index.ts",
+  "types": "src/index.ts",
   "files": [
     "lib",
-    "src"
+    "src",
+    "android/build.gradle",
+    "android/src/main",
+    "ios",
+    "AmphoraReactNative.podspec",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check:control-surface": "node scripts/check-control-surface.js"
+    "check:control-surface": "node scripts/check-control-surface.js",
+    "check:types": "node scripts/check-types.js"
   },
   "peerDependencies": {
     "react-native": ">=0.76.0"
@@ -26,6 +33,9 @@
   "codegenConfig": {
     "name": "AmphoraSpec",
     "type": "modules",
-    "jsSrcsDir": "src"
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "dev.amphora.reactnative"
+    }
   }
 }

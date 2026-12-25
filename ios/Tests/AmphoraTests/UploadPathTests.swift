@@ -4,7 +4,7 @@ import Amphora
 @main
 struct UploadPathTests {
     /// The upload-path cases below, counted so the summary line is derived rather than typed.
-    static let pathCases = 5
+    static let pathCases = 5 + lifecycleCases.count
 
     static func main() async throws {
         // The shared fixture runs FIRST, and deliberately. Every `precondition` here traps the
@@ -29,6 +29,12 @@ struct UploadPathTests {
         try await cancelDeletesStagedFile()
         try await remainderStreamsFromOffset()
         try await remainderAbortsAndCleansUpWhenPressureRises()
+        for (name, run) in lifecycleCases {
+            // Named before it runs: a `precondition` ends the process, and its message may not say where.
+            print("- \(name)")
+            fflush(stdout)
+            try await run()
+        }
         // Counted, not asserted from memory. A summary line whose number is a literal cannot tell
         // "the vectors ran" from "the vectors were skipped", which is the failure mode this whole
         // fixture exists to rule out.
@@ -135,7 +141,7 @@ struct UploadPathTests {
             job.stagedPath = staged.path
         }
 
-        await engine.cancel(id: id)
+        try! await engine.cancel(id: id)
 
         precondition(!FileManager.default.fileExists(atPath: staged.path))
         let canceled = try await store.get(id: id)
@@ -170,15 +176,19 @@ struct UploadPathTests {
     /// any of these cases means to depend on, and the two that do care pass their own governor.
     static func makeEngine(
         store: any UploadStore,
-        transport: RecordingTransport,
+        transport: any UploadTransport,
         storage: StorageGovernor = StorageGovernor(capacityProvider: { .max }),
-        photos: any PhotosAssetSource = SystemPhotosAssetSource()
+        photos: any PhotosAssetSource = SystemPhotosAssetSource(),
+        emitter: any EventEmitter = NoopEventEmitter(),
+        now: @escaping @Sendable () -> Date = { Date() },
+        flush: (@Sendable (URL) async throws -> Void)? = nil,
+        network: NetworkGovernor = NetworkGovernor(initialStatus: .unrestricted),
+        gateRecheck: TimeInterval = 60
     ) -> DefaultUploadEngine {
-        let network = NetworkGovernor(initialStatus: .unrestricted)
-        let sources = SourceResolver(storage: storage, photos: photos)
+        let sources = flush.map { SourceResolver(storage: storage, photos: photos, flush: $0) }
+            ?? SourceResolver(storage: storage, photos: photos)
         let session = BackgroundSessionManager(
-            events: SilentSink(),
-            progress: ProgressCoalescer { _, _, _ in }
+            events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral
         )
         return DefaultUploadEngine(
             store: store,
@@ -187,7 +197,9 @@ struct UploadPathTests {
             storage: storage,
             network: network,
             sources: sources,
-            emitter: NoopEventEmitter()
+            emitter: emitter,
+            now: now,
+            gateRecheck: gateRecheck
         )
     }
 
@@ -237,9 +249,9 @@ actor RecordingTransport: UploadTransport {
         self.log = log
     }
 
-    func create(endpoint: String, sizeBytes: Int64, metadata: [String: String]) async throws -> CreateResult {
+    func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
         await log.record("create")
-        return CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil)
+        return .created(CreateResult(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
     }
 
     func head(uploadUrl: String) async throws -> HeadResult {
@@ -247,13 +259,14 @@ actor RecordingTransport: UploadTransport {
         return HeadResult(offset: 0, expiresAt: nil)
     }
 
-    func startTransfer(job: UploadJob, from offset: Int64) async throws -> TransferHandle {
+    func startTransfer(job: UploadJob, from offset: Int64, resumeData: Data?) async throws -> TransferHandle {
         await log.record("append:\(offset)")
         transferredJob = job
         return TransferHandle(taskIdentifier: 1, stagedRemainderPath: nil)
     }
 
-    func terminate(uploadUrl: String) async throws {
+    func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws {
+        if try await unless() { return }
         await log.record("terminate")
     }
 }
@@ -275,8 +288,8 @@ struct FakePhotosAssetSource: PhotosAssetSource {
     }
 }
 
-private struct SilentSink: UploadEventSink {
-    func send(jobId: String, event: UploadEvent) {}
-    func storeResumeData(jobId: String, data: Data) {}
-    func noteNativeResumeSupported(jobId: String) {}
+struct SilentSink: UploadEventSink {
+    func send(jobId: String, task: Int?, event: UploadEvent) {}
+    func storeResumeData(jobId: String, task: Int?, data: Data) {}
+    func afterReports(_ then: @escaping @Sendable () -> Void) { then() }
 }

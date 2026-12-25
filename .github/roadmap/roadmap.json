@@ -2,8 +2,8 @@
   "schemaVersion": "chief.readme-tracker/v0",
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
-  "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; 40 shared conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-23T23:30:00-06:00",
+  "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
+  "updated": "2026-12-25T11:14:28+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -127,113 +127,491 @@
       "wave": 2,
       "id": "fix-android-ci-setup",
       "title": "android CI job: setup-android@v3 sdkmanager 'tools' failure (runner drift)",
-      "status": "todo",
+      "status": "done",
       "category": "fix",
-      "source": "run 35023420846"
+      "source": "run 35023420846",
+      "note": "Done when: the android job reaches and passes every step after SDK setup (assemble, Room schema, vectors, real wire, Kotlin drift control) in a named CI run; the package list has one home; docs state the cause.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "CI android job green at f6bfbfe; minors only"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:53+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
     },
     {
       "wave": 2,
       "id": "fix-android-adopt-tag",
       "title": "The Android reconciler queries a WorkManager tag nothing writes; adopt never fires",
-      "status": "todo",
+      "status": "done",
       "category": "fix",
-      "source": "dead-code-undecidable §1.5"
+      "source": "dead-code-undecidable §1.5",
+      "note": "Done when: a JVM test enqueues through UploadWorker's own write paths and the reconciler adopts those jobs, recovers the ones with no live work, and goes red against the old query; docs record it.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 1,
+          "note": "adopted job loses to a dead process's lease; since fixed with process-scoped tokens"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 5,
+          "blockers": 1,
+          "majors": 0,
+          "note": "orphan cleanup deletes a file a live job is still staging"
+        },
+        {
+          "at": "2026-12-24T18:08:53+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:32:47+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:32:48+00:00"
     },
     {
       "wave": 2,
       "id": "fix-resume-data",
       "title": "resume_data is written but never read or pruned: read it or stop writing",
-      "status": "todo",
+      "status": "done",
       "category": "fix",
-      "source": "dead-code-removal §2.1"
+      "source": "dead-code-removal §2.1",
+      "note": "Done: the blob a stopped task leaves is what the next one resumes with, used once, gone with its upload; a macOS path test and a real tusd cover a pause and a kill. Two consecutive clean rounds (18, 19); CI green on run 51744089348 (2f621cd). Devices stay unverified.",
+      "rounds": [
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 15 at 66d297e: a blob is thrown away when the row has no URL yet"
+        },
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): earlier major fixed; a copy made again is not told apart from the old one"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 17 (2dc0fd4): a relaunch throws the resume data away when the row has no URL"
+        },
+        {
+          "at": "2026-12-25T06:57:35+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 18 (b29b277): clean"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 19 (2f621cd): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T07:07:16+00:00"
     },
     {
       "wave": 2,
       "id": "fix-ledger-stale",
       "title": "Regenerate the tasklist ledger (missing 140 and 150)",
-      "status": "todo",
+      "status": "done",
       "category": "fix",
-      "source": "docs/reference/tasklist-ledger.md"
+      "source": "docs/reference/tasklist-ledger.md",
+      "note": "Done when: roadmap-ledger.sh exits 0 and names all 17 records.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 10,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T17:48:20+00:00"
     },
     {
       "wave": 2,
       "id": "fix-readme-status",
       "title": "README Status still says the CI gate is red (2026-08-27)",
-      "status": "todo",
+      "status": "done",
       "category": "fix",
-      "source": "README.md"
+      "source": "README.md",
+      "note": "Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.",
+      "rounds": [
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "README says nothing is stubbed; the Android emitter delivers nowhere"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:32:48+00:00"
     },
     {
       "wave": 2,
       "id": "write-adr-0001",
       "title": "ADR-0001: adopt the resumable-upload protocol, build the clients",
-      "status": "todo",
+      "status": "done",
       "category": "fix",
-      "source": "docs/README.md"
+      "source": "docs/README.md",
+      "note": "Done: ADR-0001 states context, decision, alternatives and consequences from the written record, and is indexed. Two consecutive clean rounds (22, 23); documentation only.",
+      "rounds": [
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 20 (dd5111c): claims a record of the alternatives, and that both draft revisions are pinned"
+        },
+        {
+          "at": "2026-12-25T07:44:14+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 21 (33ccb11): attributes a non-goal to the wrong source"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 22 (886183f): clean"
+        },
+        {
+          "at": "2026-12-25T08:16:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 23 (c326773): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T08:16:25+00:00"
     },
     {
       "wave": 2,
       "id": "kotlin-concurrency-model",
       "title": "Write down the Kotlin port's concurrency model",
-      "status": "todo",
+      "status": "review",
       "category": "fix",
-      "source": "ROADMAP §4"
+      "source": "ROADMAP §4",
+      "note": "Five rounds this session, the cap. Written and corrected after each; round 24's three findings are fixed and not yet judged. Needs two clean rounds in another session.",
+      "rounds": [
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 20 (dd5111c): says every worker effect rechecks the row"
+        },
+        {
+          "at": "2026-12-25T07:44:14+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 21 (33ccb11): inserting a job was not what it says, and events were not in order"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 22 (886183f): small inaccuracies"
+        },
+        {
+          "at": "2026-12-25T08:16:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 23 (c326773): said the lease protects staged files from deletion"
+        },
+        {
+          "at": "2026-12-25T08:26:28+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 24 (5a8c4b2): recovery could delete the copy of a retry begun since, which the text rules out"
+        }
+      ]
     },
     {
       "wave": 2,
       "id": "register-row",
       "title": "A rosetta COMPETITORS row and watch queries (tus clients, Uppy)",
-      "status": "todo",
+      "status": "blocked",
       "category": "fix",
-      "source": "rosetta watchlist.json"
+      "source": "rosetta watchlist.json",
+      "note": "The row and the queries live in the rosetta repository, which this lane cannot reach: its GitHub access covers amphora only."
     },
     {
       "wave": 3,
       "id": "vectors-expect-keys",
       "title": "Ten fixture expect keys read by neither port: assert or delete each",
-      "status": "todo",
+      "status": "review",
       "category": "unblock",
-      "source": "conformance-vectors §3.1"
+      "source": "conformance-vectors §3.1",
+      "note": "Its one clean round since the last major needs a second, in a later session (five-round cap). The ios job is green.",
+      "rounds": [
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 6 at fc3c10d: Kotlin 9, Swift 5: unknown staging, I6 and row-01 keys ignored; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        }
+      ]
     },
     {
       "wave": 3,
       "id": "vectors-effects-order",
       "title": "Assert all eleven effects and their order, not two",
-      "status": "todo",
+      "status": "done",
       "category": "unblock",
-      "source": "conformance-vectors §3.2"
+      "source": "conformance-vectors §3.2",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only"
+        },
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: 9 on both; macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
     },
     {
       "wave": 3,
       "id": "vectors-invariants",
       "title": "Give I2, I3, I5, I8, I9 a vector or a named owning suite",
-      "status": "todo",
+      "status": "review",
       "category": "unblock",
-      "source": "conformance-vectors §3.3"
+      "source": "conformance-vectors §3.3",
+      "note": "Needs two clean rounds, in a later session (five-round cap). The ios job is green.",
+      "rounds": [
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Kotlin half only: I9 is tested apart from the graph that wires it"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only: a BLOCKED raised inside a worker never reaches the listener"
+        },
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 4,
+          "blockers": 0,
+          "majors": 3,
+          "note": "Round 6 at fc3c10d: Kotlin 9, Swift 4: I2, I3, I8, I9 undefended; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: Kotlin 9, Swift 8: three untested guards"
+        }
+      ]
     },
     {
       "wave": 4,
       "id": "swift-wire-in-ci",
       "title": "Run the Swift real-wire SIGKILL-resume test in CI",
-      "status": "todo",
+      "status": "in-progress",
       "category": "unblock",
-      "source": "ROADMAP Phase 3"
+      "source": "ROADMAP Phase 3",
+      "note": "Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 30 (153035e): kills the protocol client, not the engine below iOS 17"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): the I6 sampler died where the staging folder does not exist; fixed"
+        }
+      ]
     },
     {
       "wave": 4,
       "id": "digest-pin-watch",
       "title": "A scheduled check that fails loudly when a pinned image digest stops resolving",
-      "status": "todo",
+      "status": "done",
       "category": "unblock",
-      "source": "ROADMAP Phase 3"
+      "source": "ROADMAP Phase 3",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
+        }
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 4,
       "id": "storage-low-fastpath",
       "title": "Android storage-low/ok broadcast fast path beside the poll",
-      "status": "todo",
+      "status": "done",
       "category": "feature",
-      "source": "StorageGovernor.kt:97"
+      "source": "StorageGovernor.kt:97",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing tested the 15-minute poll; added"
+        }
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 5,
@@ -292,28 +670,84 @@
       "wave": 6,
       "id": "rn-native-bindings",
       "title": "Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
-      "source": "ROADMAP Phase 6"
+      "source": "ROADMAP Phase 6",
+      "note": "On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.",
+      "rounds": [
+        {
+          "at": "2026-12-25T11:01:00+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 4,
+          "note": "Critic round 31 (fdb2c50): iOS commands that fail resolve; error codes differ; the README leaves out what a host needs; iOS mapping untested"
+        }
+      ]
     },
     {
       "id": "rn-sample-host-app",
       "title": "Sample RN host app: queue, per-job state, storage and network governors, controls",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
       "source": "ROADMAP Phase 6",
-      "note": "Doubles as the device-evidence harness (captures each matrix cell's fields). No transfer logic in JS.",
+      "note": "Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.",
       "target": 9,
-      "wave": 6
+      "wave": 6,
+      "rounds": [
+        {
+          "at": "2026-12-25T11:01:01+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 31: shared evidence lacks matrix fields; picked files stay in the app on iOS"
+        }
+      ]
     },
     {
       "id": "host-app-wow",
       "title": "Host app UI gauntlet until the judge is wowed",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
       "source": "owner request 2026-12-23",
       "target": 9,
-      "wave": 6
+      "wave": 6,
+      "rounds": [
+        {
+          "at": "2026-12-25T08:47:55+00:00",
+          "score": 6,
+          "blockers": 2,
+          "majors": 7,
+          "note": "Judge 1, Android only (0f806d7): queue 7, live 6, details 8, new 6, empty 8. The summary contradicts its own rows; the switch, the server field and the failed row need work."
+        },
+        {
+          "at": "2026-12-25T08:59:23+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 9,
+          "note": "Judge 2 (Android, 1b90db5), blind, preferred the new version: live 8, queue 7.5, details 8, new 8, empty 8.5, long 7, waiting 7.5, failed 8, done 7, loading 6. Stuck uploads need a way out, and finishing needs a moment."
+        },
+        {
+          "at": "2026-12-25T10:34:26+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 4,
+          "note": "Blind judge 3, first with iPhone screens: redesign preferred on 4 of 4. Lowest iOS 'long'. Open: names wrap, storage figure, 'See why', Done lacks a destination"
+        }
+      ],
+      "shots": [
+        {
+          "before": ".github/roadmap/shots/host-app-wow/android-queue-light-1.jpg",
+          "after": ".github/roadmap/shots/host-app-wow/android-queue-light-2.jpg",
+          "caption": "Android queue, judge 1 to judge 2",
+          "at": "2026-12-25T08:59:23+00:00"
+        },
+        {
+          "before": ".github/roadmap/shots/host-app-wow/android-waiting-light-2.jpg",
+          "after": ".github/roadmap/shots/host-app-wow/android-waiting-light-3.jpg",
+          "caption": "Judge 3: a waiting upload now offers mobile data, and says what that costs",
+          "at": "2026-12-25T10:34:26+00:00"
+        }
+      ]
     },
     {
       "wave": 7,
@@ -331,7 +765,2116 @@
       "status": "parked",
       "category": "replace",
       "source": "dead-code-removal §2.4"
+    },
+    {
+      "wave": 2,
+      "id": "fix-ios-ci-runner",
+      "title": "ios CI job never starts: GitHub no longer offers the macos-14 runner",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; run 51552963176",
+      "note": "Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "CLAUDE.md still named the old toolchain"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-schedule-starts-nothing",
+      "title": "Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; UploadStateMachine.kt PENDING+Schedule",
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 4,
+          "blockers": 1,
+          "majors": 1,
+          "note": "KEEP dropped a retry; enqueue before ready raced the reconciler; both since fixed"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-slice-successor",
+      "title": "An Android slice that ends early returns success and enqueues no successor, so the upload stops",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached",
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "deadline path untested; since covered"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "an exception opening the source strands the row in UPLOADING"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 5,
+          "blockers": 1,
+          "majors": 1,
+          "note": "a source that vanishes after creation strands the job; a deadline with no progress continues forever"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "minor: the source check before creation is untested"
+        },
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ],
+      "doneAt": "2026-12-24T20:42:49+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-retry-deadline",
+      "title": "Nothing on Android dispatches DeadlineReached: a retry worker runs in RETRY_WAIT, where every result is a no-op",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; DefaultUploadEngine.kt runSlice",
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 3,
+          "blockers": 1,
+          "majors": 1,
+          "note": "retry after failed creation orphaned the remote; budget never ran out; both since fixed"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 1,
+          "note": "the new progress stamp fails uploads that advance on every attempt"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 6,
+          "blockers": 1,
+          "majors": 0,
+          "note": "same stranded job, reached through a retry"
+        },
+        {
+          "at": "2026-12-24T18:32:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        }
+      ],
+      "doneAt": "2026-12-24T20:42:49+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-recover-uncreated",
+      "title": "RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; Reconciler step 4b, both ports",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: Kotlin 9, Swift 7; Photos with a host fingerprint, since fixed"
+        },
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 7 at 462d55e: Kotlin 9, Swift 7, M3: a half-made export counts against its own restart"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 9 at 5e969b8: M1: a relaunch drops a finished staged copy, both ports"
+        },
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: a kept copy is trusted on existence alone"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 11 at 2464510: Kotlin: an unflushed copy can be full-length zeros after a power cut"
+        },
+        {
+          "at": "2026-12-24T22:38:20+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 12 at 67dd64d: Kotlin: SpaceDenied ignored in CREATING"
+        },
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean"
+        },
+        {
+          "at": "2026-12-25T01:20:37+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 14 at 4330b2a: no majors"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-graph-singleton",
+      "title": "AmphoraGraph.of builds a new graph, database and reconciler per worker run",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; AmphoraGraph.of",
+      "note": "Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "cold-start race; since fixed"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-wire-harness-image",
+      "title": "The tusd wire harness cannot start: quay.io now answers 401 for minio/minio too",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; run 51554040103",
+      "note": "Done when: run.sh, resume.sh and the Kotlin wire test pass on a pinned image that pulls anonymously, and the android job's wire steps pass in a named CI run.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 0,
+          "note": "stale MinIO text; Swift driver edited but not re-run"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-lint",
+      "title": "./gradlew build has never passed: lint reports 4 errors, and CI never runs it",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; first ./gradlew build",
+      "note": "Done when: ./gradlew build passes, the android CI job runs lint, and the merged manifest carries the permissions and dataSync type the code needs. No lint baseline or suppression.",
+      "rounds": [
+        {
+          "at": "2026-12-24T09:49:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "minors only; no device evidence"
+        },
+        {
+          "at": "2026-12-24T17:44:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        },
+        {
+          "at": "2026-12-24T18:08:54+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "clean"
+        }
+      ],
+      "doneAt": "2026-12-24T18:14:43+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-swift-retry-pending",
+      "title": "Swift retry() runs startTransfer in .pending, where sourceResolved and remoteCreated are no-ops (Kotlin half fixed)",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; Swift startTransfer",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: code right; macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-gates-never-clear",
+      "title": "Only a relaunch re-evaluates gates on either port, so a BLOCKED upload does not resume when the network returns",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; reevaluateGates",
+      "note": "Rounds 14 and 15 clean. All five CI jobs green on run 51703912875 (2a7cca6).",
+      "rounds": [
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 13 at 1ec6445: iOS: a storage block found at an offline launch is never looked at again"
+        },
+        {
+          "at": "2026-12-25T01:20:37+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 14 at 4330b2a: no majors"
+        },
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 15 at 66d297e"
+        }
+      ],
+      "doneAt": "2026-12-25T01:52:23+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-lease-renewal",
+      "title": "The 120 s lease is never renewed during an 8-minute slice, so I8 lapses mid-transfer",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; UploadWorker LEASE_MS",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a running slice extends its lease before it lapses.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 7 at 462d55e: M1: a failed renewal crashes the host app"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:53:52+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-preparing-blocked",
+      "title": "PREPARING ignores Blocked and Pause on both ports, so a gate refused before creation strands the job",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main; PREPARING + Blocked, both ports",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Kotlin half: pause in PREPARING is untested."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-swift-retry-parity",
+      "title": "Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main, critic round 1",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Round 6 at fc3c10d: M2, M7; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: two narrow windows, m3 and m4"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: done-when met; a resume racing a pause can strand, and old retry timers fire into newer backoffs"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
+        },
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
+    },
+    {
+      "wave": 5,
+      "id": "verify-android-background-successor",
+      "title": "Android 12+: does a successor slice started in the background get its foreground service?",
+      "status": "blocked",
+      "category": "unblock",
+      "source": "found by amphora-main, critic round 1",
+      "note": "Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware."
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-stale-snapshot",
+      "title": "Android: a pause issued during launch recovery can be overridden, and full-row writes can race lease updates",
+      "status": "done",
+      "category": "fix",
+      "source": "found by amphora-main",
+      "note": "Recovery re-reads each row, and a full-row write keeps the lease columns. Both tested; rounds 9 and 10 clean.",
+      "rounds": [
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
+        },
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T22:14:02+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-retry-orphans-remote",
+      "title": "Retry from FAILED drops uploadUrl without terminating the remote (both ports)",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 2, amphora-main",
+      "note": "Done: a retry deletes the remote it gives up before asking for the next, shared row on both ports. Two consecutive clean rounds; CI green on run 51743023835 (b29b277).",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 16 (86cdbdf): a refused DELETE forgets the remote"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): clean"
+        },
+        {
+          "at": "2026-12-25T06:57:36+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 18 (b29b277): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T06:57:36+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-recovered-finalizing",
+      "title": "A job recovered with every byte uploaded stays in FINALIZING: nothing sends ServerAck (both ports)",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 2, amphora-main",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: Kotlin 9, Swift 8, macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-expired-recovered",
+      "title": "EXPIRED jobs re-enter RECOVERING at each launch, where Retry is ignored",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 2, amphora-main",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Recovery takes over a job resumed after the live-work snapshot (new in 3197a0a)."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-reconcile-throws",
+      "title": "An exception inside reconcile() means ready() never completes (Android)",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 2, amphora-main",
+      "note": "Done when: one job's error does not stop the others, and a failed reconcile makes ready() throw instead of hang.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Neither the per-job catch nor the graph's failReady call is tested."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:19:44+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-swift-orphan-cleanup",
+      "title": "Swift: check that launch cleanup cannot delete a staged copy still being made",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 2; Android had it",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: ordering untested; tested after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-missing-source-completes",
+      "title": "Android: enqueuing a missing file, or a provider that reports no size, uploads 0 bytes and reports COMPLETED",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an unmeasurable source is refused at enqueue.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "The unknown-size provider half has no test."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:19:44+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-host-fingerprint",
+      "title": "Android: a fingerprint supplied by the host always ends in FAILED(SOURCE_GONE)",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an upload with a host fingerprint completes.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:02:16+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-caller-cancel",
+      "title": "Android: cancelling the caller between the row write and the worker enqueue strands the job",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a caller cancelled mid-enqueue leaves a job with a worker.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:02:16+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-staging-stop",
+      "title": "Android: a worker stopped while staging keeps the lease, and its re-run gives up",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a stopped copy ends at once, frees its lease, and a worker that loses the lease comes back.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 6 at fc3c10d: M1: pause then resume during a blocked copy shared one staged file; fixed after the round"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: holds up; a lease test had gone vacuous"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:53:52+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-cancel-during-create",
+      "title": "Android: cancelling during the creation POST orphans the remote",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; the remote is deleted after a cancel and kept after a pause. Swift is fix-swift-retry-parity (6).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Kotlin half: a pause as staging ends adopts a URL for a job with no staged copy."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean; shared the lease flaw of staging-stop, since fixed"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:39:34+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-recovery-gone",
+      "title": "Android: a 404 at recovery is recorded as BLOCKED(NETWORK_UNAVAILABLE), not EXPIRED",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; 404 becomes EXPIRED, a server error RETRY_WAIT, only no network BLOCKED.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "An unreachable server while online is still blamed on the network."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:19:44+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-423-fatal",
+      "title": "HTTP 423 is classified FATAL, though tusd answers it while an aborted PATCH holds its lock",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 3, amphora-main",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Kotlin half only, critic at 3197a0a. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:59+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: Kotlin 9, Swift 8, macOS run pending"
+        },
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: clean"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-block-never-emitted",
+      "title": "Android: a block raised inside a worker cancels the worker before the host hears about it",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 4, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a listener hears BLOCKED from a worker that blocks itself.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:02:16+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-refused-delete",
+      "title": "Android: a DELETE the server refuses at launch is recorded as done",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 4, amphora-main",
+      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; a refused DELETE is asked again next launch.",
+      "rounds": [
+        {
+          "at": "2026-12-24T20:15:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic at 3197a0a: no blockers or majors. CI 51647109724 green."
+        },
+        {
+          "at": "2026-12-24T20:59:58+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 6 at fc3c10d: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:02:16+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-auth-after-transient",
+      "title": "A 401 after any transient failure fails at once, though the spec promises one refresh",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 4, amphora-main",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 10 at c76b0fd: 401, 503, 401 never trips the rule"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean; no row for a refusal after progress"
+        },
+        {
+          "at": "2026-12-24T22:38:20+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 12 at 67dd64d: Swift: a 2xx on the PATCH does not clear an earlier refusal"
+        },
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean"
+        },
+        {
+          "at": "2026-12-25T01:20:37+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 14 at 4330b2a: no majors"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-max-attempts-ignored",
+      "title": "UploadRequest.maxAttempts has no effect",
+      "status": "done",
+      "category": "fix",
+      "source": "critic round 4, amphora-main",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean; no test from enqueue to the row"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-ios-native-wire",
+      "title": "iOS 17+ cannot upload to any released tusd: pin 8 is refused, its create is malformed, and a resume sends the whole file",
+      "status": "done",
+      "category": "fix",
+      "source": "Measured 2026-12-24 with curl against tusd v2.4.0 (pinned here) and v2.10.4, and by LifecycleTests",
+      "note": "Done: an interrupted upload completes byte for byte through the production iOS 17+ transport against a real tusd, in CI, with no staged file. Two consecutive clean rounds; CI green on run 51743023835 (b29b277). Background sessions and devices stay unverified.",
+      "rounds": [
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 3,
+          "note": "Round 15 at 66d297e: the launch wait is 2 s per job in turn; a redirect to a page is taken for the upload; streaming ignores a host that allows Low Data Mode"
+        },
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): earlier majors fixed; an upload the server already holds whole loses its URL"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): clean"
+        },
+        {
+          "at": "2026-12-25T06:57:36+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 18 (b29b277): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T06:57:36+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-early-retry",
+      "title": "Android: a worker that comes back after losing the lease can cut a backoff short",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 5",
+      "note": "Done when: a worker that reaches a job in RETRY_WAIT before nextAttemptAt sends nothing and comes back when it is due. Built after round 6.",
+      "rounds": [
+        {
+          "at": "2026-12-24T21:19:13+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 7 at 462d55e: re-enqueue redundant and untested"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: clean"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: clean"
+        }
+      ],
+      "doneAt": "2026-12-24T21:53:52+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-stray-remote-delete",
+      "title": "A stray remote is deleted once; if that DELETE fails no row records its URL",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 5",
+      "note": "Done: on both ports a remote no row names stays listed until its DELETE lands, through the real store and reconciler, and rows from the previous Android schema survive. Two consecutive clean rounds (20, 21); CI green on run 51748425670's five jobs (33ccb11).",
+      "rounds": [
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 17 (2dc0fd4): a listed URL the server reuses is deleted; an upload whose offset went back is not listed"
+        },
+        {
+          "at": "2026-12-25T06:57:36+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 18 (b29b277): a launch deletes a finished upload that a canceled row also names"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 19 (2f621cd): canceling sends no DELETE when a FAILED row names the same URL"
+        },
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 20 (dd5111c): clean"
+        },
+        {
+          "at": "2026-12-25T07:44:14+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 21 (33ccb11): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T07:44:14+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-ios16-second-resume",
+      "title": "iOS 15/16: an upload interrupted twice sends wrong bytes and fails",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 6 (M8)",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T21:19:14+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 7 at 462d55e: M2: the old remainder blocks the next one on a tight disk"
+        },
+        {
+          "at": "2026-12-24T21:39:34+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 8 at 34652e0: a pause while the remainder is staged leaves it; one guard untested"
+        },
+        {
+          "at": "2026-12-24T21:53:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 9 at 5e969b8: a remainder survives a failed confirmation, and a crash during pause"
+        },
+        {
+          "at": "2026-12-24T22:14:02+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: a dead process's remainder stays through the backoff"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean"
+        },
+        {
+          "at": "2026-12-24T22:38:21+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 12 at 67dd64d: clean"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-android-staged-size",
+      "title": "Android trusts a provider's stated size even after copying a different number of bytes",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 6",
+      "note": "Done when: when a copied source holds a different number of bytes than its provider stated, the remote is created with the copy's size and the upload completes; a retry of such a job is not mistaken for an edited source, with or without a host fingerprint.",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: a provider that corrects itself, and an empty copy"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: a copy remade in CREATING at a new size fails the job"
+        },
+        {
+          "at": "2026-12-24T22:38:21+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 12 at 67dd64d: clean"
+        },
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean, second in a row"
+        }
+      ],
+      "doneAt": "2026-12-24T23:12:57+00:00"
+    },
+    {
+      "wave": 1,
+      "id": "decide-ios-upload-path",
+      "title": "iOS 17+: let URLSession create the upload, or resume only while the app is open",
+      "status": "done",
+      "category": "unblock",
+      "source": "Measured on macOS CI, run 51667323592",
+      "note": "The operator chose A on 2026-12-25: URLSession creates the upload.",
+      "doneAt": "2026-12-25T01:18:55+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-token-provider",
+      "title": "Android hosts cannot supply a token provider, so no request carries credentials",
+      "status": "done",
+      "category": "fix",
+      "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default",
+      "note": "Done: a host supplies the Authorization header, every request carries it and a refusal asks again, through the real graph. Two consecutive clean rounds (18, 19); CI green on run 51744089348 (2f621cd).",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 16 (86cdbdf): a provider that times out or throws strands or fails the upload"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): docs do not say that failing refreshes use up attempts"
+        },
+        {
+          "at": "2026-12-25T06:57:36+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 18 (b29b277): clean"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 19 (2f621cd): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T07:07:16+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-android-resume-races-pause",
+      "title": "Android: a pause's cancel can remove the worker a racing resume just queued",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 9, M2",
+      "note": "Done when: a resume that commits between a pause's row write and its work cancellation still ends with a worker queued, by a deterministic test.",
+      "rounds": [
+        {
+          "at": "2026-12-24T22:14:01+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 10 at c76b0fd: clean"
+        },
+        {
+          "at": "2026-12-24T22:27:19+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 11 at 2464510: clean; the resume may wait out the old backoff"
+        }
+      ],
+      "doneAt": "2026-12-24T22:27:19+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-finished-copy-blocked-by-storage",
+      "title": "A finished staged copy is blocked on low storage, though it needs no more space (both ports)",
+      "status": "done",
+      "category": "fix",
+      "source": "Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
+      "rounds": [
+        {
+          "at": "2026-12-24T23:12:57+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 13 at 1ec6445: clean but for dead code and wording"
+        },
+        {
+          "at": "2026-12-25T01:20:37+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 14 at 4330b2a: no majors"
+        }
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-android-understated-seekable",
+      "title": "Android: a seekable provider that understates its size is uploaded short and reported complete",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 11",
+      "note": "Done when: a seekable source holding more than its provider stated is uploaded whole, with a test that fails without it; one that states more fails and is not reported complete.",
+      "rounds": [
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 25 (0f806d7): the overstated half has no test; a size corrected before the first slice still fails the job, loudly"
+        },
+        {
+          "at": "2026-12-25T08:57:14+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 26 (1b90db5): clean"
+        },
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): clean, the second in a row"
+        }
+      ],
+      "doneAt": "2026-12-25T09:49:05+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "decide-short-copy",
+      "title": "Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?",
+      "status": "decision",
+      "category": "unblock",
+      "source": "Critic round 11",
+      "note": "Today the copy wins, as fix-android-staged-size asks, because providers misstate sizes. The cost: a writer that dies halfway looks the same as a provider that overstated. Failing whenever the copy is shorter would be safe but would reject honest overstaters."
+    },
+    {
+      "wave": 3,
+      "id": "fix-swift-drift-anchor",
+      "title": "The Swift staging drift control looks for a line that is gone, so it cannot run",
+      "status": "done",
+      "category": "fix",
+      "source": "Found while reading drift-control.sh; the control has never run in CI",
+      "note": "Done: all four Swift drift controls go red for the named reason in macOS CI (run 51709136843); two consecutive clean rounds.",
+      "rounds": [
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 15 at 66d297e"
+        },
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): second clean round, 4 controls red for the named reason in run 51709136843"
+        }
+      ],
+      "doneAt": "2026-12-25T02:37:41+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-finalizing-ignores-gates",
+      "title": "Android: a FINALIZING job whose gate is shut ends with no worker queued",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 14, finding 2, reproduced on the JVM",
+      "note": "Done: a FINALIZING job whose gate is shut has a worker queued and completes once the network returns, shared row on both ports. Two consecutive clean rounds; CI green on run 51738765960 (2dc0fd4).",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): clean"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T06:30:26+00:00"
+    },
+    {
+      "wave": 2,
+      "id": "fix-gate-before-foreground",
+      "title": "Android: a blocked job's worker asks for its foreground service before looking at the gate, and a refusal hides the real reason; opening the app does not resume a refused job, though the docs say so",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 14, findings 3 and 4, and its unscored risk",
+      "note": "Done: a refused foreground service does not stop a slice, and a shut gate never asks for one. Two consecutive clean rounds; CI green on run 51743023835 (b29b277). A real refusal on a device stays unverified.",
+      "rounds": [
+        {
+          "at": "2026-12-25T02:37:41+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 16 (86cdbdf): two documents still describe the old behaviour"
+        },
+        {
+          "at": "2026-12-25T06:30:26+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 17 (2dc0fd4): clean"
+        },
+        {
+          "at": "2026-12-25T06:57:36+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 18 (b29b277): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T06:57:36+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-cached-network-status",
+      "title": "A gate is judged by the last network callback, not the network in use, on both ports",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 14, finding 1, reproduced on the JVM",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 27 (6144097): asking the system can throw on Android 11, which stranded the job"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): the second look has no test"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): the second look is canceled with its worker"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 10,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
+        }
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-round-14-polish",
+      "title": "Two Android guards have no test, and state-machine.md says a disk filling mid-write blocks at once",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 14, findings 5 and 6",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:20:26+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): three guards without a test, named and tested since"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 28 (ab66d82): the state machine document is wrong about LOCAL on iOS"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 29 (0a7c65d): recovery's check of an impossible offset has no test"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 10,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
+        }
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-continued-gone-after-relaunch",
+      "title": "iOS 17+: a continued upload that proves gone after a relaunch fails instead of being made again",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 16, finding 7, by reading",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        }
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-long-copy-without-service",
+      "title": "Android: a copy that takes over ten minutes without a foreground service starts over each time",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "Critic round 16, finding 10, by reading",
+      "note": "Done when: a worker stopped in the middle of a copy leaves what it has for the next, which copies only the rest; a copy cut short by a power loss is never taken for a whole one; tested.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 4,
+          "blockers": 0,
+          "majors": 3,
+          "note": "Critic round 30 (153035e): splices two versions of a source; leaves a file behind a cancel; the flush is untested"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 31 (fdb2c50): a copy made again was taken for whole if the process died; fixed with a name of its own until it is whole"
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "id": "fix-diverged-at-launch",
+      "title": "Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 17, finding 7, reproduced on Kotlin",
+      "note": "Done: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with shared rows. Two consecutive clean rounds (21, 22); CI green on both ports in run 51748712016 (7904f18).",
+      "rounds": [
+        {
+          "at": "2026-12-25T06:57:36+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 18 (b29b277): its DELETE holds up the launch"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 19 (2f621cd): the spec's definition of EXPIRED does not cover it"
+        },
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 20 (dd5111c): two descriptions leave out a remote that lost bytes"
+        },
+        {
+          "at": "2026-12-25T07:44:14+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 21 (33ccb11): clean"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 22 (886183f): second clean round"
+        }
+      ],
+      "doneAt": "2026-12-25T07:56:47+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-events-out-of-order",
+      "title": "Android: two events of one job can reach the host's listener in the wrong order",
+      "status": "review",
+      "category": "fix",
+      "source": "Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading",
+      "note": "One clean round, 25, and it was the fifth, the cap. Needs a second in another session. Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it.",
+      "rounds": [
+        {
+          "at": "2026-12-25T07:44:14+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 21 (33ccb11): enqueue bypassed it, and two locks could deadlock"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 22 (886183f): a cancellation was heard of only once the server had answered"
+        },
+        {
+          "at": "2026-12-25T08:16:25+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 23 (c326773): merged progress overtook the states between"
+        },
+        {
+          "at": "2026-12-25T08:26:28+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 24 (5a8c4b2): an effect that fails keeps the host from hearing"
+        },
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 25 (0f806d7): clean"
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "id": "fix-ios-guide-launch-race",
+      "title": "iOS guide: the two app-delegate calls race, so a completion handler can be dropped, and the database folder may not exist",
+      "status": "done",
+      "category": "fix",
+      "source": "Found writing the React Native binding, by reading",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
+      "rounds": [
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 25 (0f806d7): the test of both orders passes without the fix, and nothing tests a handler before configure"
+        },
+        {
+          "at": "2026-12-25T08:57:14+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 26 (1b90db5): React Native registers the handler only after the reconcile, when it can be too late"
+        },
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): iOS was answered before its reports were stored"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): a handler for the next wake can be answered by the last one's end"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        }
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-unused-priority",
+      "title": "UploadRequest.priority is stored and read by nothing, on both ports",
+      "status": "done",
+      "category": "fix",
+      "source": "Found writing the React Native binding, by grep",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:20:26+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 27 (6144097): contentType is never sent on Android or below iOS 17"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): nothing is accepted and then unread; see fix-content-type-not-sent"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        }
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-swift-release-after-retry",
+      "title": "Swift: a finished job's release may delete the copy a quick retry just made",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 23; Kotlin half done, Swift by reading",
+      "note": "Done when: neither a finished job's release nor launch cleanup can delete a copy made by a run begun since; read and delete are one step to such a run.",
+      "rounds": [
+        {
+          "at": "2026-12-25T08:44:51+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 25 (0f806d7): right by reading, but no test fails without it"
+        },
+        {
+          "at": "2026-12-25T08:57:14+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 26 (1b90db5): a run from before the failure could still record a copy being deleted, a tiny window"
+        },
+        {
+          "at": "2026-12-25T09:20:25+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 27 (6144097): clean"
+        },
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): clean, the second in a row"
+        }
+      ],
+      "doneAt": "2026-12-25T09:49:05+00:00"
+    },
+    {
+      "wave": 4,
+      "id": "change-policy-in-flight",
+      "title": "Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one",
+      "status": "done",
+      "category": "feature",
+      "source": "Design judge 1 of the example app",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 5,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 28 (ab66d82): the next slice on Android keeps the old policy; a running iOS task does too"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 29 (0a7c65d): the main iOS case passes without its fix; hosts are not told that it then needs the app open"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
+        }
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
+    },
+    {
+      "wave": 4,
+      "id": "remove-finished-job",
+      "title": "A host cannot take a finished, failed or canceled upload off the list",
+      "status": "in-progress",
+      "category": "feature",
+      "source": "Design judge 2, major 3",
+      "note": "Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:39:53+00:00",
+          "score": 3,
+          "blockers": 1,
+          "majors": 1,
+          "note": "Critic round 28 (ab66d82): once its row is gone, a finished upload's URL can be deleted for another; a task made as its job is removed runs on"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 4,
+          "blockers": 1,
+          "majors": 2,
+          "note": "Critic round 29 (0a7c65d): a URL can be taken over while its DELETE waits for a token; a failed registry write on iOS deletes a healthy upload"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): a failed read in heard() on iOS still deletes a remote; one line untested"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): no test removed an expired job; added"
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "id": "fix-content-type-not-sent",
+      "title": "contentType is required and never sent, on Android and on iOS 15 and 16",
+      "status": "done",
+      "category": "fix",
+      "source": "Critic round 27 (6144097), item 5",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
+      "rounds": [
+        {
+          "at": "2026-12-25T09:39:52+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 28 (ab66d82): iOS 17 ignores a host's own filetype"
+        },
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        }
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-android-tests-hang",
+      "title": "The Android unit tests can hang: CI's step sat for over half an hour",
+      "status": "done",
+      "category": "fix",
+      "source": "CI run 51757995424",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): the real-wire step has no watchdog"
+        },
+        {
+          "at": "2026-12-25T10:48:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
+        }
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
+    },
+    {
+      "wave": 3,
+      "id": "fix-resume-during-launch",
+      "title": "iOS: a job resumed during the launch after a crash in mid-pause is stranded",
+      "status": "done",
+      "category": "fix",
+      "source": "Found by noTaskRunsOnWithoutItsJob's timing, round 28 fixes",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
+      "rounds": [
+        {
+          "at": "2026-12-25T10:19:10+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 29 (0a7c65d): clean"
+        },
+        {
+          "at": "2026-12-25T10:48:24+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 30 (153035e): clean"
+        }
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
     }
   ],
-  "loops": []
+  "loops": [
+    {
+      "id": "amphora-main",
+      "status": "active",
+      "item": "fix-android-slice-successor",
+      "harness": "claude-code",
+      "machine": "Linux cloud container (no Swift, no Mac)",
+      "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
+      "round": 5,
+      "updatedAt": "2026-12-25T07:35:01+00:00",
+      "summary": "UI track open: the React Native module and example app are written, first CI run of them pending. Backlog: critic round 21 next."
+    }
+  ]
 }

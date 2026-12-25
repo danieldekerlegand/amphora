@@ -23,7 +23,7 @@ import os
 /// down rather than inferred: the session's own **delegate queue** (`delegateQueue: nil` means a
 /// private serial `OperationQueue`, so delegate callbacks are serial with respect to each other
 /// but on no queue we control), **`DispatchQueue.main`** in `urlSessionDidFinishEvents`, the
-/// **app delegate's** call to `setSystemCompletionHandler` during launch, and **arbitrary async
+/// **app delegate's** call to `SystemCompletions.add` during launch, and **arbitrary async
 /// callers** of `startUpload` / `pause` / `cancel` / `liveTasks` from whatever executor the engine
 /// happens to be on.
 ///
@@ -36,7 +36,9 @@ import os
 /// | `progress` | no | delegate queue | `ProgressCoalescer` guards its own state with `NSLock` |
 /// | `lock` | no | everywhere | it *is* the protection |
 /// | `storedSession` | yes — written once in `init` | every method, via `session` | `lock` |
-/// | `storedCompletion` | yes | app delegate + delegate queue | `lock` |
+/// | `storedStreaming` | yes — written once in `init` | `streamUpload`, `allTasks`, delegate queue | `lock` |
+/// | `streamed` | yes | `streamUpload` + delegate queue | `lock` |
+/// | `completions` | no | app delegate + delegate queue | it guards its own state |
 ///
 /// `NSLock`, not `OSAllocatedUnfairLock` or `Mutex`: those are iOS 16+ / iOS 18+, and the package
 /// minimum is iOS 15 (`ios/Package.swift`). Not an actor either — `URLSessionDelegate` callbacks
@@ -55,7 +57,7 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
     private let events: any UploadEventSink
     private let progress: ProgressCoalescer
 
-    /// Guards `storedSession` and `storedCompletion`, and nothing else. Held for single field
+    /// Guards the mutable properties in the table above, and nothing else. Held for single field
     /// reads and writes only: no network call, no delegate dispatch and no `await` happens under
     /// it, so it cannot be the thing that deadlocks a relaunch.
     private let lock = NSLock()
@@ -65,19 +67,14 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
     /// `let` be assigned past. It is written once, in `init`, and read through `session` after.
     private var storedSession: URLSession?
 
-    /// Set by the app delegate's `handleEventsForBackgroundURLSession`. Must be invoked on the
-    /// main thread once `urlSessionDidFinishEvents` fires, or the system stops relaunching us.
-    private var storedCompletion: SystemCompletion?
+    /// An ordinary session, for the one body a background session refuses: a stream that starts part way
+    /// into the file. Its tasks end with the process, so it needs no identifier and no replay.
+    private var storedStreaming: URLSession?
 
-    /// UIKit hands the app delegate a bare `() -> Void`, and we do not get to change that
-    /// signature. Boxing it is what lets the handler be carried from the delegate queue to
-    /// `DispatchQueue.main` without demanding a `@Sendable` closure the host cannot produce.
-    /// Safe because the box is *handed off*, never shared: `urlSessionDidFinishEvents` takes it
-    /// out from under `lock` and nils the field in the same critical section, so the closure has
-    /// exactly one owner and is called exactly once.
-    private struct SystemCompletion: @unchecked Sendable {
-        let call: () -> Void
-    }
+    /// The file each streamed task reads, by that session's task identifier.
+    private var streamed: [Int: URL] = [:]
+
+    private let completions: SystemCompletions
 
     /// Never `nil` in practice — `init` assigns it before returning, and nothing clears it.
     private var session: URLSession {
@@ -89,12 +86,21 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         return storedSession
     }
 
-    public init(events: any UploadEventSink, progress: ProgressCoalescer) {
+    public convenience init(events: any UploadEventSink, progress: ProgressCoalescer, completions: SystemCompletions) {
+        self.init(events: events, progress: progress,
+                  configuration: .background(withIdentifier: Self.sessionIdentifier), completions: completions)
+    }
+
+    /// The configuration is a parameter so tests can put this type's real tasks on a real wire: a
+    /// command-line process has no bundle, and a background session needs one.
+    public init(
+        events: any UploadEventSink, progress: ProgressCoalescer, configuration config: URLSessionConfiguration,
+        completions: SystemCompletions = SystemCompletions()
+    ) {
+        self.completions = completions
         self.events = events
         self.progress = progress
         super.init()
-
-        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
 
         // Let the system pick a good moment for large transfers. Forced off in debug, or uploads
         // may be deferred for hours and nothing is testable.
@@ -104,9 +110,10 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         config.isDiscretionary = true
         #endif
 
-        // Respect Low Data Mode. `waitsForConnectivity` is deliberately not set: background
-        // sessions always wait for connectivity, so setting it has no effect.
-        config.allowsConstrainedNetworkAccess = false
+        // Low Data Mode and cellular are each job's own choice, and each request states it.
+        // `waitsForConnectivity` is deliberately not set: background sessions always wait for
+        // connectivity, so setting it has no effect.
+        config.allowsConstrainedNetworkAccess = true
         config.allowsExpensiveNetworkAccess = true
         config.sessionSendsLaunchEvents = true
         config.timeoutIntervalForResource = 7 * 24 * 60 * 60   // a week; large uploads are slow
@@ -114,9 +121,27 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         // Eagerly, not lazily: rule 2 above. The system may have relaunched us *in order to*
         // deliver events, and the delegate has to exist before the first one arrives.
         let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        let plain = URLSessionConfiguration.default
+        plain.timeoutIntervalForResource = config.timeoutIntervalForResource
+        let streaming = URLSession(configuration: plain, delegate: self, delegateQueue: nil)
         lock.lock()
         storedSession = session
+        storedStreaming = streaming
         lock.unlock()
+    }
+
+    private var streaming: URLSession {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let storedStreaming else {
+            preconditionFailure("BackgroundSessionManager.streaming read before init finished")
+        }
+        return storedStreaming
+    }
+
+    /// Both sessions count from 1, so the streaming one's identifiers are made negative.
+    private func identifier(_ task: URLSessionTask, in session: URLSession) -> Int {
+        session === streaming ? -task.taskIdentifier : task.taskIdentifier
     }
 
     // MARK: - Discovery
@@ -148,11 +173,50 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         return task.taskIdentifier
     }
 
+    @available(iOS 17.0, *)
+    public func continueUpload(jobId: String, resumeData: Data, policy: UploadPolicy) -> Int? {
+        let task = session.uploadTask(withResumeData: resumeData)
+        // The request in there is the one the upload was made with.
+        if policy.allowsExpensiveNetwork, Self.isHeldToWiFi(task) {
+            task.cancel()
+            return nil
+        }
+        task.taskDescription = jobId
+        task.resume()
+        return task.taskIdentifier
+    }
+
+    public func streamUpload(jobId: String, request: URLRequest, fileURL: URL, offset: Int64, expectedBytes: Int64) -> Int {
+        let session = streaming
+        let task = session.uploadTask(withStreamedRequest: request)
+        task.taskDescription = jobId
+        task.countOfBytesClientExpectsToSend = expectedBytes
+        lock.lock()
+        streamed[task.taskIdentifier] = fileURL
+        lock.unlock()
+        task.resume()
+        return identifier(task, in: session)
+    }
+
+    /// Nil if the file cannot be read from there. The start of the file must never be sent in its place.
+    private static func stream(_ file: URL, from offset: Int64) -> InputStream? {
+        guard let stream = InputStream(url: file),
+              stream.setProperty(NSNumber(value: offset), forKey: .fileCurrentOffsetKey) else { return nil }
+        return stream
+    }
+
+    /// Where in the file a task's body begins. Only our own `PATCH`es say so.
+    private static func bodyOffset(_ task: URLSessionTask) -> Int64 {
+        task.originalRequest?.value(forHTTPHeaderField: "Upload-Offset").flatMap(Int64.init) ?? 0
+    }
+
     /// Pause. On iOS 17+ this yields resume data implementing the IETF draft; the returned blob is
     /// persisted so the upload can continue from its offset rather than from zero.
     public func pause(jobId: String) async -> Data? {
         guard let task = await task(for: jobId) as? URLSessionUploadTask else { return nil }
-        if #available(iOS 17.0, *) {
+        // Resume data is for uploads the system created, and the streamed rest of one is ours.
+        let own = await session.allTasks.contains { $0 === task }
+        if #available(iOS 17.0, *), own {
             return await task.cancelByProducingResumeData()
         }
         task.cancel()
@@ -163,15 +227,24 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
         await task(for: jobId)?.cancel()
     }
 
-    private func task(for jobId: String) async -> URLSessionTask? {
-        await session.allTasks.first { $0.taskDescription == jobId }
+    /// Whether a task that is not already being canceled exists for the job.
+    public func isTransferring(jobId: String) async -> Bool {
+        await task(for: jobId) != nil
     }
 
-    public func setSystemCompletionHandler(_ handler: @escaping () -> Void) {
-        let boxed = SystemCompletion(call: handler)
-        lock.lock()
-        storedCompletion = boxed
-        lock.unlock()
+    public func isHeldToWiFi(jobId: String) async -> Bool {
+        await task(for: jobId).map(Self.isHeldToWiFi) ?? false
+    }
+
+    private static func isHeldToWiFi(_ task: URLSessionTask) -> Bool {
+        (task.currentRequest ?? task.originalRequest)?.allowsExpensiveNetworkAccess == false
+    }
+
+    private func task(for jobId: String) async -> URLSessionTask? {
+        let tasks = await session.allTasks + streaming.allTasks
+        return tasks.first { task in
+            task.taskDescription == jobId && (task.state == .running || task.state == .suspended)
+        }
     }
 
     public struct LiveTask: Sendable {
@@ -188,32 +261,59 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
     /// The system has finished replaying every queued event into a relaunched app. Calling the
     /// stored handler is not optional — skip it and iOS deprioritises, then stops, relaunching us.
     public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        // Take it and clear it in one critical section, then hop. The old code did both *inside*
-        // the main-queue block, so two events replayed close together could each see the handler
-        // still set and call it twice — and it also mutated the field from a second thread.
-        lock.lock()
-        let completion = storedCompletion
-        storedCompletion = nil
-        lock.unlock()
-
-        guard let completion else { return }
-        DispatchQueue.main.async { completion.call() }
+        // Not at once: iOS may suspend the app as soon as it is answered, and end it before the reports are stored.
+        events.afterReports(completions.finished())
     }
 
-    /// A `104 Upload Resumption Supported` tells us the server speaks the IETF draft, so the
-    /// native resumable path is live for this task rather than the TUSKit fallback.
+    /// The server has made the resource and says where. This is the first anyone hears of the URL, so it
+    /// goes to the registry at once (I2). No body bytes had been counted as sent by then, when measured.
+    ///
+    /// A server that sends no `104` has not agreed to resume: the upload still runs, but starts over if
+    /// it is cut off. Its URL is then read from the final answer.
     @available(iOS 17.0, *)
     public func urlSession(
         _ session: URLSession, task: URLSessionTask,
         didReceiveInformationalResponse response: HTTPURLResponse
     ) {
         guard response.statusCode == 104, let jobId = task.taskDescription else { return }
-        log.debug("job \(jobId) negotiated native resumable upload")
-        // Absence of this is the only signal that iOS and the server failed to agree on a draft
-        // revision, in which case the transfer silently proceeds as NON-resumable. Recording it
-        // lets the engine drive its own PATCH-based resume instead of trusting the system, and
-        // makes the degradation visible in telemetry.
-        events.noteNativeResumeSupported(jobId: jobId)
+        report(created: response, by: task, in: session, jobId: jobId)
+    }
+
+    private func report(created response: HTTPURLResponse, by task: URLSessionTask, in session: URLSession, jobId: String) {
+        guard let location = response.value(forHTTPHeaderField: "Location"),
+              let url = URL(string: location, relativeTo: response.url ?? task.originalRequest?.url) else { return }
+        report(created: url, as: response, by: task, in: session, jobId: jobId)
+    }
+
+    private func report(created url: URL, as response: HTTPURLResponse?, by task: URLSessionTask, in session: URLSession,
+                        jobId: String) {
+        events.send(jobId: jobId, task: identifier(task, in: session), event: .remoteCreated(
+            uploadUrl: url.absoluteString, expiresAt: response.flatMap { RufhDialect().readExpiry($0, now: Date()) }))
+    }
+
+    /// Called before the task's end. An upload the system resumed gives the endpoint as its URL everywhere,
+    /// its response included. Only the requests it was made of name the upload: a `HEAD`, and a `PATCH`
+    /// unless the server turned out to have every byte.
+    public func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        guard let jobId = task.taskDescription,
+              let rest = metrics.transactionMetrics.last(where: { transaction in
+                  switch transaction.request.httpMethod {
+                  case "PATCH": return true
+                  case "HEAD": return (task.response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+                  default: return false
+                  }
+              }),
+              let url = rest.request.url else { return }
+        report(created: url, as: rest.response as? HTTPURLResponse, by: task, in: session, jobId: jobId)
+    }
+
+    public func urlSession(
+        _ session: URLSession, task: URLSessionTask, needNewBodyStream completionHandler: @escaping (InputStream?) -> Void
+    ) {
+        lock.lock()
+        let file = streamed[task.taskIdentifier]
+        lock.unlock()
+        completionHandler(file.flatMap { Self.stream($0, from: Self.bodyOffset(task)) })
     }
 
     public func urlSession(
@@ -223,40 +323,52 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
         guard let jobId = task.taskDescription else { return }
         // Coalesced to ≤1 Hz per job (state machine I9). A multi-GB upload fires this constantly,
         // and forwarding every one of them across the RN bridge stalls the UI thread.
-        progress.record(jobId: jobId, bytesSent: totalBytesSent, total: totalBytesExpectedToSend)
+        let start = Self.bodyOffset(task)
+        progress.record(jobId: jobId, bytesSent: start + totalBytesSent, total: start + totalBytesExpectedToSend)
     }
 
     public func urlSession(
         _ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?
     ) {
+        if session !== streaming { completions.eventsArrived() }
         guard let jobId = task.taskDescription else { return }
+        let id = identifier(task, in: session)
+        if id < 0 {
+            lock.lock()
+            streamed[task.taskIdentifier] = nil
+            lock.unlock()
+        }
         progress.flush(jobId: jobId)
 
         if let error = error as? URLError {
             // On iOS 17+ a failed upload can carry resume data. Its presence means "resumable
             // from the server's offset", not "start over" — persist it before reporting the error.
             if #available(iOS 17.0, *), let resumeData = error.uploadTaskResumeData {
-                events.storeResumeData(jobId: jobId, data: resumeData)
+                events.storeResumeData(jobId: jobId, task: id, data: resumeData)
             }
-            events.send(jobId: jobId, event: .transportError(Self.classify(error), detail: error.localizedDescription))
+            // We stopped it (a pause, a gate), or iOS did while the app was away. The first already moved
+            // the job, which may have been resumed since; the reconciler finds the second.
+            if error.code == .cancelled, error.backgroundTaskCancelledReason != .insufficientSystemResources { return }
+            events.send(jobId: jobId, task: id, event: .transportError(Self.classify(error), detail: error.localizedDescription))
             return
         }
         if let error {
-            events.send(jobId: jobId, event: .transportError(.transient, detail: error.localizedDescription))
+            events.send(jobId: jobId, task: id, event: .transportError(.transient, detail: error.localizedDescription))
             return
         }
 
         guard let http = task.response as? HTTPURLResponse else {
-            events.send(jobId: jobId, event: .transportError(.transient, detail: "no response"))
+            events.send(jobId: jobId, task: id, event: .transportError(.transient, detail: "no response"))
             return
         }
         switch http.statusCode {
         case 200...204:
-            events.send(jobId: jobId, event: .transportComplete)
+            report(created: http, by: task, in: session, jobId: jobId)
+            events.send(jobId: jobId, task: id, event: .transportComplete)
         case 404, 410:
-            events.send(jobId: jobId, event: .gone)
+            events.send(jobId: jobId, task: id, event: .gone)
         default:
-            events.send(jobId: jobId,
+            events.send(jobId: jobId, task: id,
                         event: .transportError(HTTPStatus.classify(http.statusCode), detail: "HTTP \(http.statusCode)"))
         }
     }
@@ -292,7 +404,8 @@ public enum HTTPStatus {
         case 409, 460: return .protocolError      // offset conflict / checksum mismatch
         case 412: return .protocolVersion         // interop version mismatch
         case 400, 413: return .fatal
-        case 429, 500...599: return .transient
+        // 423: tusd's lock on an upload whose last PATCH was just cut off has not lapsed yet.
+        case 423, 429, 500...599: return .transient
         default: return .fatal
         }
     }

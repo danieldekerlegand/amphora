@@ -34,7 +34,7 @@ the cell) · **MANUAL-ON-DEVICE** (reproduced on physical hardware, recording na
 | Real storage reclamation mid-transfer | **NOT YET VERIFIED — physical device** | Only the typed-failure path is automated (`StorageError.pressureRose`, partial remainder removed). Phase 5. |
 | Android 15 `dataSync` six-hour budget exhaustion | **NOT YET VERIFIED — physical device** | The bounded-slice design is automated; a real OS timeout and successor worker are not. |
 | Wi-Fi→cellular radio handoff | **NOT YET VERIFIED — physical device** | No checked-in test can cause one. |
-| The React Native package binds to either native port | **NOT YET VERIFIED — nothing to verify** | `packages/react-native/src/NativeAmphora.ts` declares the codegen spec `AmphoraSpec`; grepping the Swift, Kotlin, ObjC and header sources for it returns **nothing**. There is no native implementation on either side, no podspec, and no Gradle module for the package. The control surface typechecks and builds; it is wired to no bytes. Phase 6. |
+| The React Native package binds to either native port | **AUTOMATED — emulator and simulator** | Run [`51763372201`](https://github.com/danieldekerlegand/amphora/actions/runs/51763372201), jobs `react-native-android` and `react-native-ios`: the example app uploads 60 MiB from JavaScript to a real tusd and the stored bytes equal the source. Nothing was backgrounded, and nothing ran on a device. Phase 6. |
 | Anyone has adopted this | **NO** | No host application, no published artifact, no tagged release. Phase 7. |
 | Device evidence, overall | **0 of 40 cells** | Every one of the 10 × 4 cells in the environment matrix reads `NOT YET VERIFIED — physical device`. Phase 4. |
 
@@ -62,7 +62,8 @@ causes. What follows is what each of them was, and what is now observed in their
 A fourth cause surfaced only once the `android` job got far enough to reach it: `compose up` failed
 with `pull access denied for minio/minio`. Docker Hub had stopped answering anonymous pulls for that
 repository entirely — `401` for the pinned digest *and* for `latest` — so MinIO is now pulled from
-`quay.io` **by the same digest**, which is the property a digest pin exists for.
+`quay.io` **by the same digest**, which is the property a digest pin exists for. (2026-12-24: quay.io
+has since stopped too, and the harness now uses versitygw.)
 
 Because the `ios` job used to die at its first step, everything after it — `swift run AmphoraPathTests`,
 the Swift drift control — had **never executed in CI**. Run `34675666580` is the first time they did:
@@ -109,6 +110,9 @@ it proves considerably less than a reader would assume:
 - **Five of the nine invariants have no vector**: I2 (persist before you act — documented *by* a
   vector rather than verified by one), I3, I5, I8 (the durable lease), I9.
 
+**2026-12-24: the Kotlin half of all three is done.** The list above is now true of Swift only; §3 of
+that document says which key, effect and invariant each port defends. The phase stays open.
+
 This is the phase where "the vectors exist" becomes "the vectors bind". Note the direction of the
 one-way door: the counts (40 / 39 / 1 / 3) live in both ports' test code, not in the fixture, so
 adding a vector deliberately requires touching both ports.
@@ -127,7 +131,7 @@ against a live daemon, with a three-valued exit contract observed on all four pa
 
 What remains is that it is only half a gate:
 
-- **The Swift real-wire run is local-only.** CI's real wire lives in the `android` job; the `ios`
+- **The Swift real-wire run was local-only** (since 2026-12-25 `native-wire.sh` runs it in the `ios` job too). CI's real wire lives in the `android` job; the `ios`
   job never reaches one because it fails at compile. So the strongest evidence this repository has
   for the Swift port — a genuine `SIGKILL` mid-transfer with a second process resuming — exists as
   one developer's terminal output, and nothing would notice if it stopped being true. This blocks
@@ -139,7 +143,8 @@ What remains is that it is only half a gate:
   withdrawn. The second way was observed on 2026-09-12: Docker Hub stopped serving `minio/minio` to
   anonymous pulls at all (`401` for the pinned digest *and* for `latest`, while `tusproject/tusd`
   still answered `200`), which a digest pin cannot protect against because it is access, not content.
-  MinIO now comes from `quay.io` **at the identical digest**. Nothing currently *detects* either kind
+  MinIO then came from `quay.io` **at the identical digest**, until quay.io began answering `401` too
+  (run `51554040103`, 2026-12-24); the harness now uses versitygw from Docker Hub. Nothing currently *detects* either kind
   of withdrawal except a red run.
 - **The integration targets are opt-in.** `AmphoraTusdIntegration` and `TusdIntegrationTest` SKIP
   unless `TUSD_ENDPOINT` is set. Under the repository's own policy a skip is not a pass; in CI it
@@ -203,11 +208,9 @@ with the reservation and the Application Support staging observed. Both attached
 
 ### Phase 6 — Host adoption via the React Native TurboModule
 
-`@amphora/react-native@0.1.0` declares `codegenConfig.name: "AmphoraSpec"` and ships
-`NativeAmphora.ts`, `types.ts` and `index.ts`. Nothing on either native side implements the spec —
-no `RCTBridgeModule`/`ReactContextBaseJavaModule`, no podspec, no Gradle module for the package.
-The package typechecks, builds, and passes its control-surface check; it is a control surface
-attached to nothing.
+`packages/react-native` implements `AmphoraSpec` on both platforms, with a podspec and a Gradle module, and
+`packages/react-native/example` is the host application. Run [`51763372201`](https://github.com/danieldekerlegand/amphora/actions/runs/51763372201) built it for
+both and uploaded 60 MiB from JavaScript to a real tusd on an emulator and a simulator. What is left is the background.
 
 The design constraint that shapes this phase: the TurboModule is a **control surface only**. No
 transfer logic in JS, because JS does not run while the app is suspended — which is the entire
@@ -301,10 +304,10 @@ Test Lab, AWS Device Farm) and whether either can actually apply storage pressur
 cells are re-verified by hand each OS major and stating that openly in the matrix. **Until this is
 answered, phase 4 has no schedule and the roadmap should not imply one.**
 
-**The two ADRs listed in [`docs/README.md`](docs/README.md) are still unwritten** —
-`0001-adopt-rufh-build-clients.md` (the build-vs-adopt analysis that motivated the repository) and
+**One ADR listed in [`docs/README.md`](docs/README.md) is still unwritten** —
 `0002-ios-deployment-target.md` (iOS 17 minimum versus carrying the pre-17 TUSKit remainder-staging
-path). The second is not academic: dropping pre-17 would delete `TUSKitTransport`, which is where
+path). [ADR-0001](docs/decisions/0001-adopt-rufh-build-clients.md) was written on 2026-12-25. This one is
+not academic: dropping pre-17 would delete `TUSKitTransport`, which is where
 one of the two `ios` compile errors in phase 1 lives, and would halve the iOS rows in the matrix.
 
 **~~Who owns `BackgroundSessionManager`'s concurrency model?~~ Answered, 2026-09-12 — the type
@@ -318,8 +321,8 @@ it. Both mutable fields are behind one `NSLock` — `NSLock` and not `OSAllocate
 the package minimum is still iOS 15 — the session is created eagerly in `init`, and the `@unchecked`
 in `@unchecked Sendable` is justified per property by that table rather than asserted. The wrapper,
 `BackgroundUploadStarter`, is deleted: `BackgroundUploadStarting` refines `Sendable` and both
-conformers meet it. Left open elsewhere: the same question for the **Kotlin** port has never been
-asked in writing.
+conformers meet it. The **Kotlin** port's answer is in the KDoc of `AmphoraGraph`,
+written on 2026-12-25.
 
 **Repository visibility is load-bearing on billing.** The repository is public deliberately, because
 this account's private-repository Actions are blocked outright by a payment failure. Making it
@@ -362,6 +365,11 @@ evidence chain.
 ---
 
 ## Corrections
+
+**2026-12-25, lane `amphora-main`.** §1 and phase 6 said that nothing implements `AmphoraSpec` on either side. Both sides
+do. What was read to tell them apart: the logs of run `51763372201` at `ab66d82`, where both jobs print
+`AMPHORA-E2E PASS 62914560 bytes` and compare the stored bytes with the source. **What this pass did not check:** any
+other row of §1, or any other phase.
 
 **2026-09-12, tasklist `140-ci-green-at-the-root`.** Three claims in this document were true when
 written and are not now.

@@ -1,14 +1,18 @@
 package dev.amphora.governor
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.storage.StorageManager
 import androidx.annotation.RequiresApi
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
-import java.util.UUID
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /**
  * The component no existing upload library has.
@@ -31,26 +35,27 @@ class StorageGovernor(
 
     private val allocator = allocator ?: SpaceAllocator { fd, bytes -> storageManager.allocateBytes(fd, bytes) }
 
-    /** Never let staging drive the device to zero; leave the user room to breathe. */
-    private val headroomBytes = 512L * 1024 * 1024
-
-    /** Documented constraint: do not re-allocate more than once per 60s for growing files. */
-    private val allocationCooldownMs = 60_000L
-
-    private val _pressure = MutableStateFlow(StoragePressure.OK)
-    val pressure: StateFlow<StoragePressure> = _pressure
-
     private val storageManager get() = context.getSystemService(StorageManager::class.java)
 
+    private val signal = Channel<Unit>(Channel.CONFLATED)
+
     /**
-     * How many bytes we could obtain — typically *more* than free space, since the system will
-     * evict other apps' caches to satisfy us.
+     * The device was low on space and no longer is. For one listener. It is only a hint: the system says so about its
+     * own threshold, and nothing at all when an upload that needs much more could now have it. So blocked jobs also poll.
      */
-    @RequiresApi(Build.VERSION_CODES.O)
-    fun allocatableBytes(): Long {
-        val uuid = storageManager.getUuidForPath(context.filesDir)
-        return runCatching { storageManager.getAllocatableBytes(uuid) }.getOrDefault(0L)
+    val freed: Flow<Unit> = signal.receiveAsFlow()
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { signal.trySend(Unit) }
     }
+
+    /** Only while the process lives. Since Android 8 a manifest cannot ask for this one. */
+    fun start() {
+        @Suppress("DEPRECATION") // no replacement tells an app that is not the one that was refused
+        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_DEVICE_STORAGE_OK))
+    }
+
+    fun stop() = context.unregisterReceiver(receiver)
 
     /**
      * Reserve space for a staged copy. Allocation failure is typed so the caller cannot
@@ -59,7 +64,8 @@ class StorageGovernor(
     @RequiresApi(Build.VERSION_CODES.O)
     fun reserve(jobId: String, bytes: Long): Reservation {
         // Application-private storage, not the cache dir: cache is exactly what gets reclaimed.
-        val target = File(stagingDir(), "$jobId.part")
+        partFile(jobId).delete() // it is being made again, and would take the space twice
+        val target = copyingFile(jobId)
         return try {
             RandomAccessFile(target, "rw").use { raf ->
                 // Do not replace this with getAllocatableBytes(): that only observes space and
@@ -73,50 +79,59 @@ class StorageGovernor(
         }
     }
 
+    /**
+     * The copy is whole and on disk. Only now does it get the name that a row may give: the row of a copy that is
+     * made again names it already, and a copy in progress has its full length from the start.
+     */
+    fun finish(reservation: Reservation): File {
+        val whole = partFile(reservation.jobId)
+        if (!reservation.file.renameTo(whole)) throw IOException("cannot rename ${reservation.file}")
+        return whole
+    }
+
     fun release(reservation: Reservation) {
         reservation.file.delete()
     }
 
     /** Release a reservation after the job row has been persisted or on a failed staging copy. */
-    fun releaseFor(jobId: String) {
-        File(stagingDir(), "$jobId.part").delete()
+    fun releaseFor(jobId: String): Boolean = 
+        listOf(partFile(jobId), copyingFile(jobId), halfFile(jobId)).count { it.delete() } > 0
+
+    /**
+     * Keep a copy that was interrupted, once it is as long as what was copied and on disk. The other name says so:
+     * a copy in progress tells nobody how much of its length is real.
+     */
+    fun keepUnfinished(reservation: Reservation) {
+        if (!reservation.file.renameTo(halfFile(reservation.jobId))) reservation.file.delete()
+    }
+
+    /** Make what [keepUnfinished] kept the start of the next copy. Returns its length, 0 if there is none. */
+    fun takeUnfinished(jobId: String): Long {
+        val copying = copyingFile(jobId)
+        return if (halfFile(jobId).renameTo(copying)) copying.length() else 0
     }
 
     fun deleteStaged(path: String) {
         File(path).delete()
     }
 
+    /** What the system would make room for, caches of other apps included. Slow: not for the main thread. */
+    fun availableBytes(): Long = storageManager.getAllocatableBytes(storageManager.getUuidForPath(context.filesDir))
+
     /** Staged copies live here. Excluded from backup via the manifest's backup rules. */
     fun stagingDir(): File = File(context.filesDir, "amphora/staging").apply { mkdirs() }
 
-    /**
-     * "Storage space changes rapidly" is the requirement this exists for. A poll during active
-     * transfer is cheap next to the transfer itself, and catches the case where another app
-     * fills the disk mid-upload.
-     *
-     * TODO(wire): register ACTION_DEVICE_STORAGE_LOW / _OK as a fast path alongside the poll,
-     *   and drive this from the worker's progress loop rather than an independent timer.
-     */
-    @RequiresApi(Build.VERSION_CODES.O)
-    fun sample(): StoragePressure {
-        val allocatable = allocatableBytes()
-        val p = when {
-            allocatable < headroomBytes -> StoragePressure.CRITICAL
-            allocatable < headroomBytes * 3 -> StoragePressure.LOW
-            else -> StoragePressure.OK
-        }
-        _pressure.value = p
-        return p
-    }
+    fun stagedFiles(): List<File> = stagingDir().listFiles().orEmpty().toList()
 
     /**
-     * Reclaim staged files with no owning job row. Crash-path cleanup for state-machine I5;
-     * called by the reconciler, which is the only component that knows which rows are live.
+     * Whose copies are there. Read from the files' names and not from the rows' `stagedPath`, which is written
+     * only once a copy is complete.
      */
-    fun collectOrphans(liveStagedPaths: Set<String>): Int =
-        stagingDir().listFiles().orEmpty()
-            .filter { it.absolutePath !in liveStagedPaths }
-            .count { it.delete() }
+    fun stagedJobIds(): List<String> = stagedFiles().map { it.nameWithoutExtension }
+
+    private fun partFile(jobId: String) = File(stagingDir(), "$jobId.part")
+    private fun copyingFile(jobId: String) = File(stagingDir(), "$jobId.copying")
+    private fun halfFile(jobId: String) = File(stagingDir(), "$jobId.half")
 
     data class Reservation(val jobId: String, val file: File, val bytes: Long, val acquiredAt: Long)
 }
@@ -126,5 +141,3 @@ class StorageReservationDenied(
     val requestedBytes: Long,
     cause: Throwable,
 ) : java.io.IOException("storage reservation denied for $jobId ($requestedBytes bytes)", cause)
-
-enum class StoragePressure { OK, LOW, CRITICAL }

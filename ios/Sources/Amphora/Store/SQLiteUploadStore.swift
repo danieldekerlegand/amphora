@@ -49,6 +49,8 @@ public actor SQLiteUploadStore: UploadStore {
                 id TEXT PRIMARY KEY NOT NULL REFERENCES upload_jobs(id) ON DELETE CASCADE,
                 data BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS stray_remotes (upload_url TEXT PRIMARY KEY NOT NULL);
+            CREATE TABLE IF NOT EXISTS kept_remotes (upload_url TEXT PRIMARY KEY NOT NULL);
             """
         guard sqlite3_exec(connection.handle, schema, nil, nil, nil) == SQLITE_OK else {
             throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
@@ -56,7 +58,7 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func get(id: String) async throws -> UploadJob? {
-        try load("SELECT payload FROM upload_jobs WHERE id = ?", bindings: [id]).first
+        try read(id)
     }
 
     public func all() async throws -> [UploadJob] {
@@ -71,14 +73,34 @@ public actor SQLiteUploadStore: UploadStore {
         try load("SELECT payload FROM upload_jobs WHERE state = 'canceled' AND remote_terminated = 0 ORDER BY rowid")
     }
 
-    public func liveStagedPaths() async throws -> [String] {
-        let statement = try prepare("SELECT staged_path FROM upload_jobs WHERE staged_path IS NOT NULL AND state NOT IN ('completed', 'failed', 'canceled')")
-        defer { sqlite3_finalize(statement) }
-        var paths: [String] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            if let value = sqlite3_column_text(statement, 0) { paths.append(String(cString: value)) }
+    public func isNamed(_ uploadUrl: String) async throws -> Bool {
+        let kept = try prepare("SELECT 1 FROM kept_remotes WHERE upload_url = ?")
+        defer { sqlite3_finalize(kept) }
+        try bind(uploadUrl, at: 1, in: kept)
+        switch sqlite3_step(kept) {
+        case SQLITE_ROW: return true
+        case SQLITE_DONE: break
+        default: throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
         }
-        return paths
+        return try load("SELECT payload FROM upload_jobs WHERE state NOT IN ('canceled', 'failed')").contains { $0.uploadUrl == uploadUrl }
+    }
+
+    public func strayRemotes() async throws -> [String] {
+        let statement = try prepare("SELECT upload_url FROM stray_remotes ORDER BY rowid")
+        defer { sqlite3_finalize(statement) }
+        var urls: [String] = []
+        while sqlite3_step(statement) == SQLITE_ROW { urls.append(String(cString: sqlite3_column_text(statement, 0))) }
+        return urls
+    }
+
+    public func addStray(_ uploadUrl: String) async throws { try insertStray(uploadUrl) }
+
+    public func forgetStray(_ uploadUrl: String) async throws {
+        try execute("DELETE FROM stray_remotes WHERE upload_url = ?", bindings: [uploadUrl])
+    }
+
+    private func insertStray(_ uploadUrl: String) throws {
+        try execute("INSERT OR IGNORE INTO stray_remotes (upload_url) VALUES (?)", bindings: [uploadUrl])
     }
 
     public func insert(_ job: UploadJob) async throws {
@@ -97,8 +119,71 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func update(id: String, _ mutate: @Sendable (inout UploadJob) -> Void) async throws {
-        guard var job = try await get(id: id) else { throw StoreError.notFound(id) }
+        guard var job = try read(id) else { throw StoreError.notFound(id) }
         mutate(&job)
+        try write(job)
+    }
+
+    // No `await` in here or below it: suspending would let another event in between the two halves.
+    public func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition? {
+        guard let job = try read(id) else { return nil }
+        let transition = reduce(job)
+        guard transition.job != job || !transition.effects.isEmpty else { return transition }
+        try execute("BEGIN IMMEDIATE")
+        do {
+            try record(transition, from: job)
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+        return transition
+    }
+
+    public func remove(id: String) async throws -> UploadJob? {
+        guard let job = try read(id), Self.finished.contains(job.state) else { return nil }
+        try execute("BEGIN IMMEDIATE")
+        do {
+            try erase(job)
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+        return job
+    }
+
+    /// A completed upload is the host's to keep, and its row was what kept others from deleting it. A server that
+    /// names an upload after its file can have given another job the same URL, before or since. So it stays listed.
+    private func erase(_ job: UploadJob) throws {
+        if let url = job.remoteLeftBehind { try insertStray(url) }
+        if job.state == .completed, let url = job.uploadUrl {
+            try execute("INSERT OR IGNORE INTO kept_remotes (upload_url) VALUES (?)", bindings: [url])
+        }
+        try execute("DELETE FROM resume_data WHERE id = ?", bindings: [job.id])
+        try execute("DELETE FROM upload_jobs WHERE id = ?", bindings: [job.id])
+    }
+
+    /// The row and what goes with it, all or nothing.
+    private func record(_ transition: Transition, from job: UploadJob) throws {
+        for case let .terminateRemote(url) in transition.effects where url != transition.job.uploadUrl { try insertStray(url) }
+        if transition.job != job { try write(transition.job) }
+        // Named again, so no stray: a server that names an upload after its file gives a retry the URL of
+        // the upload it replaced.
+        if let url = transition.job.uploadUrl, url != job.uploadUrl {
+            try execute("DELETE FROM stray_remotes WHERE upload_url = ?", bindings: [url])
+        }
+        // Not when recovery starts a job again (pending): what is left of its upload is how it carries on.
+        if Self.finished.contains(transition.job.state), !Self.finished.contains(job.state) {
+            try execute("DELETE FROM resume_data WHERE id = ?", bindings: [job.id])
+        }
+    }
+
+    private func read(_ id: String) throws -> UploadJob? {
+        try load("SELECT payload FROM upload_jobs WHERE id = ?", bindings: [id]).first
+    }
+
+    private func write(_ job: UploadJob) throws {
         let payload = try encoder.encode(job)
         let statement = try prepare("UPDATE upload_jobs SET payload = ?, state = ?, remote_terminated = ?, staged_path = ?, owner_token = ?, lease_expires_at = ?, completed_at = ? WHERE id = ?")
         defer { sqlite3_finalize(statement) }
@@ -109,7 +194,7 @@ public actor SQLiteUploadStore: UploadStore {
         try bind(job.ownerToken, at: 5, in: statement)
         try bind(job.leaseExpiresAt?.timeIntervalSince1970, at: 6, in: statement)
         try bind(job.completedAt?.timeIntervalSince1970, at: 7, in: statement)
-        try bind(id, at: 8, in: statement)
+        try bind(job.id, at: 8, in: statement)
         try step(statement)
     }
 
@@ -137,10 +222,19 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func storeResumeData(id: String, data: Data) async throws {
+        guard let job = try read(id), job.state != .pending, !Self.finished.contains(job.state) else { return }
         try execute("INSERT INTO resume_data (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data", bindings: [id, data])
     }
 
-    public func loadResumeData(id: String) async throws -> Data? {
+    private static let finished: Set<UploadState> = [.completed, .failed, .canceled, .expired]
+
+    public func takeResumeData(id: String) async throws -> Data? {
+        let data = try resumeData(id)
+        if data != nil { try execute("DELETE FROM resume_data WHERE id = ?", bindings: [id]) }
+        return data
+    }
+
+    private func resumeData(_ id: String) throws -> Data? {
         let statement = try prepare("SELECT data FROM resume_data WHERE id = ?")
         defer { sqlite3_finalize(statement) }
         try bind(id, at: 1, in: statement)
@@ -150,7 +244,10 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func pruneCompleted(before date: Date) async throws {
-        try execute("DELETE FROM upload_jobs WHERE state = 'completed' AND completed_at IS NOT NULL AND completed_at < ?", bindings: [date.timeIntervalSince1970])
+        for job in try load("SELECT payload FROM upload_jobs WHERE state = 'completed' AND completed_at IS NOT NULL AND completed_at < ?",
+                            bindings: [date.timeIntervalSince1970]) {
+            _ = try await remove(id: job.id)
+        }
     }
 
     public enum StoreError: Error, LocalizedError {

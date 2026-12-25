@@ -1,6 +1,6 @@
 # Changelog
 
-> **Status:** Live · **Updated:** 2026-09-12 · **Owner:** Daniel DeKerlegand
+> **Status:** Live · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
 
 Notable changes to Amphora. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project intends [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from `0.x`, with
@@ -26,6 +26,166 @@ Two conventions, both consequences of how this repository treats evidence
 ---
 
 ## [Unreleased]
+
+### 2026-12-25
+
+#### Added
+
+- **The React Native module has its native halves**, a podspec and a Gradle module, and
+  [`example/`](packages/react-native/example) is a host app for both platforms. In CI run
+  `51763372201` it uploaded 60 MiB from JavaScript to a real tusd on an emulator and on a simulator.
+- **An Android host can listen for events** with `AmphoraUploader.addListener`. The last state it hears of a job
+  is the one the job is in, and it hears of a cancellation without waiting for the server.
+- **`conditions()` on both ports, `getConditions()` in JavaScript**: the network as the upload policy sees it, and
+  the space the system would make room for. A job in JavaScript also carries its `metadata` and its `endpoint`.
+
+#### Changed
+
+- **iOS: `pause`, `resume`, `cancel`, `retry`, `allowMobileData` and `remove` throw** when the registry cannot be read
+  or written, as they did on Android. Before, a host with a full disk was told "paused" while the upload ran on.
+- **JavaScript has no `ready` event.** It could come before anyone listened, and `ready()` says the same. A job there
+  also has its `sourceKind` and `serverOffset`, and `getJobs()` is the newest first on both platforms.
+
+#### Fixed
+
+- **A retry keeps the copy it makes.** The end of the attempt before it, or the cleanup at launch, could delete the
+  new copy, because both have the same name. On Android the job then completed with no bytes.
+- **An Android source that holds more than its provider stated is uploaded whole.** It was cut short and reported
+  complete.
+- **A completed upload whose job was removed or pruned stays on the server**, whatever happens to other jobs that a
+  server gave the same URL.
+- **Mobile data allowed during an upload counts from then on**, not only for one that already waits for Wi-Fi.
+- **iOS: no upload runs on after its job was removed**, and none is stranded if it is resumed during a launch after the
+  app died in the middle of a pause.
+- **Allowing mobile data on iOS, for an upload under way, makes it need the app open**, which the documentation now says.
+- **A registry that cannot be written no longer costs an iOS upload its remote.**
+- **Android: an upload that waits for space goes on when the system has some again**, rather than at its next look a
+  quarter of an hour later.
+- **Android: a long copy that is stopped is continued**, not started over, by the next worker.
+- **A metadata key with a space or a comma is refused at `enqueue`.** On iOS 15 and 16 it crashed the app later.
+- **iOS: an upload whose half sent file is gone from the server starts over** even if the app was restarted in
+  between. It used to fail as if the endpoint did not exist.
+- **The server learns what kind of file it gets**, on Android and on iOS 15 and 16 too: `contentType` was required and
+  never sent there. It goes in the metadata as `filetype`, the name tusd uses.
+- **An upload waits for Wi-Fi by the network in use.** On Android a late report, or one about the mobile network beside
+  the Wi-Fi in use, could block a job or let it run on the wrong one.
+- **A waiting upload can be let onto mobile data**, and one that is over taken off the list: `allowMobileData` and
+  `remove`, on both ports and in JavaScript. Removing a completed upload leaves its file on the server.
+- **Settings that did nothing are gone**: `priority` on both ports, and `requiresCharging` and `isDiscretionary` on
+  iOS, where the system decides both.
+- **iOS always gets its completion handler called.** It was dropped when it came before `configure` had finished or
+  after the last event, and iOS stops relaunching an app that does not answer. No device has run this.
+
+### 2026-12-24
+
+#### Fixed
+
+- **An Android upload runs from `enqueue` to `COMPLETED`.** It could not before. `Schedule` started no
+  worker, each worker built its own graph whose network governor reported "offline", a slice that ended
+  early queued no successor, a retry never left `RETRY_WAIT`, and `retry()` on a failed job created a
+  remote it then ignored. The real-wire test passed throughout because it drives the transport, not the
+  engine. `UploadLifecycleTest` now drives the public API with WorkManager running the workers. JVM
+  evidence only; no device has run this.
+- **A blocked upload resumes by itself.** On both ports only a relaunch looked at a gate again. A returning
+  network now resumes the job at once, and the other gates are looked at again on a timer; on Android a
+  delayed worker does that even after the process has died. A finished staged copy is no longer blocked
+  for storage it does not need. JVM and Linux evidence only; no device has run this.
+- **Android retries behave.** A retry issued while the failed worker was still finishing was dropped; a
+  creation that failed once orphaned the remote its retry made; a server that accepts no bytes was
+  retried forever; a job interrupted by process death could not be resumed until its old lease expired;
+  and `enqueue` during a cold start could be mistaken for an orphan. The retry budget now counts
+  consecutive failures without progress, so an upload that keeps advancing is never given up. Swift shares the second and third;
+  see the iOS entry below.
+- **The Android reconciler can adopt a running upload.** It queried the WorkManager tag `amphora-job`,
+  which nothing writes, so every live job was treated as an orphan and driven down the recover path.
+- **The Android manifest declares what the code uses:** `INTERNET`, `ACCESS_NETWORK_STATE`, and the
+  `dataSync` type on WorkManager's foreground service. Without them a host app would have crashed or
+  been refused the network. Found by lint, which had never been run; CI now runs it. Not yet observed
+  on a device.
+- **The iOS engine has the Android recovery fixes, and can finish an upload.** Nothing ever moved an iOS
+  job out of `FINALIZING`; it now asks the server for its count and completes. Also fixed: a retried or
+  uncreated job that never started again, a pause and resume that could put two writers on one URL, a
+  cancelled caller that orphaned a remote, a Photos job sized by its estimate rather than its copy,
+  launch cleanup that deleted a copy still being made, and a recovery that read a server error as being
+  offline. `LifecycleTests` drives each through the real engine. It runs on macOS in CI, and **not** on iOS
+  or a device.
+- **iOS 15 and 16: an upload interrupted twice completes.** The second resume cut its remainder from the
+  first remainder instead of from the source, sent wrong bytes and failed.
+- **More iOS fixes from review:** a relaunch in the middle of a backoff no longer strands a job whose
+  transfer is still running; pausing no longer spends a retry; copies made by an earlier process are
+  deleted when their job ends; a Photos job with a host fingerprint can be restarted.
+- **iOS 17+: an interrupted upload resumes.** `URLSession` resumes only an upload it created itself, and
+  this library created its own, so an interruption sent the whole file again and the job failed for good.
+  The system now creates the upload. A pause keeps what the system needs to carry on; without that, the
+  rest is streamed from the file while the app runs. **Your tusd must be recent (v2.10.4 is tested, v2.4.0
+  does not work) and run with `-enable-experimental-protocol`.** On this path the server receives the
+  content type and `metadata["filename"]`, and no other metadata. Progress after a resume counts from the
+  start of the file. Tested with an ordinary session on macOS, **not** a background one or a device.
+- **iOS: `allowsConstrainedNetwork` and `allowsExpensiveNetwork` reach every request.** Low Data Mode was
+  refused by the session whatever the job said.
+- **iOS: every request carries the host's token.** The one that sent the bytes did not.
+- **Android: `AmphoraUploader.setTokenProvider`.** Requests carried no credentials, and a host had no way to
+  supply any. Call it from `Application.onCreate`, because the system also starts the process just to upload.
+  A provider that throws or times out is asked again later, until the upload is out of attempts.
+- **An upload whose server lost bytes is deleted there** when it expires, on both ports, and one found so at
+  launch now expires instead of staying in recovery.
+- **Retrying a failed upload deletes the old one from the server**, on both ports, instead of leaving it behind.
+  If the server cannot be reached, or refuses, later launches ask again. The Android database moves to version 2.
+- **Android: an upload refused its foreground service goes on without it**, instead of waiting for a gate that
+  only time opened. Android 12 and later refuse one to an app in the background. A worker that finds its
+  gate shut no longer shows the upload notification, and a job killed just before its last acknowledgement
+  is no longer left without a worker when the network is gone too.
+- **iOS on a nearly full device.** A leftover staged file no longer counts against the job that is about
+  to replace it, and a pre-iOS-17 remainder is deleted as soon as its request ends. A retry whose
+  deadline passed while the app was suspended now runs.
+- **`maxAttempts` now does something**, on both ports. It was stored and never read; every job got 12.
+- **A 401 or 403 is always retried once**, on both ports. Any earlier failure used to use that retry up. Two refusals with no progress between
+  fail the job, whatever else went wrong in between. A request the server accepts clears the first.
+- **Android: a provider that misstates its file's size.** The upload is now created with the size of the
+  copy that is sent.
+- **A copy that was already made survives a relaunch**, on both ports. It was deleted and made again, so an
+  upload failed if the original had gone in the meantime. A copy of the wrong length is not used, and a
+  copy is flushed to disk before the registry relies on it.
+- **Android: a resume racing a pause** could have its worker canceled, leaving the job with nothing queued.
+- **iOS: a resume issued right behind a pause.** It could find the paused task still alive and start
+  nothing, leaving the job in UPLOADING until a relaunch. A backoff that a pause ended no longer cuts the
+  next one short, which could use up a job's retries early.
+- **Android: a lease renewal that fails, on a full disk for example, no longer crashes the host app.**
+- **Android launch recovery survives one bad row,** leaves alone a job the user resumes while it runs,
+  and treats a request that fails while online as a retry rather than as "offline".
+- **Android: pausing and resuming during a slow copy no longer fails the upload.** Both workers copied to
+  one file and the first deleted it on its way out. Also: a pause during launch recovery is kept, a
+  worker that arrives early no longer cuts a backoff short, and losing Wi-Fi while cellular is up no
+  longer reads as being offline.
+- **CI runs again.** Three outside dependencies had been withdrawn: the SDK package `tools`, the
+  `macos-14` runner, and anonymous pulls of MinIO from quay.io.
+
+- **A failed Android upload from an unseekable source can be retried.** Failure deleted the staged copy
+  but the job kept pointing at it, so every retry ended in `SOURCE_GONE`. Swift had the same transition;
+  see the iOS entry below.
+- **Two more ways an Android upload could stick.** A source deleted between attempts left the job in
+  `UPLOADING` with nothing running; it now fails with `SOURCE_GONE`, unless every byte had already
+  landed. A slice cut off by its deadline without landing a byte restarted at once and forever; it now
+  counts as a failed attempt.
+- **Android refuses a source it cannot measure.** Enqueuing a missing file, or a provider that would not
+  state a size, uploaded 0 bytes and reported `COMPLETED`. `enqueue` now throws.
+- **Android launch recovery finishes what it starts.** Jobs killed before their remote existed, jobs whose
+  last byte had landed, and jobs the server had forgotten were each left stuck; a pause during recovery
+  could be undone; a refused `DELETE` was recorded as done; and an error meant `ready()` never returned.
+- **Android commands survive their caller, and workers survive being stopped.** A host scope ending during
+  `enqueue`, a worker stopped while staging or creating, and a cancel during creation each stranded a job
+  or a remote. A slice now renews its lease, and a block raised inside a worker reaches the host.
+- **A fingerprint supplied by the host works on Android.** It failed every upload that used one.
+- **Launch cleanup no longer deletes a copy that is still being made.** On Android the reconciler
+  removed any staged file whose path was not yet in the registry, which is every file being copied.
+- **Android byte progress is coalesced** to one event per second per job plus a final flush (I9).
+
+#### Changed
+
+- **The shared vectors state every effect, in order.** Kotlin now fails on any fixture key it does not
+  assert, and `InvariantsTest` defends I2, I3, I5, I8 and I9. Swift's half is still to do.
+- The wire harness's S3 server is versitygw (Apache-2.0) instead of MinIO (AGPL-3.0). The Swift
+  driver was edited to match and has not been re-run.
 
 ### 2026-09-12
 

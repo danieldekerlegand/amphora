@@ -1,6 +1,6 @@
 # Upload state machine
 
-> **Status:** Draft · **Updated:** 2026-09-03 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
 
 The transfer core is one state machine, specified here once and implemented three times
 (Swift, Kotlin, and — for the web — as a thin adapter over `tus-js-client`). Platform code
@@ -31,7 +31,7 @@ storage before the transition is observable to callers.
 | `COMPLETED` | Terminal, success | no |
 | `FAILED` | Terminal, unrecoverable for this job | no |
 | `CANCELED` | Terminal, caller-initiated; remote resource terminated if reachable | no |
-| `EXPIRED` | Remote upload resource is gone (404/410, or `Upload-Expires` elapsed) | no |
+| `EXPIRED` | Remote upload resource cannot be resumed: gone (404/410, or `Upload-Expires` elapsed), or holding fewer bytes than it had acknowledged | no |
 
 ### Why `PAUSED`, `BLOCKED`, and `RETRY_WAIT` are three states, not one
 
@@ -39,8 +39,11 @@ They differ in **who is allowed to restart them**, which is exactly the distinct
 lost when they are collapsed into a single `paused` flag with a reason string:
 
 - `PAUSED` survives restart and resumes **only** on an explicit `Resume` command.
-- `BLOCKED` resumes automatically the instant its gate reports clear. It must never require
-  user action, and it must never be surfaced as an error.
+- `BLOCKED` resumes automatically when its gate clears. It must never require
+  user action, and it must never be surfaced as an error. A network change is reported to the engine,
+  which looks at once. Nothing reports the other gates opening, so they are looked at again: on Android
+  by a delayed worker every 15 minutes, which outlives the process (30 s and a network constraint for a
+  network gate); on iOS every 60 s while the app runs, and at the next launch.
 - `RETRY_WAIT` resumes automatically at a **deadline**, and its attempt counter feeds the
   transition to `FAILED`.
 
@@ -54,7 +57,7 @@ declares the other's:
 | `STORAGE_LOW` | yes | yes |
 | `POWER_LOW` | yes | yes |
 | `CONCURRENCY_LIMIT` | yes | yes |
-| `FGS_QUOTA_EXHAUSTED` — Android only, see `platform-constraints.md` §2 | yes | — |
+| `FGS_QUOTA_EXHAUSTED` — Android only and no longer written, see `platform-constraints.md` §2 | yes | — |
 | `REMAINDER_STAGING_DENIED` — iOS only, pre-17 background resume needed a staged remainder and the reservation was refused; see `ios-background-transfer.md` §4 | — | yes |
 
 Read from `dev.amphora.model.BlockReason` and `Amphora.BlockReason` on 2026-09-03. A reason one
@@ -99,11 +102,14 @@ Formally, as `(state, event) → state'`:
 | From | Event | To | Side effect |
 |---|---|---|---|
 | — | `Enqueue` | `PENDING` | insert row, assign client `id` |
-| `PENDING` | `Schedule` | `PREPARING` | acquire lease (§4, I8) |
+| `PENDING` | `Schedule` | `PREPARING` | acquire lease (§4, I8), start a runner |
 | `PREPARING` | `SourceResolved` | `CREATING` | persist `fingerprint`, `sizeBytes`, `stagedPath?` |
+| `CREATING` | `SourceResolved` | `CREATING` | persist them again: a process death can mean a second copy, of another size |
 | `PREPARING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation |
-| `PREPARING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
-| `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2) |
+| `PREPARING`, `CREATING` | `SpaceDenied` | `BLOCKED(STORAGE_LOW)` | — |
+| `PENDING`, `PREPARING` | `Blocked(reason)`, `Pause` | `BLOCKED(reason)`, `PAUSED` | abort attempt, keep record |
+| `CREATING` | `RemoteCreated(url, expiresAt)` | `UPLOADING` | **persist `uploadUrl` before any PATCH** (I2). On iOS 17+ the bytes are already following |
+| `CREATING`, `UPLOADING` | `SourceMissing` | `FAILED(SOURCE_GONE)` | release reservation. Raised only while bytes are still owed |
 | `CREATING` | `TransportError(retryable)` | `RETRY_WAIT` | `attemptCount++` |
 | `CREATING` | `TransportError(fatal)` | `FAILED` | release reservation |
 | `UPLOADING` | `OffsetAdvanced(n)` | `UPLOADING` | persist `serverOffset` on ack only |
@@ -112,17 +118,22 @@ Formally, as `(state, event) → state'`:
 | `UPLOADING` | `Blocked(reason)` | `BLOCKED(reason)` | abort attempt, keep record |
 | `UPLOADING` | `Pause` | `PAUSED` | abort attempt, keep record |
 | `UPLOADING` | `Gone(404\|410)` | `EXPIRED` | clear `uploadUrl`, release reservation |
-| `UPLOADING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7 |
+| `UPLOADING`, `RECOVERING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7; tell the host, then `DELETE` the remote |
 | `FINALIZING` | `ServerAck` | `COMPLETED` | release reservation, delete staged copy, `completedAt` |
 | `FINALIZING` | `TransportError(retryable)` | `RETRY_WAIT` | re-`HEAD` on next attempt |
-| `RETRY_WAIT` | `DeadlineReached` | `UPLOADING` | via `HEAD` (I1) |
+| `FINALIZING` | `Blocked(reason)` | `BLOCKED` | the missing acknowledgement cannot be asked for now |
+| `RETRY_WAIT` | `DeadlineReached` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
 | `RETRY_WAIT` | `AttemptsExhausted` | `FAILED` | release reservation |
-| `BLOCKED` | `GateCleared` | `UPLOADING` | via `HEAD` (I1) |
-| `PAUSED` | `Resume` | `UPLOADING` | via `HEAD` (I1) |
-| any non-terminal | `Cancel` | `CANCELED` | `DELETE uploadUrl` (best-effort, §6), release reservation |
-| any non-terminal | `ProcessStart` | `RECOVERING` | §5 |
+| `BLOCKED` | `GateCleared` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
+| `PAUSED` | `Resume` | `UPLOADING` | via `HEAD` (I1); `PREPARING` if no `uploadUrl` yet |
+| `PAUSED`, `BLOCKED` | `RemoteCreated(url, expiresAt)` | unchanged | persist `uploadUrl`: the answer to a creation that was already on the wire |
+| `CANCELED` | `RemoteCreated(url, expiresAt)` | unchanged | persist `uploadUrl`, then `DELETE` it (§6) |
+| any other but `CREATING` | `RemoteCreated(url, expiresAt)` | unchanged | `DELETE url`; nothing will use it |
+| `RECOVERING`, no `uploadUrl` | `Retry` | `PENDING` | start a runner |
+| any non-terminal | `Cancel` | `CANCELED` | release reservation, tell the host, then `DELETE uploadUrl` (best-effort, §6) |
+| any non-terminal but `PAUSED`, `BLOCKED`, `EXPIRED` | `ProcessStart` | `RECOVERING` | §5 |
 | `EXPIRED` | `Retry` | `PENDING` | clear offsets, restart from zero |
-| `FAILED` | `Retry` | `PENDING` | reset `attemptCount` |
+| `FAILED` | `Retry` | `PENDING` | reset `attemptCount`; `DELETE` the old remote, then start |
 
 Every other pair is a no-op that **must be logged, not thrown**. A state machine that crashes
 on an unexpected event is a state machine that loses uploads in the field.
@@ -163,12 +174,12 @@ event enum — where they can disagree, and would force every new gate to touch 
 
 | Class | Examples | Policy |
 |---|---|---|
-| `TRANSIENT` | connection reset, timeout, network switch, 5xx, 429 | retry with backoff; **does not** count toward the fatal threshold if the offset advanced |
-| `AUTH` | 401, 403, expired signature | one silent refresh attempt via the token provider, then `FAILED(AUTH)` |
+| `TRANSIENT` | connection reset, timeout, network switch, 5xx, 429, 423 | retry with backoff; **does not** count toward the fatal threshold if the offset advanced |
+| `AUTH` | 401, 403, expired signature | retried once, asking the token provider again; a second one with no progress between is `FAILED(AUTH)`, whatever else failed in between; until then the row keeps saying `AUTH`. A request the server accepts in full also clears it. Every failure counts toward `maxAttempts`, so the last attempt gets no retry of any kind. Other failures before it do not use that retry up |
 | `PROTOCOL` | 409 offset conflict, 460 checksum mismatch | re-`HEAD`, resume from server truth, count as an attempt |
 | `PROTOCOL_VERSION` | 412 — an unpinned or unsupported `Tus-Resumable` / interop version | `FAILED`. Never an implicit fallback to a non-resumable upload; see `wire-protocol.md` |
 | `FATAL` | 413 too large, 400 malformed | `FAILED` immediately, no retry |
-| `LOCAL` | disk full mid-write; on iOS, a refused remainder-staging reservation | `BLOCKED(STORAGE_LOW)`. Always blocked, never failed — it is a gate, not a defect |
+| `LOCAL` | nothing a running upload meets, on either port: a refused reservation is the event `SpaceDenied` or, for a remainder on iOS, `Blocked(REMAINDER_STAGING_DENIED)` | `BLOCKED(STORAGE_LOW)`, should it ever be raised. Always blocked, never failed — it is a gate, not a defect |
 | `SOURCE_GONE` | the source file or asset no longer resolves | `FAILED(SOURCE_GONE)` — the §2 `PREPARING`+`SourceMissing` row |
 
 The `.http(code)` → class mapping is written **once**, in `HTTPStatus.classify`; it used to be
@@ -194,6 +205,12 @@ These are the assertions the test suite exists to defend.
   sent. Violating this orphans a server-side resource that can never be resumed **or deleted**,
   because tusd has no enumeration endpoint (`persistence-and-recovery.md` §4).
 
+  On iOS 17+ the system creates the upload and sends the file in one request, because it resumes no
+  other kind. The URL arrives in the server's `104` and is written then. If the app is not running at that
+  moment, which for a queued upload may be hours after it was asked for, the row has no URL until the
+  task's final answer. A task stopped before that leaves resume data, and the next attempt carries on with
+  it; one that ends without any (a force-quit may) leaves a remote nobody knows, for the server to expire. The row itself is still durable before the request is made (I3).
+
 - **I3 — No bytes in flight without a durable record.** Corollary of I2.
 
 - **I4 — Terminal states absorb.** The one exception is `CANCELED`, which may carry pending
@@ -211,7 +228,8 @@ These are the assertions the test suite exists to defend.
   peak storage. See [conformance-vectors.md](conformance-vectors.md).
 
 - **I7 — Offsets are monotonic.** A server offset lower than a previously acked one means the
-  resource was recycled underneath us. Treat as `EXPIRED`; never "resume" downward.
+  resource was recycled underneath us. Treat as `EXPIRED`; never "resume" downward. The remote answered, so it
+  still exists, and is deleted.
 
 - **I8 — At most one runner per job, enforced by a durable lease.** A row holds
   `ownerToken` + `leaseExpiresAt`; a runner renews while active. Two concurrent `PATCH`es on
@@ -237,7 +255,8 @@ or `FAILED(SOURCE_GONE)`.
 A job canceled while orphaned still needs its server resource reclaimed. Because `uploadUrl`
 was persisted before the first byte (I2), `DELETE uploadUrl` (tus Termination extension) is
 always issuable. If the device is offline at cancel time, the job moves to `CANCELED` with
-`remoteTerminated = false` and the termination is retried opportunistically on later launches.
+`remoteTerminated = false` and the termination is retried opportunistically on later launches. A remote the
+row no longer names, such as the one a retry gives up, is listed in a table of its own and retried likewise.
 
 Server-side backstop, since tusd will not do this for you: an S3 lifecycle rule with
 `AbortIncompleteMultipartUpload` bounds the cost of terminations that never arrive.
@@ -245,6 +264,18 @@ Server-side backstop, since tusd will not do this for you: an S3 lifecycle rule 
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-round-14-polish`.** §3 gave `LOCAL` for a disk that fills mid-write. Nothing on Android reports
+`LOCAL`: a copy's whole size is reserved before its first byte, and a refusal is the event `SpaceDenied`. A write that
+fails all the same is retried like a lost connection. This entry first said that a refused remainder on iOS is `LOCAL`.
+It has that class as an error, but the engine catches it before the class is read, and blocks. Read: every use of the
+class on each port. **What this pass did not check:** the other classes.
+
+**2026-12-25, gauntlet loop.** §2 had `Cancel` and `OffsetDiverged` delete the remote before anyone was told. Both
+machines did so in that order, and an Android host heard of its canceled upload only once the server had
+answered, which can take as long as the network does. The host is now told first; the shared rows hold the order.
+
+**What this pass did not check:** any row but those two.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §3 was written before either port existed and
 had never been read back against one. Four things it said were not true of the code, and because
@@ -273,3 +304,54 @@ ports already agreed with each other and with the fixture, and this document was
 also did not verify that §2's table is *complete* with respect to `reduce`; every row in it was
 checked to exist, but a transition the code implements and this table omits would not have been
 caught by reading in this direction.
+
+**2026-12-24, gauntlet loop, second pass.** Two rules changed, on both ports. `ProcessStart` was legal
+from every non-terminal state, so a pause that landed just before recovery claimed the job was undone;
+it is now ignored in `PAUSED`, `BLOCKED` and `EXPIRED`, as §5 step 3 always said. And the Kotlin machine
+cleared the lease on every stop. A stopped worker can still be inside a provider's `read()`, so the
+resumed job's worker took the lease and the two shared one staged file. Only the holder gives a lease up
+now (I8). **What this pass did not check:** §§1, 3 and 6.
+
+**2026-12-24, gauntlet loop, items `fix-android-retry-deadline` and
+`fix-android-schedule-starts-nothing`.** Read from `UploadStateMachine.kt` and
+`UploadStateMachine.swift`, and from `UploadLifecycleTest` failing before each Kotlin change.
+
+- **§2 said `DeadlineReached`, `GateCleared` and `Resume` always lead to `UPLOADING`.** A job can
+  reach those rows without a remote: a creation that fails goes to `RETRY_WAIT` with no `uploadUrl`.
+  `UPLOADING` then ignores the `RemoteCreated` that follows, so the server's resource is orphaned
+  (I2). Such a job now goes back to `PREPARING`. The four vectors for these rows did not say whether
+  a remote existed; their `given` now names an `uploadUrl`. No `expect` changed.
+- **§2 said `Schedule` only acquires the lease.** It must also start a runner; on Android nothing did.
+- **The retry budget counts consecutive failures without progress.** §3 says a failure does not count
+  "if the offset advanced", and both ports judged that by `serverOffsetAt >= updatedAt`. Every slice
+  starts with a `HEAD` that stamps `serverOffsetAt`, so on a server that accepts nothing the budget
+  never ran out. `attemptCount` now returns to 0 whenever the server's offset grows, and every retryable
+  failure adds one. An earlier fix the same day stamped `serverOffsetAt` only when the offset moved; it
+  failed uploads whose connection dropped once per slice, and no commit after `462c308` has it.
+
+- **§2 let `SourceMissing` act only in `PREPARING` and `RECOVERING`.** A source deleted between two
+  attempts was ignored, and the job sat in `UPLOADING` with nothing running.
+
+- **§2 had no row for a gate or a pause in `PENDING` or `PREPARING`, for a `RemoteCreated` that arrives after the job
+  moved on, or for `Retry` in `RECOVERING`**, although persistence-and-recovery.md §5 step 4b sends the
+  last. Each was ignored, and each stranded a job or orphaned a remote. 423 joins `TRANSIENT` in §3:
+  tusd answers it while the lock of an aborted `PATCH` lapses.
+
+Both ports implement all of these, and the shared vectors cover them on both. This pass did not re-read §§1, 3, 5 or 6.
+
+**2026-12-24, `fix-gates-never-clear`.** §1 said `BLOCKED` "resumes automatically the instant its gate
+reports clear". Until now only a relaunch looked at a gate, on both ports. §1 now says who looks and how
+often. A staged job was also blocked on low storage after its copy was finished, though it needs no more
+room (iOS 15 and 16 still reserve one for the remainder of a resumed transfer); that gate is gone. Read from both engines, and from tests that fail without each change. JVM and
+Linux evidence only: no device has shown WorkManager running the delayed worker. This pass did not
+re-read §§3 to 6.
+
+**2026-12-25, `fix-ios-native-wire`.** I2 said the URL is always written before the first byte. By the
+operator's decision the system creates iOS 17+ uploads, so I2 now states when it
+is not. No transition changed: the `104` raises the `RemoteCreated` that a creation always did. This pass
+did not re-read the rest of the document.
+
+**2026-12-25, critic round 17.** §2 gave `OffsetDiverged` in `UPLOADING` only, though §5 sends it in
+`RECOVERING`, where both machines ignored it and the job stayed there. Neither deleted the remote, which the
+row then forgot. Two rows in the fixture now cover both,
+and §1 defines `EXPIRED` to include it. **Not checked:** the other rows of §2.

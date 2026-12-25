@@ -54,6 +54,8 @@ than hiding an abandoned path).
 
 ### 1.1 `resume_data` is a write-only table — `loadResumeData` has no caller
 
+> **Resolved 2026-12-25** by `fix-resume-data`: `takeResumeData` reads it once and the engine resumes with it.
+
 | | |
 |---|---|
 | **Where** | `ios/Sources/Amphora/Store/UploadStore.swift:34` (protocol), `Store/SQLiteUploadStore.swift:129` (implementation, plus the `CREATE TABLE resume_data` at `:32`) |

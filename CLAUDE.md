@@ -122,11 +122,11 @@ error: no tests found; create a target in the 'Tests' directory     # exit 1
 That is **not** an empty suite and **not** a broken package. The real command is:
 
 ```sh
-swift run --package-path ios AmphoraPathTests     # 50 passed as of 2026-09-12
+swift run --package-path ios AmphoraPathTests
 ```
 
-which is what `.chief/verify.sh` and the `ios` CI job both invoke: 5 upload-path cases, 39
-state-machine vectors, 3 I6 transport vectors, 3 source-staging vectors. The second executable
+which is what `.chief/verify.sh` and the `ios` CI job both invoke: upload-path and
+lifecycle cases, 75 state-machine vectors, 3 I6 transport vectors, 3 source-staging vectors. The second executable
 target,
 `AmphoraTusdIntegration`, is opt-in and SKIPs unless `TUSD_ENDPOINT` is set.
 
@@ -143,7 +143,7 @@ ios/Tests/               two .executableTarget bundles (see §4)
 android/src/main/kotlin/ Kotlin: state machine, Room registry, governors, WorkManager slices
 packages/react-native/   TurboModule spec and JS control surface
 Tests/Conformance/       vectors.json — ONE file, read by both ports — plus the drift control
-integration/tusd/        the real-wire harness: tusd v2 + MinIO via Docker Compose
+integration/tusd/        the real-wire harness: tusd v2 + S3 via Docker Compose
 .chief/                  the verify gate, its counterfactual test, and tasklist runtime state
 ```
 
@@ -163,7 +163,7 @@ integration/tusd/        the real-wire harness: tusd v2 + MinIO via Docker Compo
 - **One `vectors.json`, no per-platform copy.** A second copy keeps both suites green while they
   describe two different state machines — the exact drift the fixture exists to catch, made
   invisible. `Tests/Conformance/check-single-fixture.sh` gates it from the git index.
-- **The vector counts (40 / 39 / 1 / 3 / 3) live in both ports' test code, not in the fixture.** That is
+- **The vector counts (76 / 75 / 1 / 3 / 3) live in both ports' test code, not in the fixture.** That is
   deliberate: a fixture cannot rewrite its own expectations, and adding a vector requires touching
   both ports. `BUILD SUCCESSFUL` on a task that ran zero vectors is a failure here.
 - **Licence.** Root `LICENSE` (MIT) is authoritative; each *distributable manifest* carries
@@ -269,3 +269,13 @@ CI run ids, not on a local run.
 **What this pass did not check:** §§1, 2, 4, 5, 6 and 7 were not re-read against the tree. `Gradle
 build` still reports `SKIPPED` locally for want of a JDK, so the Android half of that run's evidence
 rests on the CI run id.
+
+**2026-12-24, gauntlet loop.** §3's corollary describes CI's toolchain as Swift 5.10 / Xcode 15.4.
+That was the `macos-14` runner, which GitHub has retired; the `ios` job now runs on `macos-15`, and
+run `51556717488` printed Swift 6.1.2 / Xcode 16.4. The corollary's point stands: it is still not the
+compiler on the authoring machines. §5 said the wire harness uses MinIO; it uses versitygw.
+
+§6's vector counts are `76 / 75 / 1 / 3 / 3`: thirty-six transition rows were added once both ports passed
+them. §4 no longer quotes a total, which moved with every new case.
+
+**What this pass did not check:** §§1, 2, 7 and 8 were not re-read against the tree.

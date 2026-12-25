@@ -8,16 +8,28 @@ public protocol UploadEngine: Actor {
     func awaitReady() async -> ReconcileReport
 
     func enqueue(_ request: UploadRequest) async throws -> String
-    func pause(id: String) async
-    func resume(id: String) async
-    func cancel(id: String) async
-    func retry(id: String) async
+    // These throw when the registry cannot be read or written, as on a full disk. The job is then as it was.
+    func pause(id: String) async throws
+    func resume(id: String) async throws
+    func cancel(id: String) async throws
+    func retry(id: String) async throws
+    func allowMobileData(id: String) async throws
+    func remove(id: String) async throws
 
     /// Feed an event through the machine, persist the new row, run the effects, emit to hosts.
     func dispatch(jobId: String, event: UploadEvent) async
 
     /// Re-check network/storage/power for a blocked job and unblock if the gate has cleared.
     func reevaluateGates(_ job: UploadJob) async
+
+    /// Stop the job's task and wait until it has. `keepingPlace` saves what the system needs to go on.
+    func stopTransfer(id: String, keepingPlace: Bool) async
+
+    /// Whether this process is already preparing or starting the job. Such a job is not a leftover.
+    func isStarting(id: String) async -> Bool
+
+    /// Deletes what is staged for the job, unless it still has a use for it. Says how many files that was.
+    @discardableResult func releaseIfOver(_ jobId: String) async -> Int
 
     /// Cheap existence + fingerprint check. Deliberately not a content hash.
     func sourceIsIntact(_ job: UploadJob) async -> Bool
@@ -26,13 +38,18 @@ public protocol UploadEngine: Actor {
 /// Where session-delegate callbacks land. Kept as a protocol so `BackgroundSessionManager` does
 /// not depend on the engine's concrete type — the delegate must be constructible at launch,
 /// before the rest of the graph exists.
+///
+/// Every report names the task it came from, because a job outlives its tasks: a report from one that
+/// has since been replaced says nothing about the upload now running.
 public protocol UploadEventSink: Sendable {
-    func send(jobId: String, event: UploadEvent)
-    func storeResumeData(jobId: String, data: Data)
-    /// A `104` arrived: iOS and the server agreed on a draft revision and native resumption is
-    /// live for this job. Its absence means the opposite, and matters — see
-    /// docs/reference/wire-protocol.md.
-    func noteNativeResumeSupported(jobId: String)
+    func send(jobId: String, task: Int?, event: UploadEvent)
+    func storeResumeData(jobId: String, task: Int?, data: Data)
+    /// Calls back once everything reported before is dealt with, or after some seconds if that takes long.
+    func afterReports(_ then: @escaping @Sendable () -> Void)
+}
+
+public extension UploadEventSink {
+    func send(jobId: String, event: UploadEvent) { send(jobId: jobId, task: nil, event: event) }
 }
 
 public struct UploadRequest: Sendable {
@@ -50,4 +67,10 @@ public struct UploadRequest: Sendable {
         self.endpoint = endpoint
         self.contentType = contentType
     }
+}
+
+/// tus separates keys with commas and ends them with a space. Refused at `enqueue`, not at every attempt after it.
+public struct InvalidMetadataKey: Error, LocalizedError {
+    public let key: String
+    public var errorDescription: String? { "a metadata key cannot be sent: \"\(key)\"" }
 }

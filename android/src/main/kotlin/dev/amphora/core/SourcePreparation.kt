@@ -5,7 +5,10 @@ import dev.amphora.governor.StorageReservationDenied
 import dev.amphora.model.UploadEvent
 import dev.amphora.model.UploadJob
 import dev.amphora.transport.TusTransport
-import java.io.File
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /**
  * The engine's preparation step, extracted whole so something can drive it.
@@ -32,6 +35,9 @@ object SourcePreparation {
      * Stage if the source demands it, announce the source, then create the remote.
      *
      * @param dispatch every event goes through the machine; this never writes a row itself.
+     * @param stillWanted asked once the source is announced. The host may have paused or canceled the
+     *   job while it was being copied, in which case the announcement was ignored and a remote
+     *   created now would belong to a job that never recorded its staged copy.
      * @param create the remote-creation call, supplied by the engine so a row can observe whether
      *   it happened at all. A refused reservation must never reach it.
      * @return `true` when the remote was created. `false` means the job was blocked and the
@@ -42,15 +48,16 @@ object SourcePreparation {
         sources: SourceResolver,
         storage: StorageGovernor,
         dispatch: suspend (UploadEvent) -> Unit,
+        stillWanted: suspend () -> Boolean = { true },
         create: suspend (UploadJob) -> TusTransport.CreateResult,
     ): Boolean {
-        // A null here means "seekable — stream it", which is the cheap path and the common one.
+        // No copy here means "seekable — stream it", which is the cheap path and the common one.
         // It used to mean something else: any `content://` job that came back null was dispatched
         // straight to SpaceDenied, so a provider that streams with zero copies — the whole point
         // of the decision ladder — was blocked as if the device were full. Run 34677029934 caught
         // it; `stage-02-seekable-source-not-staged` is the row. A genuine refusal is the typed
         // exception below and nothing else.
-        val staged: File? = try {
+        val ready = try {
             sources.stageIfRequired(job, storage)
         } catch (denied: StorageReservationDenied) {
             // The provider cannot be streamed and the OS refused the real reservation. Typed as
@@ -59,10 +66,16 @@ object SourcePreparation {
             return false
         }
 
-        dispatch(UploadEvent.SourceResolved(job.sizeBytes, job.fingerprint, staged?.path))
+        dispatch(UploadEvent.SourceResolved(ready.sizeBytes, job.fingerprint, ready.copy?.path))
+        if (!withContext(NonCancellable) { stillWanted() }) return false
 
-        val created = create(job)
-        dispatch(UploadEvent.RemoteCreated(created.uploadUrl, created.expiresAt))
+        // Once the request is out, only its answer says what the server made. A worker stopped here
+        // waits for it (bounded by the HTTP timeouts) rather than abandon a remote nobody can name.
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            val created = create(job.copy(sizeBytes = ready.sizeBytes))
+            dispatch(UploadEvent.RemoteCreated(created.uploadUrl, created.expiresAt))
+        }
         return true
     }
 }

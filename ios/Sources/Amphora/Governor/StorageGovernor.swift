@@ -49,18 +49,43 @@ public actor StorageGovernor {
     /// Space for a staged copy or a pre-iOS-17 remainder. Returns nil when the device genuinely
     /// cannot host it, which the state machine turns into `.blocked` rather than a failure —
     /// free space is a moving target and this job may well run in ten minutes.
-    public func reserveRemainder(jobId: String, bytes: Int64) throws -> Reservation? {
+    public func reserveRemainder(jobId: String, bytes: Int64, as kind: StagedFile = .remainder) throws -> Reservation? {
+        // What an earlier attempt left is about to be replaced. Counted as used space, it could refuse
+        // the job its own room, and nobody else would ever clear it.
+        let url = try stagedURL(jobId, kind)
+        try? FileManager.default.removeItem(at: url)
         guard bytes + headroom <= availableForImportantUsage() else { return nil }
 
-        let url = try stagingDirectory().appendingPathComponent("\(jobId).part")
         let reservation = Reservation(jobId: jobId, url: url, bytes: bytes, acquiredAt: Date())
         reservations[jobId] = reservation
         return reservation
     }
 
-    public func release(jobId: String) {
-        guard let reservation = reservations.removeValue(forKey: jobId) else { return }
-        try? FileManager.default.removeItem(at: reservation.url)
+    /// Deletes by name, not by what this process remembers reserving: the copy may have been made by an
+    /// earlier one, or written after its reservation was given up.
+    /// Says how many files there were.
+    @discardableResult
+    public func release(jobId: String) -> Int {
+        reservations[jobId] = nil
+        return StagedFile.allCases.filter { kind in
+            guard let url = try? stagedURL(jobId, kind) else { return false }
+            return (try? FileManager.default.removeItem(at: url)) != nil
+        }.count
+    }
+
+    /// The request that needed it is over (I6). The next one starts at another offset and cuts its own.
+    public func releaseRemainder(jobId: String) {
+        if let url = try? stagedURL(jobId, .remainder) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// A job can hold both: a Photos copy, and below iOS 17 the unsent end of that copy. Under one name
+    /// the second would be written over the first while reading it.
+    public enum StagedFile: String, CaseIterable, Sendable {
+        case copy = "part", remainder
+    }
+
+    private func stagedURL(_ jobId: String, _ kind: StagedFile) throws -> URL {
+        try stagingDirectory().appendingPathComponent("\(jobId).\(kind.rawValue)")
     }
 
     /// Copies `[offset, end)` out of the source. Chunked so a low-storage signal mid-write aborts
@@ -128,14 +153,8 @@ public actor StorageGovernor {
     /// `PhotosAssetSource` for why that direction is load-bearing.
     public func exportPhotosAsset(_ localIdentifier: String, jobId: String) async throws -> URL {
         let bytes = try photos.metadata(forLocalIdentifier: localIdentifier).estimatedSizeBytes
-        let reservation: Reservation
-        if let existing = reservations[jobId] {
-            reservation = existing
-        } else {
-            guard let acquired = try reserveRemainder(jobId: jobId, bytes: bytes) else {
-                throw StorageError.stagingDenied
-            }
-            reservation = acquired
+        guard let reservation = try reserveRemainder(jobId: jobId, bytes: bytes, as: .copy) else {
+            throw StorageError.stagingDenied
         }
 
         try? FileManager.default.removeItem(at: reservation.url)
@@ -148,17 +167,9 @@ public actor StorageGovernor {
         }
     }
 
-    /// Reclaim staged files with no owning job row. Crash-path cleanup for state-machine I5;
-    /// called by the reconciler, which is the only component that knows which rows are live.
-    public func collectOrphans(liveStagedPaths: Set<String>) throws -> Int {
-        let dir = try stagingDirectory()
-        let contents = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-        var removed = 0
-        for url in contents where !liveStagedPaths.contains(url.path) {
-            try? FileManager.default.removeItem(at: url)
-            removed += 1
-        }
-        return removed
+    /// Everything in the staging directory.
+    public func stagedFiles() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: stagingDirectory(), includingPropertiesForKeys: nil)
     }
 
     public struct Reservation: Sendable {
