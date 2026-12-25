@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T08:44:51+00:00",
+  "updated": "2026-12-25T08:47:55+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -634,11 +634,20 @@
     {
       "id": "host-app-wow",
       "title": "Host app UI gauntlet until the judge is wowed",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
       "source": "owner request 2026-12-23",
       "target": 9,
-      "wave": 6
+      "wave": 6,
+      "rounds": [
+        {
+          "at": "2026-12-25T08:47:55+00:00",
+          "score": 6,
+          "blockers": 2,
+          "majors": 7,
+          "note": "Judge 1, Android only (0f806d7): queue 7, live 6, details 8, new 6, empty 8. The summary contradicts its own rows; the switch, the server field and the failed row need work."
+        }
+      ]
     },
     {
       "wave": 7,
@@ -2364,6 +2373,14 @@
           "note": "Critic round 25 (0f806d7): right by reading, but no test fails without it"
         }
       ]
+    },
+    {
+      "wave": 4,
+      "id": "change-policy-in-flight",
+      "title": "Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one",
+      "status": "todo",
+      "category": "feature",
+      "source": "Design judge 1 of the example app"
     }
   ],
   "loops": [

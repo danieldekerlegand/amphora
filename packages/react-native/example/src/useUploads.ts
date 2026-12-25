@@ -34,7 +34,10 @@ export function useUploads(): Uploads {
   const [now, setNow] = useState(Date.now());
   const last = useRef<Record<string, { at: number; bytes: number }>>({});
 
-  const failed = useCallback((error: Error) => setProblem(error.message), []);
+  const failed = useCallback((error: Error) => {
+    console.warn(error);
+    setProblem('That did not work. Try again in a moment.');
+  }, []);
 
   useEffect(() => {
     const look = () => {
@@ -70,6 +73,6 @@ export function useUploads(): Uploads {
     return () => { unsubscribe(); clearInterval(timer); state.remove(); };
   }, [failed]);
 
-  const run = useCallback((command: Command, id: string) => { commands[command](id).catch(failed); }, [failed]);
+  const run = useCallback((command: Command, id: string) => { commands[command](id).then(() => setProblem(null), failed); }, [failed]);
   return { jobs, conditions, report, speeds, heard, problem, now, run };
 }

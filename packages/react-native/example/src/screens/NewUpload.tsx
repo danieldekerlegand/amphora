@@ -1,19 +1,30 @@
 import React, { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
-import { enqueue } from '@amphora/react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { enqueue, type Conditions } from '@amphora/react-native';
 import type { Picked } from '../pick';
 import { fileIcon } from '../ui/Icon';
-import { Button, Card, Label, Line, Ring } from '../ui/parts';
+import { Button, Card, Label, Line, Ring, SmallButton, Toggle } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { space, type, useTheme } from '../ui/theme';
 import { size } from '../ui/words';
 
-export function NewUpload({ file, server, onServer, onClose }: { file: Picked; server: string; onServer: (address: string) => void; onClose: () => void }) {
+/** Who that is, for a person. The address itself is under it. */
+function serverName(address: string): string {
+  const host = /^https?:\/\/([^\s/:]+)/.exec(address)?.[1] ?? address;
+  return ['10.0.2.2', 'localhost', '127.0.0.1'].includes(host) ? 'Your own computer' : host;
+}
+
+export function NewUpload({ file, server, network, onServer, onClose }: {
+  file: Picked; server: string; network?: Conditions['network']; onServer: (address: string) => void; onClose: () => void;
+}) {
   const theme = useTheme();
   const [wifiOnly, setWifiOnly] = useState(true);
   const [charging, setCharging] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const waits = network === 'UNAVAILABLE' ? 'You are offline. It starts by itself when you are back.'
+    : wifiOnly && (network === 'METERED' || network === 'LOW_DATA') ? 'You are on mobile data now. It starts by itself on Wi-Fi.' : null;
   const valid = /^https?:\/\/[^\s/]+/.test(server);
   const start = () => {
     setBusy(true);
@@ -37,37 +48,58 @@ export function NewUpload({ file, server, onServer, onClose }: { file: Picked; s
         <View style={styles.group}>
           <Card>
             <Choice title="Only on Wi-Fi" detail="Saves your mobile data" value={wifiOnly} onChange={setWifiOnly} />
-            {Platform.OS !== 'ios' && <><Line inset={space.l} /><Choice title="Only while charging" detail="For very big files" value={charging} onChange={setCharging} /></>}
+            {Platform.OS !== 'ios' && <><Line inset={space.l} /><Choice title="Only while charging" detail="Saves your battery" value={charging} onChange={setCharging} /></>}
           </Card>
+          {waits && <Label kind="small" color="wait" style={styles.indent}>{waits}</Label>}
         </View>
         <View style={styles.group}>
-          <Label kind="smallStrong" color="quiet" style={styles.indent}>Server</Label>
+          <Label kind="smallStrong" color="quiet" style={styles.indent}>Sending to</Label>
           <Card>
-            <TextInput value={server} onChangeText={onServer} accessibilityLabel="Server address" placeholder="https://example.com/files/"
+            {!editing && valid ? (
+              <View style={styles.choice}>
+                <View style={styles.words}>
+                  <Label kind="strong" numberOfLines={1}>{serverName(server)}</Label>
+                  <Label kind="small" color="quiet" numberOfLines={1} ellipsizeMode="middle">{server}</Label>
+                </View>
+                <SmallButton label="Change" name="Change the server" onPress={() => setEditing(true)} />
+              </View>
+            ) : <TextInput autoFocus={editing} onEndEditing={() => setEditing(false)} value={server} onChangeText={onServer} accessibilityLabel="Server address" placeholder="https://example.com/files/"
               placeholderTextColor={theme.quiet} selectionColor={theme.accent} autoCapitalize="none" autoCorrect={false} keyboardType="url"
-              style={[type.body, styles.input, { color: theme.text }]} />
+              style={[type.body, styles.input, { color: theme.text }]} />}
           </Card>
-          <Label kind="small" color={valid ? 'quiet' : 'bad'} style={styles.indent}>
-            {valid ? 'Where your files go. It has to speak the resumable upload protocol.' : 'Start with https:// and the name of the server.'}
-          </Label>
+          {(editing || !valid) && (
+            <Label kind="small" color={valid ? 'quiet' : 'bad'} style={styles.indent}>
+              {valid ? 'The address of a tus server.' : 'Start with https:// and the name of the server.'}
+            </Label>
+          )}
         </View>
         {problem && <Label color="bad" style={styles.indent}>{problem}</Label>}
       </ScrollView>
-      <View style={styles.bottom}><Button label="Upload" onPress={start} disabled={!valid || busy} /></View>
+      <View style={styles.bottom}><Button label={waits && network !== 'UNAVAILABLE' ? 'Upload on Wi-Fi' : 'Upload'} onPress={start} disabled={!valid || busy} /></View>
     </Sheet>
   );
 }
 
 function Choice({ title, detail, value, onChange }: { title: string; detail: string; value: boolean; onChange: (on: boolean) => void }) {
   const theme = useTheme();
-  return (
-    <View style={styles.choice}>
-      <View style={styles.words}>
-        <Label kind="strong">{title}</Label>
-        <Label kind="small" color="quiet">{detail}</Label>
-      </View>
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={title} trackColor={{ true: theme.accent, false: theme.line }} thumbColor="#FFFFFF" />
+  const words = (
+    <View style={styles.words}>
+      <Label kind="strong">{title}</Label>
+      <Label kind="small" color="quiet">{detail}</Label>
     </View>
+  );
+  if (Platform.OS === 'ios') return (
+    <View style={styles.choice}>
+      {words}
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={title} trackColor={{ true: theme.accent }} />
+    </View>
+  );
+  return (
+    <Pressable style={styles.choice} onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: value }}
+      accessibilityLabel={`${title}, ${detail}`}>
+      {words}
+      <Toggle value={value} />
+    </Pressable>
   );
 }
 

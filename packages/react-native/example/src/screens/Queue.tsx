@@ -4,25 +4,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { UploadJob } from '@amphora/react-native';
 import type { Uploads } from '../useUploads';
 import { fileIcon, Icon, type IconName } from '../ui/Icon';
-import { Button, Card, Label, Line, Ring, RoundButton } from '../ui/parts';
+import { Button, Card, Label, Line, Ring, RoundButton, SmallButton } from '../ui/parts';
 import { space, useTheme } from '../ui/theme';
 import { Vessel } from '../ui/Vessel';
-import { fraction, nameOf, networkWords, percent, size, tell, timeLeft, type Group } from '../ui/words';
+import { fraction, isRenewed, nameOf, networkWords, overview, percent, size, tell, timeLeft, type Group } from '../ui/words';
 
-const groups: [Group, string][] = [['attention', 'Needs you'], ['moving', 'Uploading'], ['waiting', 'Waiting'], ['finished', 'Finished']];
+const groups: [Group, string][] = [
+  ['attention', 'Needs you'], ['moving', 'Uploading'], ['waiting', 'Waiting'], ['paused', 'Paused'], ['finished', 'Recent'],
+];
 const mainLabel = { pause: 'Pause', resume: 'Resume', retry: 'Try again' };
 const mainIcon = { pause: 'pause', resume: 'play', retry: 'retry' } as const;
 
-export function Queue({ uploads, onOpen, onAdd }: { uploads: Uploads; onOpen: (id: string) => void; onAdd: () => void }) {
+export function Queue({ uploads, onOpen, onAdd, onRenew }: {
+  uploads: Uploads; onOpen: (id: string) => void; onAdd: () => void; onRenew: (job: UploadJob) => void;
+}) {
   const theme = useTheme();
   const edge = useSafeAreaInsets();
   const { jobs, now } = uploads;
-  const inGroup = (group: Group) => (jobs ?? []).filter((job) => tell(job, now).group === group);
+  const groupOf = (job: UploadJob) => {
+    const { group } = tell(job, now);
+    return group === 'attention' && isRenewed(job, jobs!) ? 'finished' : group;
+  };
+  const inGroup = (group: Group) => (jobs ?? []).filter((job) => groupOf(job) === group);
   return (
     <View style={[styles.fill, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: edge.top + space.l, paddingBottom: edge.bottom + 108 }]}>
         <Label kind="title" accessibilityRole="header">Uploads</Label>
         {uploads.problem && <Label color="bad">{uploads.problem}</Label>}
+        {jobs === null && !uploads.problem && <Loading />}
         {jobs !== null && jobs.length === 0 && <Empty />}
         {jobs !== null && <Summary jobs={jobs} uploads={uploads} />}
         {groups.map(([group, title]) => {
@@ -34,7 +43,7 @@ export function Queue({ uploads, onOpen, onAdd }: { uploads: Uploads; onOpen: (i
                 {members.map((job, index) => (
                   <View key={job.id}>
                     {index > 0 && <Line inset={76} />}
-                    <Row job={job} uploads={uploads} onOpen={() => onOpen(job.id)} />
+                    <Row job={job} uploads={uploads} onOpen={() => onOpen(job.id)} onRenew={onRenew} />
                   </View>
                 ))}
               </Card>
@@ -52,31 +61,28 @@ export function Queue({ uploads, onOpen, onAdd }: { uploads: Uploads; onOpen: (i
 function Summary({ jobs, uploads }: { jobs: UploadJob[]; uploads: Uploads }) {
   const theme = useTheme();
   const { conditions, speeds, now } = uploads;
-  const told = jobs.map((job) => ({ job, ...tell(job, now) }));
-  const moving = told.filter(({ group }) => group === 'moving').map(({ job }) => job);
-  const waiting = told.filter(({ group }) => group === 'waiting').length;
-  const left = moving.reduce((sum, job) => sum + job.sizeBytes - job.bytesTransferred, 0);
-  const speed = moving.reduce((sum, job) => sum + (speeds[job.id] ?? 0), 0);
-  const headline = moving.length > 0 ? `${size(left)} to go`
-    : waiting > 0 ? `${waiting} waiting` : jobs.length > 0 ? 'All done' : null;
-  const detail = moving.length === 0 ? (waiting > 0 ? 'Nothing is moving right now' : 'Everything has arrived')
-    : speed > 0 ? `${capital(timeLeft(left / speed))}, at ${size(speed)} a second` : 'Starting';
+  const all = overview(jobs, speeds, now);
+  const blockedBy = (...reasons: UploadJob['blockReason'][]) => jobs.some((job) => job.state === 'BLOCKED' && reasons.includes(job.blockReason));
   return (
     <Card>
-      {headline && (
-        <View style={styles.summary}>
-          <Label kind="number">{headline}</Label>
-          {detail && <Label kind="body" color="quiet">{detail}</Label>}
+      {all && (
+        <View style={styles.summary} accessible accessibilityLabel={[all.headline, all.detail, all.rest].filter(Boolean).join(', ')}>
+          <View style={styles.words}>
+            <Label kind="number">{all.headline}</Label>
+            <Label kind="body" color="quiet">{all.detail}</Label>
+            {all.rest && <Label kind="small" color="quiet">{all.rest}</Label>}
+          </View>
+          <Vessel share={all.share} tone={all.tone} theme={theme} height={92} />
         </View>
       )}
       {conditions && (
         <>
-          {headline && <Line />}
+          {all && <Line />}
           <View style={styles.conditions}>
             <Fact icon={({ UNMETERED: 'wifi', METERED: 'cell', LOW_DATA: 'cell', UNAVAILABLE: 'offline' } as const)[conditions.network]}
-              text={networkWords[conditions.network]} />
+              text={networkWords[conditions.network]} inTheWay={blockedBy('NETWORK_UNAVAILABLE', 'NETWORK_DISALLOWED')} />
             <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: theme.line }} />
-            <Fact icon="disk" text={`${size(conditions.freeBytes)} free`} />
+            <Fact icon="disk" text={`${size(conditions.freeBytes)} free`} inTheWay={blockedBy('STORAGE_LOW', 'REMAINDER_STAGING_DENIED')} />
           </View>
         </>
       )}
@@ -84,38 +90,64 @@ function Summary({ jobs, uploads }: { jobs: UploadJob[]; uploads: Uploads }) {
   );
 }
 
-function Fact({ icon, text }: { icon: IconName; text: string }) {
+/** `inTheWay` when an upload is waiting for it. */
+function Fact({ icon, text, inTheWay }: { icon: IconName; text: string; inTheWay: boolean }) {
+  const theme = useTheme();
   return (
     <View style={styles.fact}>
-      <Icon name={icon} color={useTheme().quiet} size={20} />
-      <Label kind="smallStrong">{text}</Label>
+      <Icon name={icon} color={inTheWay ? theme.wait : theme.quiet} size={20} />
+      <Label kind="smallStrong" color={inTheWay ? 'wait' : 'text'}>{text}</Label>
     </View>
   );
 }
 
-function Row({ job, uploads, onOpen }: { job: UploadJob; uploads: Uploads; onOpen: () => void }) {
+function Row({ job, uploads, onOpen, onRenew }: { job: UploadJob; uploads: Uploads; onOpen: () => void; onRenew: (job: UploadJob) => void }) {
   const theme = useTheme();
-  const { short, group, tone, main } = tell(job, uploads.now);
+  const { short, group, tone, main, renew } = tell(job, uploads.now);
   const speed = uploads.speeds[job.id];
   const uploading = job.state === 'UPLOADING';
-  const detail = uploading
-    ? `${percent(job)}% of ${size(job.sizeBytes)}${speed ? ` · ${timeLeft((job.sizeBytes - job.bytesTransferred) / speed)}` : ''}`
-    : group === 'finished' ? size(job.sizeBytes) : null;
-  const words = uploading ? detail : [short, detail].filter(Boolean).join(' · ');
+  const started = `${percent(job)}% of ${size(job.sizeBytes)}`;
+  const reason = uploading ? null : short;
+  const detail = uploading ? `${started}${speed ? ` · ${timeLeft((job.sizeBytes - job.bytesTransferred) / speed)}` : ''}`
+    : group === 'finished' ? size(job.sizeBytes) : group === 'waiting' || group === 'paused' ? `${percent(job)}%` : null;
+  const name = nameOf(job);
+  const icon = group === 'attention' ? 'alert' : job.state === 'COMPLETED' ? 'check' : job.state === 'CANCELED' ? 'canceled' : fileIcon(job.contentType);
   return (
     <View style={styles.row}>
       <Pressable style={({ pressed }) => [styles.open, { opacity: pressed ? 0.6 : 1 }]} onPress={onOpen}
-        accessibilityRole="button" accessibilityLabel={`${nameOf(job)}, ${uploading ? 'uploading, ' : ''}${words}`}>
-        <Ring share={group === 'finished' || group === 'attention' ? null : fraction(job)} tone={tone}
-          icon={group === 'attention' ? 'alert' : job.state === 'COMPLETED' ? 'check' : fileIcon(job.contentType)} />
+        accessibilityRole="button" accessibilityLabel={[name, uploading && 'uploading', reason, detail].filter(Boolean).join(', ')}>
+        <Ring share={group === 'finished' || group === 'attention' ? null : fraction(job)} tone={tone} icon={icon} />
         <View style={styles.words}>
-          <Label kind="strong" numberOfLines={1} ellipsizeMode="middle">{nameOf(job)}</Label>
-          <Label kind="small" color={group === 'attention' || group === 'waiting' ? tone : 'quiet'}>{words}</Label>
+          <Label kind="strong" numberOfLines={1} ellipsizeMode="middle">{name}</Label>
+          <Label kind="small" color="quiet">
+            {reason && <Label kind="small" color={group === 'attention' || group === 'waiting' ? tone : 'quiet'}>{reason}</Label>}
+            {reason && detail && ' · '}{detail}
+          </Label>
         </View>
       </Pressable>
-      {main && job.errorClass !== 'SOURCE_GONE'
-        ? <RoundButton icon={mainIcon[main]} label={`${mainLabel[main]} ${nameOf(job)}`} onPress={() => uploads.run(main, job.id)} />
-        : <Icon name="more" color={theme.quiet} size={18} />}
+      {main ? <RoundButton icon={mainIcon[main]} label={`${mainLabel[main]} ${name}`} onPress={() => uploads.run(main, job.id)} />
+        : renew && !isRenewed(job, uploads.jobs ?? [])
+          ? <SmallButton label={renew === 'choose' ? 'Choose' : 'Again'} name={renew === 'choose' ? `Choose ${name} again` : `Upload ${name} again`} onPress={() => onRenew(job)} />
+          : <Icon name="more" color={theme.quiet} size={18} />}
+    </View>
+  );
+}
+
+/** The registry answers within a moment. This keeps the page from jumping when it does. */
+function Loading() {
+  const theme = useTheme();
+  const bar = (width: number, height: number) => <View style={{ width, height, borderRadius: height / 2, backgroundColor: theme.sunken }} />;
+  return (
+    <View accessible accessibilityLabel="Looking for your uploads" style={styles.loading}>
+      <Card><View style={styles.ghost}>{bar(150, 26)}{bar(210, 16)}</View></Card>
+      <Card>
+        {[190, 160, 200].map((width, index) => (
+          <View key={width}>
+            {index > 0 && <Line inset={76} />}
+            <View style={styles.open}>{bar(48, 48)}<View style={styles.ghostWords}>{bar(width, 16)}{bar(width - 60, 12)}</View></View>
+          </View>
+        ))}
+      </Card>
     </View>
   );
 }
@@ -130,14 +162,15 @@ function Empty() {
   );
 }
 
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingHorizontal: space.l, gap: space.l },
   group: { gap: space.s, marginTop: space.s },
   groupTitle: { marginLeft: space.l },
-  summary: { padding: space.l + space.xs, gap: space.xs },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: space.l, padding: space.l + space.xs },
+  loading: { gap: space.l },
+  ghost: { padding: space.l + space.xs, gap: space.m },
+  ghostWords: { gap: space.s },
   conditions: { flexDirection: 'row' },
   fact: { flex: 1, flexDirection: 'row', gap: space.s, alignItems: 'center', justifyContent: 'center', padding: space.m },
   row: { flexDirection: 'row', alignItems: 'center', paddingRight: space.l, gap: space.s },

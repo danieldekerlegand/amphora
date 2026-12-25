@@ -6,8 +6,10 @@ const body = 'M45 12H75Q79 12 79 16Q79 21 73 22C71 38 72 50 79 57C99 67 107 83 1
 const handles = 'M48 29C28 24 17 42 26 66M72 29C92 24 103 42 94 66';
 const top = 52;
 const bottom = 185;
+const stopper = 'M48 11V6Q48 3 51 3H69Q72 3 72 6V11Z';
+const crack = 'M69 58L58 80L71 98L55 121L64 140';
 
-/** The library's own jar, as full as the upload is. */
+/** The library's own jar, as full as the upload is, closed once all of it has arrived, and cracked if it failed. */
 export function Vessel({ share, tone, theme, height }: { share: number; tone: Tone; theme: Theme; height: number }) {
   const color = theme[tone];
   const level = share >= 1 ? 12 : bottom - share * (bottom - top);
@@ -22,7 +24,14 @@ export function Vessel({ share, tone, theme, height }: { share: number; tone: To
           {share < 1 && <Path d={`M0 ${level + 0.5}V${level - 3}Q30 ${level - 9} 60 ${level - 3}T120 ${level - 3}V${level + 0.5}Z`} fill={color} />}
         </G>
       )}
+      {tone === 'bad' && <Path d={crack} stroke={color} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />}
       <Path d={body} stroke={color} strokeWidth={3.5} strokeLinejoin="round" fill="none" />
+      {share >= 1 && (
+        <>
+          <Path d={stopper} fill={color} />
+          <Path d="M46 14.5H74M44 106L55 117L77 93" stroke={theme.card} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </>
+      )}
     </Svg>
   );
 }

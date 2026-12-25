@@ -29,8 +29,9 @@ if [[ -n "${SHOTS:-}" ]]; then
   xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
   for scheme in light dark; do
     xcrun simctl ui booted appearance "$scheme"
-    for screen in live queue details new empty; do
-      if [[ $screen == live ]]; then extra=(); else extra=(-demo "$screen"); fi
+    for screen in live queue long details waiting failed done new loading empty; do
+      if [[ $screen == live ]]; then extra=(); net=wifi; else extra=(-demo "$screen"); net=lte; fi
+      xcrun simctl status_bar booted override --dataNetwork "$net" --cellularMode active --cellularBars 4
       xcrun simctl launch --terminate-running-process booted $app ${extra[@]+"${extra[@]}"} >/dev/null
       sleep 6
       xcrun simctl io booted screenshot "$SHOTS/ios-$screen-$scheme.png"

@@ -44,10 +44,33 @@ export function Ring({ share, tone, icon }: { share: number | null; tone: Tone; 
 export function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => [styles.round, { backgroundColor: theme.sunken, opacity: pressed ? 0.6 : 1 }]}>
       <Icon name={icon} color={theme.text} size={20} />
     </Pressable>
+  );
+}
+
+/** For a row, where the word matters more than its size. */
+export function SmallButton({ label, name, onPress }: { label: string; name: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} hitSlop={6}
+      style={({ pressed }) => [styles.small, { backgroundColor: theme.sunken, opacity: pressed ? 0.6 : 1 }]}>
+      <Label kind="smallStrong">{label}</Label>
+    </Pressable>
+  );
+}
+
+/** Android's own switch, as React Native draws it, can hardly be seen when it is off. */
+export function Toggle({ value }: { value: boolean }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.track, value ? { backgroundColor: theme.accent, borderColor: theme.accent } : { backgroundColor: theme.sunken, borderColor: theme.quiet }]}>
+      <View style={value ? [styles.thumbOn, { backgroundColor: theme.onAccent }] : [styles.thumbOff, { backgroundColor: theme.quiet }]}>
+        {value && <Icon name="check" color={theme.accent} size={16} />}
+      </View>
+    </View>
   );
 }
 
@@ -70,7 +93,11 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.l, overflow: 'hidden' },
   ring: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   disc: { borderRadius: radius.full },
-  round: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 48, height: 48, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  small: { minHeight: 40, borderRadius: radius.full, paddingHorizontal: space.l, alignItems: 'center', justifyContent: 'center' },
+  track: { width: 52, height: 32, borderRadius: radius.full, borderWidth: 2, justifyContent: 'center' },
+  thumbOn: { width: 24, height: 24, borderRadius: radius.full, marginLeft: 22, alignItems: 'center', justifyContent: 'center' },
+  thumbOff: { width: 16, height: 16, borderRadius: radius.full, marginLeft: 6 },
   button: {
     minHeight: 52, borderRadius: radius.full, paddingHorizontal: space.xl, paddingVertical: space.m,
     flexDirection: 'row', gap: space.s, alignItems: 'center', justifyContent: 'center',

@@ -6,7 +6,7 @@ import type { Uploads } from './useUploads';
  * Made-up uploads, to look at the screens with. Only the `demo` launch property leads here, and nothing it
  * shows says anything about what the library does.
  */
-export function useDemo(): Uploads {
+export function useDemo(screen: string): Uploads {
   const [now] = useState(Date.now);
   const minutes = 60_000;
   const jobs = ([
@@ -25,8 +25,17 @@ export function useDemo(): Uploads {
     }),
   );
   const story: [UploadJob['state'], number][] = [['PREPARING', 9], ['UPLOADING', 9], ['RETRY_WAIT', 5], ['UPLOADING', 4.6]];
+  if (screen === 'long') {
+    const named = (job: UploadJob, filename: string): UploadJob => ({ ...job, metadata: { filename } });
+    jobs[0] = named(jobs[0], 'Interview with the lighthouse keeper and her daughter, second afternoon, camera B, take 3, uncut.mov');
+    jobs[1] = { ...jobs[1], state: 'RETRY_WAIT', nextAttemptAt: now + 24_000 };
+    jobs[2] = { ...jobs[2], blockReason: 'STORAGE_LOW' };
+    jobs[3] = { ...jobs[3], state: 'BLOCKED', blockReason: 'POWER_LOW' };
+    jobs[4] = { ...jobs[4], errorClass: 'AUTH', bytesTransferred: 5_100_000 };
+    jobs[6] = { ...jobs[6], state: 'CANCELED', completedAt: null };
+  }
   return {
-    jobs, now, problem: null, report: null, conditions: { network: 'METERED', freeBytes: 41_300_000_000 },
+    jobs: screen === 'empty' ? [] : screen === 'loading' ? null : jobs, now, problem: null, report: null, conditions: screen === 'loading' ? null : { network: 'METERED', freeBytes: screen === 'long' ? 212_000_000 : 41_300_000_000 },
     speeds: { 0: 5_900_000, 1: 3_100_000 },
     heard: story.map(([state, age]) => ({ at: now - age * minutes, event: { type: 'stateChanged', job: { ...jobs[0], state, nextAttemptAt: null } } })),
     run: () => undefined,

@@ -25,14 +25,14 @@ check_server
 if [[ -n "${SHOTS:-}" ]]; then
   mkdir -p "$SHOTS"
   adb shell settings put global sysui_demo_allowed 1
-  for command in 'clock -e hhmm 0941' 'notifications -e visible false' 'battery -e level 100 -e plugged false' \
-    'network -e wifi show -e level 4 -e fully true'; do
+  for command in 'clock -e hhmm 0941' 'notifications -e visible false' 'battery -e level 100 -e plugged false'; do
     adb shell "am broadcast -a com.android.systemui.demo -e command $command" >/dev/null
   done
   for scheme in light dark; do
     adb shell cmd uimode night "$([[ $scheme == dark ]] && echo yes || echo no)" >/dev/null
-    for screen in live queue details new empty; do
-      if [[ $screen == live ]]; then extra=(); else extra=(--es demo "$screen"); fi
+    for screen in live queue long details waiting failed done new loading empty; do
+      if [[ $screen == live ]]; then extra=(); net='wifi show -e mobile hide'; else extra=(--es demo "$screen"); net='wifi hide -e mobile show -e datatype lte'; fi
+      adb shell "am broadcast -a com.android.systemui.demo -e command network -e $net -e level 4 -e fully true" >/dev/null
       adb shell am start -S -W -n "$app/.MainActivity" "${extra[@]}" >/dev/null
       sleep 6
       adb exec-out screencap -p >"$SHOTS/android-$screen-$scheme.png"
