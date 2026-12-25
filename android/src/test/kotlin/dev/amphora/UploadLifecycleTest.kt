@@ -280,7 +280,7 @@ class UploadLifecycleTest {
         val uploader = AmphoraUploader.get(context)
         uploader.ready()
         val heard = CopyOnWriteArrayList<UploadState>()
-        AmphoraGraph.of(context).listener = object : EventEmitter {
+        AmphoraGraph.of(context).listeners += object : EventEmitter {
             override fun stateChanged(job: UploadJob) { heard += job.state }
             override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
             override fun flush(jobId: String) = Unit
@@ -473,7 +473,7 @@ class UploadLifecycleTest {
         server.failPatchesWith += 400
         var unfinished = 0
         // Told of FAILED from inside the worker, which cannot return until this does.
-        AmphoraGraph.of(context).listener = object : EventEmitter {
+        AmphoraGraph.of(context).listeners += object : EventEmitter {
             override fun stateChanged(job: UploadJob) {
                 if (job.state != UploadState.FAILED) return
                 runBlocking { uploader.retry(job.id) }

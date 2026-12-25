@@ -25,24 +25,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * The process-wide object graph shared by the public API and WorkManager workers.
  *
  * # Concurrency model
  *
- * Four kinds of caller run at once: the host, on any thread, the main one included; one worker per job, on
- * WorkManager's dispatcher; [scope], which recovers jobs at launch, deletes remotes left behind and then
- * watches the network; and the system, which calls the network callback on a thread of its own.
+ * Five kinds of caller run at once: the host, on any thread, the main one included; one worker per job, on
+ * WorkManager's dispatcher; OkHttp's threads, which write the request and report its progress; [scope], which
+ * recovers jobs at launch and then both deletes remotes left behind and watches the network; and the system,
+ * which calls the network callback on a thread of its own.
  *
  * What each job's state rests on, in this order:
  *
  * 1. **The row in Room is the only state.** Nothing about a job is kept in memory between two events, because
  *    the process can end between them.
  * 2. **One mutex in the engine covers reading the row, reducing the event and writing the row**, for all jobs.
- *    Effects run after it is released, since some take as long as the network does. Those that queue or cancel
- *    a worker take it again and look at the row first: a later event may have overtaken them. A transition and
- *    its effects are not cancelable, so a caller that goes away leaves no half of one.
+ *    Effects run after it is released, since some take as long as the network does, and a later event may
+ *    overtake them. `CancelWorker` and `ScheduleRetry` therefore take it again and look at the row first.
+ *    `EnqueueWorker` does not: a worker too many finds a job that is not its to move, and stops. A transition
+ *    and its effects are not cancelable, so a caller that goes away leaves no half of one.
+ *    Four writes go past the mutex. Inserting a job, whose id nobody has yet. The lease, in statements of its
+ *    own, which `UploadDao.update` reads again so as not to undo them. `remoteTerminated` at launch, for a
+ *    canceled job, which no event moves. And the leases of dead processes, which nobody holds.
  * 3. **A lease in the row, taken by one SQL statement, admits one worker per job** (I8). It is renewed until
  *    the worker is really out, which can be later than when it was canceled. The mutex does not do this: it is
  *    never held while bytes move.
@@ -54,15 +60,18 @@ import okhttp3.OkHttpClient
  * | State | Written by | Protected by |
  * |---|---|---|
  * | `instance` | first caller | `@Volatile`, and written under the companion's monitor |
- * | `tokenProvider`, `listener` | host | `@Volatile` |
+ * | `tokenProvider` | host | `@Volatile` |
+ * | `listeners` | host | `CopyOnWriteArraySet` |
  * | `readySignal`, `registryRead` in the engine | [scope] | `CompletableDeferred` |
- * | `status` in `NetworkGovernor` | network callback | `MutableStateFlow` |
- * | what `CoalescingEmitter` holds back | workers, any dispatcher of an event | its own monitor, held while the listener runs |
+ * | `status` in `NetworkGovernor` | network callback, and whoever built the graph, before there is one | `MutableStateFlow` |
+ * | what `CoalescingEmitter` holds back | OkHttp's threads, any dispatcher of an event | its own monitor, held while the listeners run |
+ * | which event of a job was told last, in the engine | any dispatcher of an event | a monitor, held as above |
  * | `bytesWritten` in a request body | OkHttp's thread | `@Volatile`, one writer |
- * | files in the staging directory | the job's worker; anyone who ends the job | named after the job, so the lease covers the writing |
+ * | files in the staging directory | the job's worker; anyone who ends the job; recovery, for files no unfinished job owns | named after the job, so the lease covers the writing |
  *
- * A listener is therefore called on whichever thread moved the job, one call at a time for all jobs, and a slow
- * one holds up every transfer. It must hand its work on.
+ * A listener is therefore called on whichever thread moved the job or its bytes, one call at a time for all
+ * jobs, and a slow one holds up every transfer. It must hand its work on. It hears the newest state of a job
+ * last, but not always every state in between.
  */
 class AmphoraGraph private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -77,16 +86,16 @@ class AmphoraGraph private constructor(context: Context) {
     private val storage = StorageGovernor(appContext)
     private val transport = TusTransport(OkHttpClient(), tokenProvider = { tokenProvider() })
     private val sources = SourceResolver(appContext)
-    /** Who hears about uploads. Null until a host surface, such as the React Native module, sets one. */
-    @Volatile internal var listener: EventEmitter? = null
+    /** Who hears about uploads: a host, the React Native module, or both. */
+    internal val listeners = CopyOnWriteArraySet<EventEmitter>()
 
     // Elapsed time, not the wall clock: a device whose clock is set back must not go quiet until it catches up.
     private val emitter = CoalescingEmitter(object : EventEmitter {
-        override fun stateChanged(job: UploadJob) { listener?.stateChanged(job) }
+        override fun stateChanged(job: UploadJob) { listeners.forEach { it.stateChanged(job) } }
         override fun progress(jobId: String, bytesTransferred: Long, total: Long) {
-            listener?.progress(jobId, bytesTransferred, total)
+            listeners.forEach { it.progress(jobId, bytesTransferred, total) }
         }
-        override fun flush(jobId: String) { listener?.flush(jobId) }
+        override fun flush(jobId: String) { listeners.forEach { it.flush(jobId) } }
     }, SystemClock::elapsedRealtime)
 
     val engine = DefaultUploadEngine(

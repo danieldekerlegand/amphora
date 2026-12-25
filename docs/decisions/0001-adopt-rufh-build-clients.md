@@ -4,18 +4,19 @@
 
 The decision was made on or before the first commit (`bb9f613`, 2026-08-20), whose README already states it.
 This record was written afterwards, from that README, [`ROADMAP.md` §3](../../ROADMAP.md#3-non-goals) and the
-code. It adds no reason that was not written down there.
+code.
 
 ## Context
 
 Uploads of very large files corrupted under AWS `TransferUtility`: it copied each chunk to a temporary file,
 and iOS reclaimed the app's cache in the middle of a transfer. Replacing it meant choosing what to take off
-the shelf. As the first README gives it:
+the shelf. The first README gives what existed, and [Wire protocol](../reference/wire-protocol.md) of the same
+day adds tus 1.0:
 
 | Layer | What existed | Verdict |
 | --- | --- | --- |
-| Protocol and server | the IETF resumable-upload draft, tus 1.0, tusd v2 on S3 | good, adopt |
-| Web | `tus-js-client`, Uppy | solved, adopt |
+| Protocol and server | the IETF resumable-upload draft, tus 1.0, tusd v2 on S3 | adopted |
+| Web | `tus-js-client`, Uppy | solved |
 | iOS | `URLSession` resumable uploads on iOS 17+, TUSKit below | mostly solved |
 | Android | a Java client, v0.1.12, with no background layer | weak |
 | React Native | one tus binding, no commits since 2023, about 78 npm downloads a month | empty |
@@ -31,6 +32,9 @@ This repository does not fork or extend the protocol, does not vendor a client, 
 
 ## Alternatives
 
+No record shows these being weighed at the time. The facts are from the sources above; setting them against the
+decision was done for this document. The last one is a stated non-goal.
+
 - **Keep an S3 SDK and work around it.** The staging that caused the corruption is part of how it worked, and
   it knows nothing of free storage.
 - **Write a protocol.** It would need a server as well as clients, and every existing one would be of no use.
@@ -44,7 +48,9 @@ This repository does not fork or extend the protocol, does not vendor a client, 
 - Two wire dialects, not one: tus 1.0, which released tusd versions speak by default, and the IETF draft,
   which `URLSession` speaks. See [Wire protocol](../reference/wire-protocol.md).
 - The draft moves. Where the client's and the server's revisions differ, an upload may proceed without being
-  resumable and say nothing, so both are pinned and tested together.
+  resumable and say nothing. This repository pins the tusd it tests with, but iOS decides which revision
+  `URLSession` speaks, so an iOS update can break resumption. CI would notice only for the version its runner has.
+  Each host has to check its own pair.
 - Two ports can drift, which the shared [conformance vectors](../reference/conformance-vectors.md) exist to
   catch.
 - "TUSKit below iOS 17" became this repository's own `TUSKitTransport`, which does not depend on TUSKit.

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T07:07:16+00:00",
+  "updated": "2026-12-25T07:35:01+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -309,7 +309,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "docs/README.md",
-      "note": "Done when: docs/decisions/0001 states context, decision, alternatives and consequences from the written record, is indexed, and invents nothing."
+      "note": "Done when: docs/decisions/0001 states context, decision, alternatives and consequences from the written record, is indexed, and invents nothing.",
+      "rounds": [
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 20 (dd5111c): claims a record of the alternatives, and that both draft revisions are pinned"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -318,7 +327,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "ROADMAP §4",
-      "note": "Done when: one place in the Kotlin port says who calls at once, what serialises a job, and what protects each piece of shared mutable state, and the code agrees."
+      "note": "Done when: one place in the Kotlin port says who calls at once, what serialises a job, and what protects each piece of shared mutable state, and the code agrees.",
+      "rounds": [
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 20 (dd5111c): says every worker effect rechecks the row"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -548,9 +566,10 @@
       "wave": 6,
       "id": "rn-native-bindings",
       "title": "Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
-      "source": "ROADMAP Phase 6"
+      "source": "ROADMAP Phase 6",
+      "note": "Done when: the package has an iOS module with a podspec and an Android module with Gradle, each method and event of the spec reaches the port behind it, a host app built from this repository compiles against both in CI, and an upload started from JS completes there against a real server."
     },
     {
       "id": "rn-sample-host-app",
@@ -1801,6 +1820,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 19 (2f621cd): canceling sends no DELETE when a FAILED row names the same URL"
+        },
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 20 (dd5111c): clean"
         }
       ]
     },
@@ -2156,6 +2182,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 19 (2f621cd): the spec's definition of EXPIRED does not cover it"
+        },
+        {
+          "at": "2026-12-25T07:35:00+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 20 (dd5111c): two descriptions leave out a remote that lost bytes"
         }
       ]
     },
@@ -2163,9 +2196,26 @@
       "wave": 3,
       "id": "fix-events-out-of-order",
       "title": "Android: two events of one job can reach the host's listener in the wrong order",
+      "status": "in-progress",
+      "category": "fix",
+      "source": "Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading",
+      "note": "Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it. Swift's actor could reorder two only across task priorities, by reading; not changed."
+    },
+    {
+      "wave": 3,
+      "id": "fix-ios-guide-launch-race",
+      "title": "iOS guide: the two app-delegate calls race, so a completion handler can be dropped, and the database folder may not exist",
       "status": "todo",
       "category": "fix",
-      "source": "Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading"
+      "source": "Found writing the React Native binding, by reading"
+    },
+    {
+      "wave": 3,
+      "id": "fix-unused-priority",
+      "title": "UploadRequest.priority is stored and read by nothing, on both ports",
+      "status": "todo",
+      "category": "fix",
+      "source": "Found writing the React Native binding, by grep"
     }
   ],
   "loops": [
@@ -2177,8 +2227,8 @@
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 5,
-      "updatedAt": "2026-12-25T07:02:10+00:00",
-      "summary": "Critic round 18: three items done, 50 of 84. One major fixed (a canceled job's DELETE could take a newer upload with the same URL); round 19 next, then the UI track."
+      "updatedAt": "2026-12-25T07:35:01+00:00",
+      "summary": "UI track open: the React Native module and example app are written, first CI run of them pending. Backlog: critic round 21 next."
     }
   ]
 }

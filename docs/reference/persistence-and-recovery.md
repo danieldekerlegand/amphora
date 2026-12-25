@@ -64,7 +64,7 @@ every field below.
 | `schemaVersion` | migration guard across app updates. `1` in both ports |
 
 A second table, `stray_remote` (`stray_remotes` in Swift), lists the URLs of remotes no row names any more:
-the one a retry gives up, and one created by a request that had been superseded. The URL is listed when the
+the one a retry gives up, one whose server lost bytes, and one created by a request that had been superseded. The URL is listed when the
 row lets go of it and struck off once its `DELETE` lands. Neither port gives up on a server that always refuses.
 No remote is deleted while a job other than a canceled or failed one names it, because a server that names uploads after
 their files hands the same URL out again. One gap is left: from the moment

@@ -27,6 +27,16 @@ Two conventions, both consequences of how this repository treats evidence
 
 ## [Unreleased]
 
+### 2026-12-25
+
+#### Added
+
+- **The React Native module has its native halves**, a podspec and a Gradle module, and
+  [`example/`](packages/react-native/example) is a host app for both platforms. On Android it is built and its
+  mapping tests pass; whether an upload from JavaScript completes is for the two new CI jobs to say.
+- **An Android host can listen for events** with `AmphoraUploader.addListener`. The last state it hears of a job
+  is the one the job is in.
+
 ### 2026-12-24
 
 #### Fixed

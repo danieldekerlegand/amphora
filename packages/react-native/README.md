@@ -1,0 +1,67 @@
+# @amphora/react-native
+
+> **Status:** Draft · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
+
+Commands in, events out. The uploads themselves run natively, and go on while the app is suspended or gone,
+when no JavaScript runs.
+
+```ts
+import { addListener, enqueue, restoreUploads } from '@amphora/react-native';
+
+const { report, jobs } = await restoreUploads(); // first: what survived since the app last ran
+const stop = addListener((event) => {
+  if (event.type === 'progress') show(event.id, event.bytesTransferred / event.sizeBytes);
+  if (event.type === 'stateChanged') update(event.job);
+});
+const id = await enqueue({ sourceUri, endpoint: 'https://example.com/files/', contentType: 'video/mp4' });
+```
+
+`src/types.ts` has the whole surface. `pause`, `resume`, `cancel` and `retry` take an id, and work on a job this
+run of the app has never seen. A request that is malformed is refused with the code `E_REQUEST`, anything else
+that goes wrong with `E_AMPHORA`. Events that happen while JavaScript is not running are not replayed; call
+`getJobs()` when it is back.
+
+## Installing
+
+Nothing is published yet, so a host takes the package and both native libraries from a checkout of this
+repository. [`example/`](example) is such a host. React Native 0.76 or later; iOS 15.1, Android 8 (API 26).
+
+**Android.** Autolinking finds the module. Amphora itself goes in `settings.gradle`:
+
+```groovy
+include ':amphora'
+project(':amphora').projectDir = file('path/to/amphora/android')
+```
+
+and its Room plugin in the root `build.gradle`: `classpath("androidx.room:room-gradle-plugin:2.6.1")`.
+
+To send an `Authorization` header, set it in `Application.onCreate`, because uploads also run in processes that
+never start React Native: `AmphoraUploader.setTokenProvider { yourToken() }`.
+
+**iOS.** Add `pod 'Amphora', :path => 'path/to/amphora/ios'` to the Podfile, and two calls to the app delegate:
+
+```objc
+#import <AmphoraReactNative/AmphoraReactNative-Swift.h>
+
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions
+{
+  [AmphoraReactNative start]; // first: iOS may have started the app only to say what became of its uploads
+  …
+}
+
+- (void)application:(UIApplication *)application
+    handleEventsForBackgroundURLSession:(NSString *)identifier
+                      completionHandler:(void (^)(void))completionHandler
+{
+  [AmphoraReactNative handleBackgroundEventsWithIdentifier:identifier completionHandler:completionHandler];
+}
+```
+
+From Swift, `AmphoraReactNative.start(tokenProvider:)` also takes the `Authorization` header. What the server
+needs is in the [iOS guide](../../docs/guides/ios-host-integration.md#what-your-server-needs).
+
+## What is tested
+
+CI builds the example for both platforms and runs [`example/src/e2e.ts`](example/src/e2e.ts) in it, on an emulator
+and a simulator, against a real tusd: every method, every event but `failed` and `ready`, and the bytes at rest compared with
+the source. Not on a device, and not across a suspension.

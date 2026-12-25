@@ -178,7 +178,23 @@ class DefaultUploadEngine(
             }
 
             is Effect.HeadBeforeResume -> Unit                      // performed at slice start
-            is Effect.Emit -> emitter.stateChanged(dao.get(job.id) ?: job)
+            is Effect.Emit -> tell(job.id)
+        }
+    }
+
+    private var reads = 0L
+    private val told = HashMap<String, Long>()
+
+    /**
+     * The host hears where the job stands now. Two events may be here at once, and the one that read the
+     * row first can be the last to get to the host, which would be left with a state that is over.
+     */
+    private suspend fun tell(jobId: String) {
+        val (job, read) = mutex.withLock { (dao.get(jobId) ?: return) to ++reads }
+        synchronized(told) {
+            if (read < (told[jobId] ?: 0)) return
+            told[jobId] = read
+            emitter.stateChanged(job)
         }
     }
 
@@ -404,5 +420,6 @@ class DefaultUploadEngine(
 interface EventEmitter {
     fun stateChanged(job: UploadJob)
     fun progress(jobId: String, bytesTransferred: Long, total: Long)
-    fun flush(jobId: String)
+    /** The job's worker is about to stop. Whatever was held back has been delivered. */
+    fun flush(jobId: String) = Unit
 }

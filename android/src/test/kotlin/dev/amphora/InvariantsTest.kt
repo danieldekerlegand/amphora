@@ -31,6 +31,7 @@ import java.io.InputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -525,6 +526,31 @@ class InvariantsTest {
         assertEquals(UploadState.UPLOADING to 0, job.state to job.attemptCount)
     }
 
+    /** The host resumes and pauses again at once. What it hears last must be what is so. */
+    @Test
+    fun theHostHearsTheNewestStateLast() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        engine.pause("job")
+        events.clear()
+        val real = database.uploads()
+        val reading = CompletableDeferred<Unit>()
+        val engine = engineOver(object : UploadDao by real {
+            override suspend fun get(id: String): UploadJob? {
+                val row = real.get(id)
+                // The first look after the resume is the one for the host. The pause gets ahead of it here.
+                if (row?.state != UploadState.PAUSED && reading.complete(Unit)) delay(300)
+                return row
+            }
+        })
+
+        val resuming = launch(Dispatchers.IO) { engine.resume("job") }
+        reading.await()
+        engine.pause("job")
+        resuming.join()
+
+        assertEquals("PAUSED", events.last())
+    }
+
     /** The host's scope ends just as the row lands, before anything has been queued for it. */
     @Test
     fun anEnqueueWhoseCallerGoesAwayStillStarts() = runBlocking {
@@ -615,7 +641,7 @@ class InvariantsTest {
         val source = sourceFile().apply { writeBytes(large) }
         val graph = AmphoraGraph.of(context)
         graph.uploader.ready()
-        graph.listener = recorder
+        graph.listeners += recorder
         graph.dao.insert(job("job", SourceKind.FILE, source.toURI().toString()).copy(sizeBytes = 1_500_000))
         server.acceptAtMost = 1_000_000
 

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The React Native module on a running emulator or device, against a real tusd. Expects the debug app to be
+# built with its JavaScript inside: ./gradlew :app:assembleDebug -PbundleInDebug
+
+example=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=packages/react-native/example/e2e/lib.sh
+source "$example/e2e/lib.sh"
+app=dev.amphora.example
+
+start_tusd tusd_linux_amd64 a55e2b9070eb360cbff39dd874090c56ba978126bff39e603e8604a9c916bff0
+adb install -r "$example/android/app/build/outputs/apk/debug/app-debug.apk"
+adb push "$work/source.bin" /data/local/tmp/source.bin
+adb shell "run-as $app mkdir -p files && run-as $app cp /data/local/tmp/source.bin files/source.bin"
+adb logcat -c
+adb logcat '*:E' ReactNativeJS:V Amphora:V >"$work/app.log" &
+# 10.0.2.2 is the machine the emulator runs on.
+adb shell am start -W -n "$app/.MainActivity" \
+  --es source "file:///data/user/0/$app/files/source.bin" --es endpoint http://10.0.2.2:18091/files/
+wait_for_verdict
+check_server

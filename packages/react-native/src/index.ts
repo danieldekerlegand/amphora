@@ -1,10 +1,10 @@
-import { NativeEventEmitter, NativeModules } from 'react-native';
+import { NativeEventEmitter } from 'react-native';
 import NativeAmphora from './NativeAmphora';
 import type { AmphoraEvent, ReadyReport, UploadJob, UploadRequest } from './types';
 
 export * from './types';
 
-const emitter = new NativeEventEmitter(NativeModules.Amphora);
+const emitter = new NativeEventEmitter(NativeAmphora);
 
 let readyPromise: Promise<ReadyReport> | null = null;
 
@@ -16,7 +16,10 @@ let readyPromise: Promise<ReadyReport> | null = null;
  * resumable, and which are gone". Memoized: safe to call from several components.
  */
 export function ready(): Promise<ReadyReport> {
-  readyPromise ??= NativeAmphora.ready() as Promise<ReadyReport>;
+  readyPromise ??= (NativeAmphora.ready() as Promise<ReadyReport>).catch((error) => {
+    readyPromise = null; // so that asking again is not answered with the same failure
+    throw error;
+  });
   return readyPromise;
 }
 

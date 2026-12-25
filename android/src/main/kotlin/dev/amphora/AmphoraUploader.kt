@@ -1,5 +1,6 @@
 package dev.amphora
 
+import dev.amphora.core.EventEmitter
 import android.content.Context
 import dev.amphora.core.ReconcileReport
 import dev.amphora.core.Reconciler
@@ -49,6 +50,14 @@ class AmphoraUploader internal constructor(
 
     companion object {
         fun get(context: Context): AmphoraUploader = AmphoraGraph.of(context).uploader
+
+        /**
+         * Called for every state change, and for progress at most once a second per job. It runs on the
+         * thread that moves the bytes, so it must hand its work on and not wait for anything.
+         */
+        fun addListener(context: Context, listener: EventEmitter) { AmphoraGraph.of(context).listeners += listener }
+
+        fun removeListener(context: Context, listener: EventEmitter) { AmphoraGraph.of(context).listeners -= listener }
 
         /**
          * What every request carries as its whole `Authorization` header, asked for each time; null for

@@ -1,9 +1,8 @@
 /**
  * Shared types for the Amphora RN binding.
  *
- * These mirror the Kotlin/Swift models exactly. Divergence here is the most likely source of
- * subtle cross-platform bugs, so the enums are generated from the same source of truth as the
- * native ones rather than hand-maintained. See docs/reference/state-machine.md §1.
+ * These mirror the Kotlin and Swift models by hand. `npm run check:types` fails when a name is in one of
+ * them and not here. See docs/reference/state-machine.md §1.
  */
 
 export type UploadState =
@@ -19,7 +18,7 @@ export type UploadState =
   | 'COMPLETED'
   | 'FAILED'
   | 'CANCELED'
-  | 'EXPIRED';    // remote resource gone; restartable from zero if the source survives
+  | 'EXPIRED';    // remote gone, or it lost bytes; restartable from zero if the source survives
 
 export type BlockReason =
   | 'NETWORK_UNAVAILABLE'
@@ -27,7 +26,8 @@ export type BlockReason =
   | 'STORAGE_LOW'
   | 'POWER_LOW'
   | 'FGS_QUOTA_EXHAUSTED'  // Android 15 dataSync 6h/24h budget
-  | 'CONCURRENCY_LIMIT';
+  | 'CONCURRENCY_LIMIT'
+  | 'REMAINDER_STAGING_DENIED';  // iOS 15 and 16: no room for the copy a background resume needs
 
 export type ErrorClass =
   | 'TRANSIENT' | 'AUTH' | 'PROTOCOL' | 'FATAL'
@@ -58,9 +58,12 @@ export interface UploadRequest {
   contentType: string;
   metadata?: Record<string, string>;
   groupId?: string;
+  /** On iOS neither overrides Low Data Mode, which always holds an upload back. */
   networkPolicy?: 'ANY' | 'UNMETERED_ONLY';
+  /** Android only. */
   requiresCharging?: boolean;
   maxAttempts?: number;
+  /** Kept with the job. Nothing reads it yet. */
   priority?: number;
   /** Supply when the host app can do better than (uri, size, mtime) — e.g. an editable source. */
   fingerprint?: string;

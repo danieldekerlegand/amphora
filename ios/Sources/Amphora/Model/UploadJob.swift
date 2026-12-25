@@ -115,7 +115,7 @@ public enum UploadState: String, Codable, Sendable {
     case finalizing
     case recovering  // the launch reconciler is joining this row against getAllTasks()
     case completed, failed, canceled
-    case expired     // remote resource gone; restartable from zero if the source survives
+    case expired     // remote gone, or it lost bytes; restartable from zero if the source survives
 
     public var isTerminal: Bool { self == .completed || self == .failed || self == .canceled }
     public var isActive: Bool {
