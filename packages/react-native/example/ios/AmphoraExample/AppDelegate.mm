@@ -1,6 +1,6 @@
 #import "AppDelegate.h"
 
-#import <AmphoraReactNative/AmphoraReactNative-Swift.h>
+#import <AmphoraReactNative/AmphoraHost.h>
 #import <React/RCTBundleURLProvider.h>
 
 @implementation AppDelegate
@@ -8,12 +8,12 @@
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions
 {
   // First: iOS may have started the app only to say what became of its uploads.
-  [AmphoraReactNative start];
+  [AmphoraHost start];
 
   self.moduleName = @"AmphoraExample";
-  // For e2e/ios.sh, which names a file and a server to try them with.
+  // For e2e/ios.sh, which names a file and a server to try them with, or a screen to show.
   NSUserDefaults *arguments = NSUserDefaults.standardUserDefaults;
-  self.initialProps = [arguments dictionaryWithValuesForKeys:@[ @"source", @"endpoint" ]];
+  self.initialProps = [arguments dictionaryWithValuesForKeys:@[ @"source", @"endpoint", @"demo" ]];
 
   return [super application:application didFinishLaunchingWithOptions:launchOptions];
 }
@@ -22,7 +22,7 @@
     handleEventsForBackgroundURLSession:(NSString *)identifier
                       completionHandler:(void (^)(void))completionHandler
 {
-  [AmphoraReactNative handleBackgroundEventsWithIdentifier:identifier completionHandler:completionHandler];
+  [AmphoraHost handleBackgroundEventsWithIdentifier:identifier completionHandler:completionHandler];
 }
 
 - (NSURL *)sourceURLForBridge:(RCTBridge *)bridge

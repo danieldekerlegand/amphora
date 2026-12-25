@@ -1,3 +1,5 @@
+#import "AmphoraHost.h"
+
 #import <React/RCTBridgeModule.h>
 #import <React/RCTEventEmitter.h>
 
@@ -6,6 +8,20 @@
 #else
 #import "AmphoraReactNative-Swift.h"
 #endif
+
+@implementation AmphoraHost
+
++ (void)start
+{
+  [AmphoraReactNative start];
+}
+
++ (void)handleBackgroundEventsWithIdentifier:(NSString *)identifier completionHandler:(void (^)(void))completionHandler
+{
+  [AmphoraReactNative handleBackgroundEventsWithIdentifier:identifier completionHandler:completionHandler];
+}
+
+@end
 
 #ifdef RCT_NEW_ARCH_ENABLED
 #import <AmphoraSpec/AmphoraSpec.h>
@@ -110,6 +126,13 @@ RCT_EXPORT_METHOD(getJob
 RCT_EXPORT_METHOD(getJobs : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
 {
   [AmphoraReactNative jobsWithResolve:resolve reject:reject];
+}
+
+RCT_EXPORT_METHOD(getConditions
+                  : (RCTPromiseResolveBlock)resolve reject
+                  : (RCTPromiseRejectBlock)reject)
+{
+  [AmphoraReactNative conditionsWithResolve:resolve reject:reject];
 }
 
 #ifdef RCT_NEW_ARCH_ENABLED

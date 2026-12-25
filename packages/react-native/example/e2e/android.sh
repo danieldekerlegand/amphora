@@ -20,3 +20,17 @@ adb shell am start -W -n "$app/.MainActivity" \
   --es source "file:///data/user/0/$app/files/source.bin" --es endpoint http://10.0.2.2:18091/files/
 wait_for_verdict
 check_server
+
+# How it looks: the uploads above, then each screen with made-up ones.
+if [[ -n "${SHOTS:-}" ]]; then
+  mkdir -p "$SHOTS"
+  for scheme in light dark; do
+    adb shell cmd uimode night "$([[ $scheme == dark ]] && echo yes || echo no)" >/dev/null
+    for screen in live queue details new empty; do
+      if [[ $screen == live ]]; then extra=(); else extra=(--es demo "$screen"); fi
+      adb shell am start -S -W -n "$app/.MainActivity" "${extra[@]}" >/dev/null
+      sleep 6
+      adb exec-out screencap -p >"$SHOTS/android-$screen-$scheme.png"
+    done
+  done
+fi

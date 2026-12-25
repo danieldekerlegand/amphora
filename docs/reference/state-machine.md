@@ -1,6 +1,6 @@
 # Upload state machine
 
-> **Status:** Draft · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
 
 The transfer core is one state machine, specified here once and implemented three times
 (Swift, Kotlin, and — for the web — as a thin adapter over `tus-js-client`). Platform code
@@ -118,7 +118,7 @@ Formally, as `(state, event) → state'`:
 | `UPLOADING` | `Blocked(reason)` | `BLOCKED(reason)` | abort attempt, keep record |
 | `UPLOADING` | `Pause` | `PAUSED` | abort attempt, keep record |
 | `UPLOADING` | `Gone(404\|410)` | `EXPIRED` | clear `uploadUrl`, release reservation |
-| `UPLOADING`, `RECOVERING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7; `DELETE` the remote |
+| `UPLOADING`, `RECOVERING` | `OffsetDiverged(server < local)` | `EXPIRED` | see I7; tell the host, then `DELETE` the remote |
 | `FINALIZING` | `ServerAck` | `COMPLETED` | release reservation, delete staged copy, `completedAt` |
 | `FINALIZING` | `TransportError(retryable)` | `RETRY_WAIT` | re-`HEAD` on next attempt |
 | `FINALIZING` | `Blocked(reason)` | `BLOCKED` | the missing acknowledgement cannot be asked for now |
@@ -130,7 +130,7 @@ Formally, as `(state, event) → state'`:
 | `CANCELED` | `RemoteCreated(url, expiresAt)` | unchanged | persist `uploadUrl`, then `DELETE` it (§6) |
 | any other but `CREATING` | `RemoteCreated(url, expiresAt)` | unchanged | `DELETE url`; nothing will use it |
 | `RECOVERING`, no `uploadUrl` | `Retry` | `PENDING` | start a runner |
-| any non-terminal | `Cancel` | `CANCELED` | `DELETE uploadUrl` (best-effort, §6), release reservation |
+| any non-terminal | `Cancel` | `CANCELED` | release reservation, tell the host, then `DELETE uploadUrl` (best-effort, §6) |
 | any non-terminal but `PAUSED`, `BLOCKED`, `EXPIRED` | `ProcessStart` | `RECOVERING` | §5 |
 | `EXPIRED` | `Retry` | `PENDING` | clear offsets, restart from zero |
 | `FAILED` | `Retry` | `PENDING` | reset `attemptCount`; `DELETE` the old remote, then start |
@@ -264,6 +264,12 @@ Server-side backstop, since tusd will not do this for you: an S3 lifecycle rule 
 ---
 
 ## Corrections
+
+**2026-12-25, gauntlet loop.** §2 had `Cancel` and `OffsetDiverged` delete the remote before anyone was told. Both
+machines did so in that order, and an Android host heard of its canceled upload only once the server had
+answered, which can take as long as the network does. The host is now told first; the shared rows hold the order.
+
+**What this pass did not check:** any row but those two.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §3 was written before either port existed and
 had never been read back against one. Four things it said were not true of the code, and because

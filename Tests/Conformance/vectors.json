@@ -144,7 +144,7 @@
       "given": { "state": "UPLOADING", "serverOffset": 500, "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "OffsetDiverged", "serverOffset": 400 },
       "expect": { "state": "EXPIRED", "uploadUrl": null, "serverOffset": 0,
-        "effects": ["TERMINATE_REMOTE:https://example.test/uploads/1", "RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:EXPIRED"] }
+        "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:EXPIRED", "TERMINATE_REMOTE:https://example.test/uploads/1"] }
     },
     {
       "id": "recovery-offset-diverged",
@@ -152,7 +152,7 @@
       "given": { "state": "RECOVERING", "serverOffset": 500, "uploadUrl": "https://example.test/uploads/1" },
       "event": { "type": "OffsetDiverged", "serverOffset": 400 },
       "expect": { "state": "EXPIRED", "uploadUrl": null, "serverOffset": 0,
-        "effects": ["TERMINATE_REMOTE:https://example.test/uploads/1", "RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:EXPIRED"] }
+        "effects": ["RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:EXPIRED", "TERMINATE_REMOTE:https://example.test/uploads/1"] }
     },
     {
       "id": "row-18-server-ack",
@@ -208,7 +208,7 @@
       "given": { "state": "UPLOADING", "uploadUrl": "https://example.test/uploads/orphan" },
       "event": { "type": "Cancel" },
       "expect": { "state": "CANCELED", "remoteTerminated": false, "terminateRemote": true,
-        "effects": ["CANCEL_TRANSFER", "RELEASE_RESERVATION", "RELEASE_LEASE", "TERMINATE_REMOTE:https://example.test/uploads/orphan", "EMIT:CANCELED"] }
+        "effects": ["CANCEL_TRANSFER", "RELEASE_RESERVATION", "RELEASE_LEASE", "EMIT:CANCELED", "TERMINATE_REMOTE:https://example.test/uploads/orphan"] }
     },
     {
       "id": "row-25-process-start",
@@ -424,7 +424,7 @@
       "given": { "state": "PREPARING", "uploadUrl": "https://example.test/uploads/orphaned", "remoteTerminated": false, "stagedPath": "/staged/vector" },
       "event": { "type": "Cancel" },
       "expect": { "state": "CANCELED", "remoteTerminated": false, "terminateRemote": true,
-        "effects": ["CANCEL_TRANSFER", "RELEASE_RESERVATION", "RELEASE_LEASE", "TERMINATE_REMOTE:https://example.test/uploads/orphaned", "DELETE_STAGED_FILE:/staged/vector", "EMIT:CANCELED"] }
+        "effects": ["CANCEL_TRANSFER", "RELEASE_RESERVATION", "RELEASE_LEASE", "DELETE_STAGED_FILE:/staged/vector", "EMIT:CANCELED", "TERMINATE_REMOTE:https://example.test/uploads/orphaned"] }
     },
     {
       "id": "cancel-offline-cleanup-retry",

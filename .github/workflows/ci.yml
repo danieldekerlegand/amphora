@@ -227,6 +227,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: packages/react-native/example/e2e/android.sh
+        env:
+          SHOTS: ${{ github.workspace }}/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-android
+          path: shots
+          if-no-files-found: ignore
 
   react-native-ios:
     runs-on: ${{ inputs.macos-runner || 'macos-15' }}
@@ -254,8 +262,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tee build.log | grep -E 'error:|warning: .*[Aa]mphora|BUILD' \
             || { tail -60 build.log; exit 1; }
       - name: An upload from JavaScript, on a simulator
+        env:
+          SHOTS: ${{ github.workspace }}/shots
         run: |
           device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 16 \([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device"
           e2e/ios.sh ios/build/Build/Products/Debug-iphonesimulator/AmphoraExample.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-ios
+          path: shots
+          if-no-files-found: ignore

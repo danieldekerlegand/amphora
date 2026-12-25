@@ -1,6 +1,6 @@
 import { NativeEventEmitter } from 'react-native';
 import NativeAmphora from './NativeAmphora';
-import type { AmphoraEvent, ReadyReport, UploadJob, UploadRequest } from './types';
+import type { AmphoraEvent, Conditions, ReadyReport, UploadJob, UploadRequest } from './types';
 
 export * from './types';
 
@@ -39,6 +39,10 @@ export function getJob(id: string): Promise<UploadJob | null> {
 /** The full registry, including completed jobs inside the retention window. */
 export function getJobs(): Promise<UploadJob[]> {
   return NativeAmphora.getJobs() as Promise<UploadJob[]>;
+}
+
+export function getConditions(): Promise<Conditions> {
+  return NativeAmphora.getConditions() as Promise<Conditions>;
 }
 
 export function addListener(fn: (event: AmphoraEvent) => void): () => void {

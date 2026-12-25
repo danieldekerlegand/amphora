@@ -5,10 +5,15 @@ import android.content.Context
 import dev.amphora.core.ReconcileReport
 import dev.amphora.core.Reconciler
 import dev.amphora.core.UploadEngine
+import dev.amphora.governor.NetworkGovernor
 import dev.amphora.governor.NetworkPolicy
+import dev.amphora.governor.NetworkStatus
+import dev.amphora.governor.StorageGovernor
 import dev.amphora.model.UploadJob
 import dev.amphora.store.UploadDao
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /**
  * Public API. The React Native TurboModule and any native Android host both bind to this.
@@ -22,6 +27,8 @@ class AmphoraUploader internal constructor(
     private val dao: UploadDao,
     private val engine: UploadEngine,
     private val reconciler: Reconciler,
+    private val network: NetworkGovernor,
+    private val storage: StorageGovernor,
 ) {
 
     /** Completes when the launch reconciler has finished. Idempotent. */
@@ -32,6 +39,10 @@ class AmphoraUploader internal constructor(
     fun jobs(): Flow<List<UploadJob>> = dao.observeAll()
 
     suspend fun job(id: String): UploadJob? = dao.get(id)
+
+    /** What the network and the disk allow right now, to show and not to act on: the engine looks for itself. */
+    suspend fun conditions(): Conditions =
+        withContext(Dispatchers.IO) { Conditions(network.status.value, storage.availableBytes()) }
 
     // --- commands -------------------------------------------------------------
 
@@ -53,9 +64,13 @@ class AmphoraUploader internal constructor(
 
         /**
          * [EventEmitter.stateChanged] tells where a job stands, in order, and the last one heard is where it is.
-         * A state that was over at once may be left out. [EventEmitter.progress] comes at most once a second per
-         * job, and once more before a state change or the end of a slice if there is something new. Both run on
-         * a thread of Amphora's own, one at a time: taking long delays the events after it, not the uploads.
+         * A state that was over at once may be left out, and one can come twice. [EventEmitter.progress] comes at
+         * most once a second per job, and once more before a state change or the end of a slice if there is
+         * something new. All run on a background thread, one at a time: taking long delays the events after it,
+         * not the uploads.
+         *
+         * Nothing is kept for a listener that was not there, and what waits to be told is lost with the process.
+         * So read [jobs] at every start, and do not wait for an event to learn that an upload is done.
          */
         fun addListener(context: Context, listener: EventEmitter) { AmphoraGraph.of(context).listeners += listener }
 
@@ -73,6 +88,9 @@ class AmphoraUploader internal constructor(
         fun setTokenProvider(provider: suspend () -> String?) { AmphoraGraph.tokenProvider = provider }
     }
 }
+
+/** @property freeBytes what the system would make room for, not only what is empty now. */
+data class Conditions(val network: NetworkStatus, val freeBytes: Long)
 
 data class UploadRequest(
     val sourceUri: String,

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T07:44:14+00:00",
+  "updated": "2026-12-25T07:56:47+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -324,6 +324,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 21 (33ccb11): attributes a non-goal to the wrong source"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 22 (886183f): clean"
         }
       ]
     },
@@ -349,6 +356,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 21 (33ccb11): inserting a job was not what it says, and events were not in order"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 22 (886183f): small inaccuracies"
         }
       ]
     },
@@ -588,10 +602,10 @@
     {
       "id": "rn-sample-host-app",
       "title": "Sample RN host app: queue, per-job state, storage and network governors, controls",
-      "status": "todo",
+      "status": "in-progress",
       "category": "feature",
       "source": "ROADMAP Phase 6",
-      "note": "Doubles as the device-evidence harness (captures each matrix cell's fields). No transfer logic in JS.",
+      "note": "Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.",
       "target": 9,
       "wave": 6
     },
@@ -2186,10 +2200,10 @@
       "wave": 3,
       "id": "fix-diverged-at-launch",
       "title": "Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 17, finding 7, reproduced on Kotlin",
-      "note": "Done when: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with a shared row.",
+      "note": "Done: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with shared rows. Two consecutive clean rounds (21, 22); CI green on both ports in run 51748712016 (7904f18).",
       "rounds": [
         {
           "at": "2026-12-25T06:57:36+00:00",
@@ -2218,8 +2232,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 21 (33ccb11): clean"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 22 (886183f): second clean round"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T07:56:47+00:00"
     },
     {
       "wave": 3,
@@ -2236,6 +2258,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 21 (33ccb11): enqueue bypassed it, and two locks could deadlock"
+        },
+        {
+          "at": "2026-12-25T07:56:47+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 22 (886183f): a cancellation was heard of only once the server had answered"
         }
       ]
     },

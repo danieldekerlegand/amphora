@@ -1,0 +1,75 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import {
+  addListener, cancel, getConditions, getJobs, pause, restoreUploads, resume, retry,
+  type AmphoraEvent, type Conditions, type ReadyReport, type UploadJob,
+} from '@amphora/react-native';
+import type { Command } from './ui/words';
+
+export interface Moment { at: number; event: AmphoraEvent }
+
+export interface Uploads {
+  jobs: UploadJob[] | null;
+  conditions: Conditions | null;
+  report: ReadyReport | null;
+  /** Bytes a second, for the jobs that moved just now. */
+  speeds: Record<string, number>;
+  /** What this JavaScript has heard. What happened while the app was away is not in here. */
+  heard: Moment[];
+  problem: string | null;
+  now: number;
+  run: (command: Command, id: string) => void;
+}
+
+const commands = { pause, resume, retry, cancel };
+
+/** Shows what the native side says, and passes taps on to it. It decides nothing. */
+export function useUploads(): Uploads {
+  const [jobs, setJobs] = useState<UploadJob[] | null>(null);
+  const [conditions, setConditions] = useState<Conditions | null>(null);
+  const [report, setReport] = useState<ReadyReport | null>(null);
+  const [heard, setHeard] = useState<Moment[]>([]);
+  const [speeds, setSpeeds] = useState<Record<string, number>>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const last = useRef<Record<string, { at: number; bytes: number }>>({});
+
+  const failed = useCallback((error: Error) => setProblem(error.message), []);
+
+  useEffect(() => {
+    const look = () => {
+      setNow(Date.now());
+      getConditions().then(setConditions, failed);
+    };
+    const refresh = () => { look(); getJobs().then(setJobs, failed); };
+    const unsubscribe = addListener((event) => {
+      const at = Date.now();
+      setNow(at);
+      if (event.type === 'progress') {
+        const before = last.current[event.id];
+        last.current[event.id] = { at, bytes: event.bytesTransferred };
+        if (before && at > before.at && event.bytesTransferred > before.bytes) {
+          const speed = ((event.bytesTransferred - before.bytes) * 1000) / (at - before.at);
+          setSpeeds((all) => ({ ...all, [event.id]: all[event.id] ? all[event.id] * 0.7 + speed * 0.3 : speed }));
+        }
+        setJobs((all) => all && all.map((job) => (job.id === event.id ? { ...job, bytesTransferred: event.bytesTransferred } : job)));
+        return;
+      }
+      setHeard((all) => [...all.slice(-499), { at, event }]);
+      if (event.type === 'ready') return;
+      if (event.job.state !== 'UPLOADING') {
+        delete last.current[event.job.id];
+        setSpeeds(({ [event.job.id]: _, ...rest }) => rest);
+      }
+      setJobs((all) => all && [event.job, ...all.filter((job) => job.id !== event.job.id)].sort((a, b) => b.createdAt - a.createdAt));
+    });
+    restoreUploads().then((restored) => { setReport(restored.report); setJobs(restored.jobs); }).catch(failed);
+    look();
+    const timer = setInterval(look, 1000);
+    const state = AppState.addEventListener('change', (next) => { if (next === 'active') refresh(); });
+    return () => { unsubscribe(); clearInterval(timer); state.remove(); };
+  }, [failed]);
+
+  const run = useCallback((command: Command, id: string) => { commands[command](id).catch(failed); }, [failed]);
+  return { jobs, conditions, report, speeds, heard, problem, now, run };
+}

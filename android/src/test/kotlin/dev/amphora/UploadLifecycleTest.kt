@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -272,6 +274,51 @@ class UploadLifecycleTest {
 
         assertTrue("ready() never returned", outcome != null)
         assertTrue("$outcome", outcome!!.exceptionOrNull() is IllegalStateException)
+    }
+
+    /** A server that is slow to delete what it has must not keep the host from hearing that the job is over. */
+    @Test
+    fun aCanceledUploadIsHeardOfBeforeItsRemoteIsDeleted() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val heard = CopyOnWriteArrayList<UploadState>()
+        AmphoraUploader.addListener(context, object : EventEmitter {
+            override fun stateChanged(job: UploadJob) { heard += job.state }
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+        })
+        server.failPatchesWith += 503
+        val id = uploader.enqueue(request())
+        runWorkersUntil(id) { it.state == UploadState.RETRY_WAIT }
+        val told = CountDownLatch(1)
+        server.onRequest = { if (it == "DELETE") told.await(5, TimeUnit.SECONDS) }
+
+        val canceling = launch(Dispatchers.IO) { uploader.cancel(id) }
+        val inTime = withTimeoutOrNull(4_000) { while (UploadState.CANCELED !in heard) delay(5) } != null
+        told.countDown()
+        canceling.join()
+
+        assertTrue("$heard", inTime)
+    }
+
+    @Test
+    fun progressDoesNotPileUpBehindASlowListener() = runBlocking {
+        val graph = AmphoraGraph.of(context)
+        val first = CountDownLatch(1)
+        val heard = CopyOnWriteArrayList<Long>()
+        AmphoraUploader.addListener(context, object : EventEmitter {
+            override fun stateChanged(job: UploadJob) = Unit
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) {
+                heard += bytesTransferred
+                first.await(5, TimeUnit.SECONDS)
+            }
+        })
+        graph.emitter.progress("a", 1, 100)
+        withTimeoutOrNull(5_000) { while (heard.isEmpty()) delay(5) }
+        for (bytes in 2L..50L) { graph.emitter.progress("a", bytes, 100); graph.emitter.flush("a") }
+        first.countDown()
+        withTimeoutOrNull(5_000) { while (50L !in heard) delay(5) }
+
+        assertEquals(listOf(1L, 50L), heard.toList())
     }
 
     /** What a listener does is its own affair: it may wait for a command, and it may be broken. */

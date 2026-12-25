@@ -1,7 +1,9 @@
 package dev.amphora.reactnative
 
+import dev.amphora.Conditions
 import dev.amphora.UploadRequest
 import dev.amphora.core.ReconcileReport
+import dev.amphora.core.decodeMetadata
 import dev.amphora.governor.NetworkPolicy
 import dev.amphora.model.UploadJob
 
@@ -13,6 +15,7 @@ internal fun UploadJob.toJs(): Map<String, Any?> = mapOf(
     "sourceUri" to sourceUri,
     "sizeBytes" to sizeBytes.toDouble(),
     "contentType" to contentType,
+    "metadata" to decodeMetadata(metadataJson),
     "state" to state.name,
     "blockReason" to blockReason?.name,
     "errorClass" to errorClass?.name,
@@ -24,6 +27,8 @@ internal fun UploadJob.toJs(): Map<String, Any?> = mapOf(
     "updatedAt" to updatedAt.toDouble(),
     "completedAt" to completedAt?.toDouble(),
 )
+
+internal fun Conditions.toJs(): Map<String, Any?> = mapOf("network" to network.name, "freeBytes" to freeBytes.toDouble())
 
 internal fun ReconcileReport.toJs(): Map<String, Any?> = mapOf(
     "adopted" to adopted.toDouble(),

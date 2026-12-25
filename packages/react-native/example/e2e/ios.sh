@@ -22,3 +22,18 @@ sleep 2
 xcrun simctl launch booted $app -source "file://$documents/source.bin" -endpoint http://127.0.0.1:18091/files/
 wait_for_verdict
 check_server
+
+# How it looks: the uploads above, then each screen with made-up ones.
+if [[ -n "${SHOTS:-}" ]]; then
+  mkdir -p "$SHOTS"
+  xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
+  for scheme in light dark; do
+    xcrun simctl ui booted appearance "$scheme"
+    for screen in live queue details new empty; do
+      if [[ $screen == live ]]; then extra=(); else extra=(-demo "$screen"); fi
+      xcrun simctl launch --terminate-running-process booted $app ${extra[@]+"${extra[@]}"} >/dev/null
+      sleep 6
+      xcrun simctl io booted screenshot "$SHOTS/ios-$screen-$scheme.png"
+    done
+  done
+fi

@@ -78,6 +78,10 @@ public final class AmphoraReactNative: NSObject {
         answer(resolve, reject) { try await $0.jobs().map(js) }
     }
 
+    @objc public static func conditions(resolve: @escaping Resolve, reject: @escaping Reject) {
+        answer(resolve, reject) { js(await $0.conditions()) }
+    }
+
     /// Starts Amphora if the host forgot to. Uploads then work while the app runs; what iOS reports to an app
     /// it relaunched is lost, because nobody was there to hear it.
     private static func uploader() async throws -> AmphoraUploader {
@@ -179,6 +183,7 @@ private func js(_ job: UploadJob) -> [String: Any] {
         "sourceUri": job.sourceUri,
         "sizeBytes": job.sizeBytes,
         "contentType": job.contentType,
+        "metadata": job.metadata,
         "state": wireName(job.state.rawValue),
         "blockReason": job.blockReason.map { wireName($0.rawValue) } ?? NSNull(),
         "errorClass": job.errorClass.map { wireName($0.rawValue) } ?? NSNull(),
@@ -190,6 +195,16 @@ private func js(_ job: UploadJob) -> [String: Any] {
         "updatedAt": milliseconds(job.updatedAt),
         "completedAt": milliseconds(job.completedAt),
     ]
+}
+
+private func js(_ conditions: Conditions) -> [String: Any] {
+    let network = switch conditions.network {
+    case .unavailable: "UNAVAILABLE"
+    case .constrained: "LOW_DATA"
+    case .expensive: "METERED"
+    case .unrestricted: "UNMETERED"
+    }
+    return ["network": network, "freeBytes": conditions.freeBytes]
 }
 
 private func js(_ report: ReconcileReport) -> [String: Any] {

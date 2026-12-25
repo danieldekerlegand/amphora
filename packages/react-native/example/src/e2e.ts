@@ -1,5 +1,5 @@
 import {
-  addListener, cancel, enqueue, getJob, getJobs, pause, ready, resume, retry,
+  addListener, cancel, enqueue, getConditions, getJob, getJobs, pause, ready, resume, retry,
   type AmphoraEvent, type UploadJob, type UploadRequest,
 } from '@amphora/react-native';
 
@@ -22,7 +22,7 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     const id = await enqueue(request);
     const done = await until(() => finished(id));
     check(done.state === 'COMPLETED', `the upload ended ${done.state}: ${done.errorClass} ${done.errorDetail}`);
-    check(done.bytesTransferred === done.sizeBytes && done.groupId === 'e2e', JSON.stringify(done));
+    check(done.bytesTransferred === done.sizeBytes && done.groupId === 'e2e' && done.metadata.filename === 'e2e.bin', JSON.stringify(done));
     await until(async () => events.find((event) => event.type === 'completed' && event.job.id === id));
     check(events.some((event) => event.type === 'progress' && event.id === id && event.sizeBytes === done.sizeBytes), 'no progress');
     check(events.some((event) => event.type === 'stateChanged' && event.job.id === id), 'no state change');
@@ -40,6 +40,9 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     const ids = (await getJobs()).map((job) => job.id);
     check(ids.includes(id) && ids.includes(other), 'getJobs left one out');
     check((await getJob('no such job')) === null, 'a job from nowhere');
+
+    const conditions = await getConditions();
+    check(['METERED', 'UNMETERED'].includes(conditions.network) && conditions.freeBytes > done.sizeBytes, JSON.stringify(conditions));
 
     const refusal = await enqueue({ ...request, networkPolicy: 'WIFI' as never }).then(() => null, (error) => error);
     check(refusal?.code === 'E_REQUEST', `a wrong request was answered with ${refusal?.code}`);

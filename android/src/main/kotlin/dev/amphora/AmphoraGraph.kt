@@ -26,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -33,10 +34,11 @@ import java.util.concurrent.CopyOnWriteArraySet
  *
  * # Concurrency model
  *
- * Five kinds of caller run at once: the host, on any thread, the main one included; one worker per job, on
- * WorkManager's dispatcher; OkHttp's threads, which write the request and report its progress; [scope], which
- * recovers jobs at launch and then both deletes remotes left behind and watches the network; and the system,
- * which calls the network callback on a thread of its own.
+ * Five kinds of caller run at once: the host, on any thread, the main one included; workers, on
+ * `Dispatchers.Default`, of which one per job holds the lease and any other waits for it; OkHttp's threads,
+ * which write the request and report its progress; [scope], which calls the listeners, recovers jobs at launch,
+ * and then both deletes remotes left behind and watches the network; and the system, which calls the network
+ * callback on a thread of its own.
  *
  * What each job's state rests on, in this order:
  *
@@ -47,9 +49,9 @@ import java.util.concurrent.CopyOnWriteArraySet
  *    overtake them. `CancelWorker` and `ScheduleRetry` therefore take it again and look at the row first.
  *    `EnqueueWorker` does not: a worker too many finds a job that is not its to move, and stops. A transition
  *    and its effects are not cancelable, so a caller that goes away leaves no half of one.
- *    Five writes go past the mutex. Inserting a job, before which there is none to move. The lease, in statements of its
- *    own, which `UploadDao.update` reads again so as not to undo them. `remoteTerminated` at launch, for a
- *    canceled job, which no event moves. Striking a deleted remote off the list, then too. And the leases of dead processes, which nobody holds.
+ *    Four writes go past the mutex. Inserting a job, before which there is none to move. The lease, in
+ *    statements of its own, which `UploadDao.update` reads again so as not to undo them. `remoteTerminated` at
+ *    launch, for a canceled job, which no event moves. And striking a deleted remote off the list, then too.
  * 3. **A lease in the row, taken by one SQL statement, admits one worker per job** (I8). It is renewed until
  *    the worker is really out, which can be later than when it was canceled. The mutex does not do this: it is
  *    never held while bytes move.
@@ -64,11 +66,11 @@ import java.util.concurrent.CopyOnWriteArraySet
  * | `tokenProvider` | host | `@Volatile` |
  * | `listeners` | host | `CopyOnWriteArraySet` |
  * | `readySignal`, `registryRead` in the engine | [scope] | `CompletableDeferred` |
- * | `status` in `NetworkGovernor` | network callback, and whoever built the graph, before there is one | `MutableStateFlow` |
+ * | `status` in `NetworkGovernor` | network callback; before there is one, the first caller | `MutableStateFlow` |
  * | what `CoalescingEmitter` holds back | OkHttp's threads, workers, any dispatcher of an event | its own monitor |
- * | `events` | whoever the emitter runs for | `Channel`, read by one coroutine of [scope] |
+ * | `events`, `untold` | whoever the emitter runs for | `Channel`, read by one coroutine of [scope]; `ConcurrentHashMap` |
  * | `bytesWritten` in a request body | OkHttp's thread | `@Volatile`, one writer |
- * | files in the staging directory | the job's worker; anyone who ends the job; recovery, for files no unfinished job owns | named after the job, so the lease covers the writing |
+ * | staged files | the job's worker; who ends the job; recovery, for files nobody owns | the lease: each has its job's name |
  *
  * Listeners are called by that one coroutine, one event at a time, and never with a lock held. States are put
  * in the channel under the engine's mutex, so they arrive in the order in which the job had them.
@@ -89,23 +91,38 @@ class AmphoraGraph private constructor(context: Context) {
     /** Who hears about uploads: a host, the React Native module, or both. */
     internal val listeners = CopyOnWriteArraySet<EventEmitter>()
 
-    private val events = Channel<(EventEmitter) -> Unit>(Channel.UNLIMITED)
+    private val events = Channel<() -> Unit>(Channel.UNLIMITED)
+    /** The newest progress of a job that has some in [events], so that a slow listener does not pile it up. */
+    private val untold = ConcurrentHashMap<String, Pair<Long, Long>>()
 
-    /** Hears each event at once, on the thread that caused it. */
+    /** Hears of each state and flush at once, on the thread that caused it. */
     @VisibleForTesting @Volatile internal var tap: EventEmitter? = null
 
     // Elapsed time, not the wall clock: a device whose clock is set back must not go quiet until it catches up.
-    private val emitter = CoalescingEmitter(object : EventEmitter {
+    internal val emitter = CoalescingEmitter(object : EventEmitter {
         override fun stateChanged(job: UploadJob) = pass { it.stateChanged(job) }
-        override fun progress(jobId: String, bytesTransferred: Long, total: Long) =
-            pass { it.progress(jobId, bytesTransferred, total) }
         override fun flush(jobId: String) = pass { it.flush(jobId) }
+        override fun progress(jobId: String, bytesTransferred: Long, total: Long) {
+            if (untold.put(jobId, bytesTransferred to total) != null) return
+            events.trySend {
+                val (bytes, size) = checkNotNull(untold.remove(jobId))
+                tellAll { it.progress(jobId, bytes, size) }
+            }
+        }
 
         private fun pass(event: (EventEmitter) -> Unit) {
             tap?.let(event)
-            events.trySend(event)
+            events.trySend { tellAll(event) }
         }
     }, SystemClock::elapsedRealtime)
+
+    private fun tellAll(event: (EventEmitter) -> Unit) = listeners.forEach {
+        try {
+            event(it)
+        } catch (error: Exception) {
+            Log.e("Amphora", "a listener failed", error)
+        }
+    }
 
     val engine = DefaultUploadEngine(
         context = appContext,
@@ -127,21 +144,13 @@ class AmphoraGraph private constructor(context: Context) {
         now = clock::now,
         onRegistryRead = engine::openForCommands,
     )
-    val uploader = AmphoraUploader(appContext, dao, engine, reconciler)
+    val uploader = AmphoraUploader(appContext, dao, engine, reconciler, network, storage)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
         // The one place listeners are called from. They hold nothing up but each other, whatever they do.
-        scope.launch {
-            for (event in events) for (listener in listeners) {
-                try {
-                    event(listener)
-                } catch (error: Exception) {
-                    Log.e("Amphora", "a listener failed", error)
-                }
-            }
-        }
+        scope.launch { for (event in events) event() }
         scope.launch {
             try {
                 engine.completeReady(reconciler.reconcile())

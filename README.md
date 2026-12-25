@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**53 of 87 items done** — 13 todo · 5 in-progress · 2 review · 5 decision owed · 7 blocked · 2 parked · 53 done. *Updated 2026-12-25 07:44.*
+**54 of 87 items done** — 12 todo · 5 in-progress · 2 review · 5 decision owed · 7 blocked · 2 parked · 54 done. *Updated 2026-12-25 07:56.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="53 of 87 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="54 of 87 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -22,14 +22,14 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing · `decide-short-copy` Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?
 
-**Recently done:** `fix-stray-remote-delete` (2026-12-25) · `fix-resume-data` (2026-12-25) · `fix-android-token-provider` (2026-12-25) · `fix-retry-orphans-remote` (2026-12-25) · `fix-ios-native-wire` (2026-12-25)
+**Recently done:** `fix-diverged-at-launch` (2026-12-25) · `fix-stray-remote-delete` (2026-12-25) · `fix-resume-data` (2026-12-25) · `fix-android-token-provider` (2026-12-25) · `fix-retry-orphans-remote` (2026-12-25)
 
 | Wave | Theme | Focus | Progress |
 |---|---|---|---|
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="1 of 5"> 1 / 5 |
 | 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="43 of 46"> 43 / 46 |
-| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="4 of 16"> 4 / 16 |
+| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="5 of 16"> 5 / 16 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 7"> 0 / 7 |
 | 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6.svg" width="220" alt="0 of 3"> 0 / 3 |
@@ -54,8 +54,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing<br>*Done: the blob a stopped task leaves is what the next one resumes with, used once, gone with its upload; a macOS path test and a real tusd cover a pause and a kill. Two consecutive clean rounds (18, 19); CI green on run 51744089348 (2f621cd). Devices stay unverified.* · rounds 7 → 8 → 7 → 9 → 9 | done | fix | dead-code-removal §2.1 |
 | 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150)<br>*Done when: roadmap-ledger.sh exits 0 and names all 17 records.* · rounds 9 → 10 | done | fix | docs/reference/tasklist-ledger.md |
 | 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27)<br>*Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.* · rounds 7 → 9 → 9 | done | fix | README.md |
-| 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients<br>*Done when: docs/decisions/0001 states context, decision, alternatives and consequences from the written record, is indexed, and invents nothing.* · rounds 6 → 8 | in-progress | fix | docs/README.md |
-| 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model<br>*Done when: one place in the Kotlin port says who calls at once, what serialises a job, and what protects each piece of shared mutable state, and the code agrees.* · rounds 6 → 7 | in-progress | fix | ROADMAP §4 |
+| 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients<br>*Done when: docs/decisions/0001 states context, decision, alternatives and consequences from the written record, is indexed, and invents nothing.* · rounds 6 → 8 → 9 | in-progress | fix | docs/README.md |
+| 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model<br>*Done when: one place in the Kotlin port says who calls at once, what serialises a job, and what protects each piece of shared mutable state, and the code agrees.* · rounds 6 → 7 → 8 | in-progress | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
 | 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* · rounds 8 → 9 → 9 | done | fix | found by amphora-main; run 51552963176 |
 | 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 4 → 9 → 9 | done | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
@@ -107,8 +107,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | `fix-round-14-polish` | Two Android guards have no test, and state-machine.md says a disk filling mid-write blocks at once | todo | fix | Critic round 14, findings 5 and 6 |
 | 3 | `fix-continued-gone-after-relaunch` | iOS 17+: a continued upload that proves gone after a relaunch fails instead of being made again | todo | fix | Critic round 16, finding 7, by reading |
 | 3 | `fix-long-copy-without-service` | Android: a copy that takes over ten minutes without a foreground service starts over each time | todo | fix | Critic round 16, finding 10, by reading |
-| 3 | `fix-diverged-at-launch` | Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged<br>*Done when: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with a shared row.* · rounds 8 → 8 → 8 → 9 | in-progress | fix | Critic round 17, finding 7, reproduced on Kotlin |
-| 3 | `fix-events-out-of-order` | Android: two events of one job can reach the host's listener in the wrong order<br>*Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it. Swift's actor could reorder two only across task priorities, by reading; not changed.* · rounds 7 | in-progress | fix | Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading |
+| 3 | `fix-diverged-at-launch` | Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged<br>*Done: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with shared rows. Two consecutive clean rounds (21, 22); CI green on both ports in run 51748712016 (7904f18).* · rounds 8 → 8 → 8 → 9 → 9 | done | fix | Critic round 17, finding 7, reproduced on Kotlin |
+| 3 | `fix-events-out-of-order` | Android: two events of one job can reach the host's listener in the wrong order<br>*Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it. Swift's actor could reorder two only across task priorities, by reading; not changed.* · rounds 7 → 7 | in-progress | fix | Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading |
 | 3 | `fix-ios-guide-launch-race` | iOS guide: the two app-delegate calls race, so a completion handler can be dropped, and the database folder may not exist | todo | fix | Found writing the React Native binding, by reading |
 | 3 | `fix-unused-priority` | UploadRequest.priority is stored and read by nothing, on both ports | todo | fix | Found writing the React Native binding, by grep |
 | 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |
@@ -122,7 +122,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 5 | `storage-pressure-repro` | Reproduce the Caches-reclamation corruption, then show amphora survives it<br>*Needs hardware* | blocked | feature | ROADMAP Phase 5 |
 | 5 | `verify-android-background-successor` | Android 12+: does a successor slice started in the background get its foreground service?<br>*Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware.* | blocked | unblock | found by amphora-main, critic round 1 |
 | 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*Done when: the package has an iOS module with a podspec and an Android module with Gradle, each method and event of the spec reaches the port behind it, a host app built from this repository compiles against both in CI, and an upload started from JS completes there against a real server.* | in-progress | feature | ROADMAP Phase 6 |
-| 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Doubles as the device-evidence harness (captures each matrix cell's fields). No transfer logic in JS.* | todo | feature | ROADMAP Phase 6 |
+| 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* | in-progress | feature | ROADMAP Phase 6 |
 | 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed | todo | feature | owner request 2026-12-23 |
 | 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
 | 7 | `swift-transport-dedup` | Deduplicate the two Swift transports' control plane | parked | replace | dead-code-removal §2.4 |
@@ -255,10 +255,7 @@ Implemented: both state-machine ports, both engines, both reconcilers, the wire 
 dialects (create / head / append / terminate), the governors' policy logic, the iOS
 background-session delegate and task re-identification, and the RN control surface.
 
-**One thing on Android is a stub: event delivery.** The emitter in `AmphoraGraph` coalesces state and
-progress events and then hands them to nobody, because the native half of the React Native module does
-not exist yet (`rn-native-bindings`). A native host can observe rows through `AmphoraUploader`, without
-byte-level progress. The three earlier stubs — `UploadStore`'s SQLite backing and
+The code has no stubs left. Three earlier ones — `UploadStore`'s SQLite backing and
 `PHAsset` export plus remainder writing on iOS, seekable `content://` opening plus provider staging
 on Android — were closed by tasklists `60` and `72` and are real code:
 [`Store/SQLiteUploadStore.swift`](ios/Sources/Amphora/Store/SQLiteUploadStore.swift),
@@ -266,11 +263,10 @@ on Android — were closed by tasklists `60` and `72` and are real code:
 `exportPhotosAsset`), and both ports' `SourceResolver` with the Android
 [`store/`](android/src/main/kotlin/dev/amphora/store) package behind it.
 
-What is missing is an absence rather than a stub: `packages/react-native` declares the codegen spec
-`AmphoraSpec`, and nothing on either native side implements it — no `RCTBridgeModule`, no
-`ReactContextBaseJavaModule`, no podspec, no Gradle module for the package. The control surface
-typechecks, builds, and is wired to no bytes. That is
-[roadmap phase 6](ROADMAP.md#phase-6--host-adoption-via-the-react-native-turbomodule).
+**React Native.** `packages/react-native` is a module for both platforms, and its
+[`example/`](packages/react-native/example) an app that uses it. In CI run
+[`51748712016`](https://github.com/danieldekerlegand/amphora/actions/runs/51748712016) that app uploaded 60 MiB from JavaScript to a real
+tusd on an Android emulator, and the stored bytes were the source's. The iOS half has not yet built in CI.
 
 **The conformance vectors exist and both ports run them.** `Tests/Conformance/vectors.json` is one
 file — 76 transition rows, 3 transport rows and 3 source-staging rows — read by Swift and Kotlin alike, and both suites
@@ -282,8 +278,7 @@ The real-wire tusd v2 + S3 environment and opt-in Swift/Kotlin integration check
 [`docs/guides/tusd-integration.md`](docs/guides/tusd-integration.md).
 
 **What is still unverified is the larger half.** All 40 cells of the device matrix read
-`NOT YET VERIFIED — physical device`, and the React Native control surface is bound to no native
-implementation. For whether the CI gate is green today, read `gh run list`, not this file: `main` was
+`NOT YET VERIFIED — physical device`. For whether the CI gate is green today, read `gh run list`, not this file: `main` was
 green on 2026-09-12 and went red with no commit, when three outside dependencies were withdrawn
 ([Continuous integration](docs/reference/continuous-integration.md#corrections)). [`ROADMAP.md`](ROADMAP.md) states the measured
 position cell by cell, names the phases that remain, and records the non-goals — including the

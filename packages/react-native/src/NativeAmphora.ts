@@ -28,6 +28,7 @@ export interface Spec extends TurboModule {
 
   getJob(id: string): Promise<Object | null>;
   getJobs(): Promise<Object[]>;
+  getConditions(): Promise<Object>;
 
   // Progress is coalesced natively to ≤1 Hz per job. Emitting per flush for a multi-GB upload
   // saturates the bridge and stalls the UI thread. See state-machine.md I9.

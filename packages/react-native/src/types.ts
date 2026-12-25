@@ -39,6 +39,8 @@ export interface UploadJob {
   sourceUri: string;
   sizeBytes: number;
   contentType: string;
+  /** As given at `enqueue`: the place to keep a name to show for it. */
+  metadata: Record<string, string>;
   state: UploadState;
   blockReason: BlockReason | null;
   errorClass: ErrorClass | null;
@@ -67,6 +69,14 @@ export interface UploadRequest {
   priority?: number;
   /** Supply when the host app can do better than (uri, size, mtime) — e.g. an editable source. */
   fingerprint?: string;
+}
+
+/** What decides whether a job may move. A snapshot, to show and not to act on: the native side does that. */
+export interface Conditions {
+  /** `LOW_DATA` is iOS only, and holds every upload back. */
+  network: 'UNAVAILABLE' | 'LOW_DATA' | 'METERED' | 'UNMETERED';
+  /** What the system would make room for, not only what is empty now. */
+  freeBytes: number;
 }
 
 /** Result of the launch reconciliation, surfaced so a host app can report or log it. */

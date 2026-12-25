@@ -79,6 +79,8 @@ class AmphoraModule(private val context: ReactApplicationContext) : NativeAmphor
         Arguments.makeNativeArray(uploader.jobs().first().map { it.toJs() })
     }
 
+    override fun getConditions(promise: Promise) = answer(promise) { Arguments.makeNativeMap(uploader.conditions().toJs()) }
+
     // NativeEventEmitter calls these. There is nothing to start: the listener costs nothing unheard.
     override fun addListener(eventName: String) = Unit
     override fun removeListeners(count: Double) = Unit

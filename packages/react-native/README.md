@@ -41,11 +41,11 @@ never start React Native: `AmphoraUploader.setTokenProvider { yourToken() }`.
 **iOS.** Add `pod 'Amphora', :path => 'path/to/amphora/ios'` to the Podfile, and two calls to the app delegate:
 
 ```objc
-#import <AmphoraReactNative/AmphoraReactNative-Swift.h>
+#import <AmphoraReactNative/AmphoraHost.h>
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions
 {
-  [AmphoraReactNative start]; // first: iOS may have started the app only to say what became of its uploads
+  [AmphoraHost start]; // first: iOS may have started the app only to say what became of its uploads
   …
 }
 
@@ -53,7 +53,7 @@ never start React Native: `AmphoraUploader.setTokenProvider { yourToken() }`.
     handleEventsForBackgroundURLSession:(NSString *)identifier
                       completionHandler:(void (^)(void))completionHandler
 {
-  [AmphoraReactNative handleBackgroundEventsWithIdentifier:identifier completionHandler:completionHandler];
+  [AmphoraHost handleBackgroundEventsWithIdentifier:identifier completionHandler:completionHandler];
 }
 ```
 

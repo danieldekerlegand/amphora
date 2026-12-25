@@ -287,7 +287,7 @@ object UploadStateMachine {
     /** The server has just said how much it holds, so unlike one that is gone this remote is still there. */
     private fun diverged(job: UploadJob, now: Long): Transition {
         val (expired, effects) = expire(job, now)
-        return Transition(expired, listOfNotNull(job.uploadUrl?.let(Effect::TerminateRemote)) + effects)
+        return Transition(expired, effects + listOfNotNull(job.uploadUrl?.let(Effect::TerminateRemote)))
     }
 
     private fun expire(job: UploadJob, now: Long) = t(
@@ -305,13 +305,14 @@ object UploadStateMachine {
     private fun cancel(job: UploadJob, now: Long): Transition {
         // I2 pays off here: the URL was persisted before the first byte, so an orphaned job the
         // app has never seen running is still cancelable. Offline, this is retried on next launch.
+        // Last: it takes as long as the network does, and the host should not wait to hear of the rest.
         val terminate = job.uploadUrl?.let { listOf(Effect.TerminateRemote(it)) }.orEmpty()
         val staged = job.stagedPath?.let { listOf(Effect.DeleteStagedFile(it)) }.orEmpty()
         return Transition(
             job.copy(state = UploadState.CANCELED, updatedAt = now,
                      remoteTerminated = job.uploadUrl == null),
             listOf(Effect.CancelWorker(job.id), Effect.ReleaseReservation, Effect.ReleaseLease) +
-                terminate + staged + emit(job.id, UploadState.CANCELED),
+                staged + emit(job.id, UploadState.CANCELED) + terminate,
         )
     }
 

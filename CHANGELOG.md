@@ -35,7 +35,9 @@ Two conventions, both consequences of how this repository treats evidence
   [`example/`](packages/react-native/example) is a host app for both platforms. On Android it is built and its
   mapping tests pass; whether an upload from JavaScript completes is for the two new CI jobs to say.
 - **An Android host can listen for events** with `AmphoraUploader.addListener`. The last state it hears of a job
-  is the one the job is in.
+  is the one the job is in, and it hears of a cancellation without waiting for the server.
+- **`conditions()` on both ports, `getConditions()` in JavaScript**: the network as the upload policy sees it, and
+  the space the system would make room for. A job in JavaScript also carries its `metadata`.
 
 ### 2026-12-24
 

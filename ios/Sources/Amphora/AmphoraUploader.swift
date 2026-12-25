@@ -12,6 +12,8 @@ public actor AmphoraUploader {
     private var engine: (any UploadEngine)?
     private var sessionManager: BackgroundSessionManager?
     private var store: (any UploadStore)?
+    private var network: NetworkGovernor?
+    private var storage: StorageGovernor?
 
     public init() {}
 
@@ -61,6 +63,8 @@ public actor AmphoraUploader {
         )
 
         self.store = store
+        self.network = network
+        self.storage = storage
         self.sessionManager = session
         self.engine = engine
         Task {
@@ -101,6 +105,13 @@ public actor AmphoraUploader {
         try await store?.get(id: id)
     }
 
+    /// What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
+    public func conditions() async -> Conditions {
+        let status = await network?.status() ?? .unavailable
+        let free = await storage?.availableForImportantUsage() ?? 0
+        return Conditions(network: status, freeBytes: free)
+    }
+
     // MARK: - Commands
 
     /// Returns the client-generated job id immediately; the row is durable before this returns.
@@ -116,6 +127,12 @@ public actor AmphoraUploader {
     /// the first byte, so the remote resource is always reclaimable.
     public func cancel(id: String) async { await engine?.cancel(id: id) }
     public func retry(id: String) async { await engine?.retry(id: id) }
+}
+
+public struct Conditions: Sendable {
+    public let network: NetworkStatus
+    /// What iOS would make room for if the user asked, not only what is empty now.
+    public let freeBytes: Int64
 }
 
 public enum AmphoraError: Error {

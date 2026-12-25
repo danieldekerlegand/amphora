@@ -356,7 +356,7 @@ public enum UploadStateMachine {
     private static func diverged(_ job: UploadJob, _ now: Date) -> Transition {
         let expired = expire(job, now)
         guard let url = job.uploadUrl else { return expired }
-        return Transition(job: expired.job, effects: [.terminateRemote(uploadUrl: url)] + expired.effects)
+        return Transition(job: expired.job, effects: expired.effects + [.terminateRemote(uploadUrl: url)])
     }
 
     private static func expire(_ job: UploadJob, _ now: Date) -> Transition {
@@ -394,9 +394,10 @@ public enum UploadStateMachine {
         j.remoteTerminated = (job.uploadUrl == nil)
 
         var effects: [Effect] = [.cancelTransfer(jobId: job.id), .releaseReservation, .releaseLease]
-        if let url = job.uploadUrl { effects.append(.terminateRemote(uploadUrl: url)) }
         if let staged = job.stagedPath { effects.append(.deleteStagedFile(path: staged)) }
         effects.append(.emit(jobId: job.id, state: .canceled))
+        // Last: it takes as long as the network does, and the host should not wait to hear of the rest.
+        if let url = job.uploadUrl { effects.append(.terminateRemote(uploadUrl: url)) }
         return Transition(job: j, effects: effects)
     }
 
