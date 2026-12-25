@@ -210,6 +210,7 @@ private func js(_ job: UploadJob) -> [String: Any] {
         "sourceUri": job.sourceUri,
         "sizeBytes": job.sizeBytes,
         "contentType": job.contentType,
+        "endpoint": job.endpoint,
         "metadata": job.metadata,
         "state": wireName(job.state.rawValue),
         "blockReason": job.blockReason.map { wireName($0.rawValue) } ?? NSNull(),

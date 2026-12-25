@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**57 of 93 items done** — 15 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 57 done. *Updated 2026-12-25 10:33.*
+**57 of 93 items done** — 15 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 57 done. *Updated 2026-12-25 10:34.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="57 of 93 items done">
 
@@ -36,6 +36,12 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7.svg" width="220" alt="0 of 2"> 0 / 2 |
 
 ### Before / after
+
+**`host-app-wow`** — Judge 3: a waiting upload now offers mobile data, and says what that costs
+
+| Before | After |
+|---|---|
+| <img src=".github/roadmap/shots/host-app-wow/android-waiting-light-2.jpg" width="400" alt="before"> | <img src=".github/roadmap/shots/host-app-wow/android-waiting-light-3.jpg" width="400" alt="after"> |
 
 **`host-app-wow`** — Android queue, judge 1 to judge 2
 
@@ -137,7 +143,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 5 | `verify-android-background-successor` | Android 12+: does a successor slice started in the background get its foreground service?<br>*Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware.* | blocked | unblock | found by amphora-main, critic round 1 |
 | 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.* | review | feature | ROADMAP Phase 6 |
 | 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* | in-progress | feature | ROADMAP Phase 6 |
-| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed · rounds 6 → 6 (target 9) | in-progress | feature | owner request 2026-12-23 |
+| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed · rounds 6 → 6 → 7 (target 9) | in-progress | feature | owner request 2026-12-23 |
 | 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
 | 7 | `swift-transport-dedup` | Deduplicate the two Swift transports' control plane | parked | replace | dead-code-removal §2.4 |
 

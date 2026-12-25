@@ -6,13 +6,7 @@ import { fileIcon } from '../ui/Icon';
 import { Button, Card, Label, Line, Ring, SmallButton, Toggle } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { space, type, useTheme } from '../ui/theme';
-import { size } from '../ui/words';
-
-/** Who that is, for a person. The address itself is behind "Change". */
-function serverName(address: string): string {
-  const host = /^https?:\/\/([^\s/:]+)/.exec(address)?.[1] ?? address;
-  return ['10.0.2.2', 'localhost', '127.0.0.1'].includes(host) ? 'Your own computer' : host;
-}
+import { serverName, size } from '../ui/words';
 
 export function NewUpload({ file, server, network, onServer, onClose }: {
   file: Picked; server: string; network?: Conditions['network']; onServer: (address: string) => void; onClose: () => void;
@@ -91,7 +85,7 @@ function Choice({ title, detail, warns = false, value, onChange }: { title: stri
   if (Platform.OS === 'ios') return (
     <View style={styles.choice}>
       {words}
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={title} trackColor={{ true: theme.accent }} />
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={title} trackColor={{ true: theme.track }} />
     </View>
   );
   return (

@@ -37,7 +37,7 @@ Two conventions, both consequences of how this repository treats evidence
 - **An Android host can listen for events** with `AmphoraUploader.addListener`. The last state it hears of a job
   is the one the job is in, and it hears of a cancellation without waiting for the server.
 - **`conditions()` on both ports, `getConditions()` in JavaScript**: the network as the upload policy sees it, and
-  the space the system would make room for. A job in JavaScript also carries its `metadata`.
+  the space the system would make room for. A job in JavaScript also carries its `metadata` and its `endpoint`.
 
 #### Fixed
 

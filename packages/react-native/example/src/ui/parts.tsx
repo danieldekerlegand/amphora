@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   ring: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   disc: { borderRadius: radius.full },
   round: { width: 48, height: 48, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  small: { minHeight: 40, borderRadius: radius.full, paddingHorizontal: space.l, alignItems: 'center', justifyContent: 'center' },
+  small: { minHeight: 48, borderRadius: radius.full, paddingHorizontal: space.l, alignItems: 'center', justifyContent: 'center' },
   track: { width: 52, height: 32, borderRadius: radius.full, borderWidth: 2, justifyContent: 'center' },
   thumbOn: { width: 24, height: 24, borderRadius: radius.full, marginLeft: 22, alignItems: 'center', justifyContent: 'center' },
   thumbOff: { width: 16, height: 16, borderRadius: radius.full, marginLeft: 6 },

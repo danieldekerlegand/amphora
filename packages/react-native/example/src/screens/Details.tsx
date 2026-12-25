@@ -7,7 +7,7 @@ import { Button, Card, Label, Line } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { space, useTheme } from '../ui/theme';
 import { Vessel } from '../ui/Vessel';
-import { clock, fraction, isRenewed, nameOf, percent, size, tell, timeLeft } from '../ui/words';
+import { clock, fraction, isRenewed, nameOf, percent, serverName, size, tell, timeLeft } from '../ui/words';
 
 const main = {
   pause: { label: 'Pause', icon: 'pause', look: 'soft' },
@@ -27,6 +27,7 @@ export function Details({ job, uploads, onRenew, onAdd, onClose }: {
   const facts: [string, string][] = [
     ...(done ? [] : [['Sent', `${size(job.bytesTransferred)} of ${size(job.sizeBytes)}`]] as [string, string][]),
     ...(job.state === 'UPLOADING' && speed ? [['Speed', `${size(speed)}/s`]] as [string, string][] : []),
+    [done ? 'Sent to' : 'Sending to', serverName(job.endpoint)],
     ['Added', clock(job.createdAt)],
     ...(job.completedAt ? [['Finished', clock(job.completedAt)]] as [string, string][] : []),
   ];
@@ -41,7 +42,7 @@ export function Details({ job, uploads, onRenew, onAdd, onClose }: {
     <Sheet onClose={onClose}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <Vessel share={fraction(job)} tone={told.tone} theme={theme} height={176} closing />
+          <Vessel share={fraction(job)} tone={told.tone} theme={theme} height={148} closing />
           {done ? <Label kind="title">Uploaded</Label> : (told.group !== 'attention' || job.bytesTransferred > 0) && <Label kind="title">{`${percent(job)}%`}</Label>}
           <Label kind="heading" style={styles.centered}>{nameOf(job)}</Label>
           {!done && <Label color={told.tone === 'accent' ? 'quiet' : told.tone} kind="strong" style={styles.centered}>{told.short}{left}</Label>}
@@ -51,10 +52,10 @@ export function Details({ job, uploads, onRenew, onAdd, onClose }: {
           <View style={styles.actions}>
             {told.renew && !isRenewed(job, uploads.jobs ?? [])
               && <Button label={told.renew === 'choose' ? 'Choose it again' : 'Upload again'} icon={told.renew === 'choose' ? 'file' : 'retry'} onPress={() => { onClose(); onRenew(job); }} />}
-            {told.way === 'mobile' && <Button label={`Use mobile data (${size(job.sizeBytes - job.bytesTransferred)})`} icon="cell" onPress={() => run('allowMobileData', job.id)} />}
+            {told.way === 'mobile' && <Button label={`Use mobile data (${size(job.sizeBytes - job.bytesTransferred)})`} icon="cell" look="soft" onPress={() => run('allowMobileData', job.id)} />}
             {told.way === 'space' && Platform.OS === 'android'
               && <Button label="Free up space" icon="disk" onPress={() => { Linking.sendIntent('android.settings.INTERNAL_STORAGE_SETTINGS').catch(() => undefined); }} />}
-            {done && <Button label="Upload another" icon="add" onPress={() => { onClose(); onAdd(); }} />}
+            {done && <Button label="Upload another" icon="add" look="soft" onPress={() => { onClose(); onAdd(); }} />}
             {told.main && <Button {...main[told.main]} onPress={() => run(told.main!, job.id)} />}
             {told.canCancel && <Button label="Cancel upload" look="plain-bad" onPress={askToCancel} />}
             {told.canRemove && <Button label="Remove from list" look="plain" onPress={() => { run('remove', job.id); onClose(); }} />}

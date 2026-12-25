@@ -15,6 +15,7 @@ internal fun UploadJob.toJs(): Map<String, Any?> = mapOf(
     "sourceUri" to sourceUri,
     "sizeBytes" to sizeBytes.toDouble(),
     "contentType" to contentType,
+    "endpoint" to endpoint,
     "metadata" to decodeMetadata(metadataJson),
     "state" to state.name,
     "blockReason" to blockReason?.name,

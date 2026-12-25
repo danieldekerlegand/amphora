@@ -69,6 +69,7 @@ class WireTest {
         assertEquals("BLOCKED", job["state"])
         assertEquals("NETWORK_DISALLOWED", job["blockReason"])
         assertEquals(mapOf("filename" to "a.mp4"), job["metadata"])
+        assertEquals("e", job["endpoint"])
         assertEquals(5_000_000_000.0, job["sizeBytes"])
         assertEquals(null, job["completedAt"])
     }

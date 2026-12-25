@@ -186,7 +186,7 @@ class AmphoraGraph private constructor(context: Context) {
                     Log.w("Amphora", "could not delete remotes left on the server", error)
                 }
             }
-            merge(network.changes.map { engine::networkChanged }, storage.freed.map { engine::spaceFreed }).collect { look ->
+            merge(network.changes.map { suspend { engine.networkChanged() } }, storage.freed.map { suspend { engine.spaceFreed() } }).collect { look ->
                 try {
                     look()
                 } catch (stopped: CancellationException) {

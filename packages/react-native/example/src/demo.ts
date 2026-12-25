@@ -19,7 +19,7 @@ export function useDemo(screen: string): Uploads {
     ['Shot list.pdf', 'application/pdf', 1_200_000, 1, 'COMPLETED', 80],
   ] as [string, string, number, number, UploadJob['state'], number, Partial<UploadJob>?][]).map(
     ([filename, contentType, sizeBytes, share, state, age, more], index): UploadJob => ({
-      id: `${index}`, groupId: null, sourceUri: `file:///${filename}`, sizeBytes, contentType, metadata: { filename }, state,
+      id: `${index}`, groupId: null, sourceUri: `file:///${filename}`, sizeBytes, contentType, endpoint: 'http://localhost:8080/files/', metadata: { filename }, state,
       blockReason: null, errorClass: null, errorDetail: null, bytesTransferred: Math.round(sizeBytes * share), attemptCount: 0,
       nextAttemptAt: null, createdAt: now - age * minutes, updatedAt: now - minutes, completedAt: share === 1 ? now - (age - 4) * minutes : null, ...more,
     }),

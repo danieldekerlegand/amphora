@@ -39,6 +39,7 @@ export interface UploadJob {
   sourceUri: string;
   sizeBytes: number;
   contentType: string;
+  endpoint: string;
   /** As given at `enqueue`: the place to keep a name to show for it. */
   metadata: Record<string, string>;
   state: UploadState;

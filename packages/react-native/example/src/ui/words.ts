@@ -36,14 +36,10 @@ export function nameOf(job: UploadJob): string {
   try { return decodeURIComponent(last); } catch { return last; }
 }
 
-/** At most two lines of a row. Leaves out the middle, in whole words: the end is what tells takes and copies apart. */
-export function shorten(name: string, most = 46): string {
-  if (name.length <= most) return name;
-  const half = Math.floor((most - 2) / 2);
-  const start = name.slice(0, half);
-  const end = name.slice(-half);
-  const [left, right] = [start.lastIndexOf(' '), end.indexOf(' ')];
-  return `${left > half / 2 ? start.slice(0, left) : start} … ${right >= 0 && right < half / 2 ? end.slice(right + 1) : end}`;
+/** Who a server is, for a person. */
+export function serverName(address: string): string {
+  const host = /^https?:\/\/([^\s/:]+)/.exec(address)?.[1] ?? address;
+  return ['10.0.2.2', 'localhost', '127.0.0.1'].includes(host) ? 'Your own computer' : host;
 }
 
 export const fraction = (job: UploadJob) =>
@@ -65,8 +61,8 @@ export interface Telling {
   main?: 'pause' | 'resume' | 'retry';
   /** What the person can do about the thing it waits for. */
   way?: 'mobile' | 'space';
-  /** Trying again as it is will most likely end the same way, so the row leads to the reason. */
-  explain?: boolean;
+  /** Nothing worth doing with one tap: it goes on by itself, or would end the same way again. The row leads to the whole story. */
+  opens?: boolean;
   /** The library is done with it. `again` is the same file once more, `choose` a file that has to be found first. */
   renew?: 'again' | 'choose';
   canCancel: boolean;
@@ -76,7 +72,7 @@ export interface Telling {
 /** A job in the words of the person whose file it is. */
 export function tell(job: UploadJob, now: number, conditions?: Conditions | null): Telling {
   const waiting = (short: string, long: string): Telling =>
-    ({ group: 'waiting', tone: 'wait', short, long, main: 'pause', canCancel: true });
+    ({ group: 'waiting', tone: 'wait', short, long, main: 'pause', opens: true, canCancel: true });
   const moving = (short: string, long: string): Telling =>
     ({ group: 'moving', tone: 'accent', short, long, main: 'pause', canCancel: true });
   const stuck = (short: string, long: string): Telling =>
@@ -114,7 +110,7 @@ export function tell(job: UploadJob, now: number, conditions?: Conditions | null
     };
     case 'EXPIRED': return stuck('The server let go of it', 'It took too long, and the server deleted what it had. Try again to send it from the start.');
     case 'FAILED': return job.errorClass === 'SOURCE_GONE'
-      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : { ...stuck(...failed(job)), explain: job.errorClass !== 'TRANSIENT' };
+      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : { ...stuck(...failed(job)), opens: job.errorClass !== 'TRANSIENT' };
   }
 }
 
@@ -137,7 +133,7 @@ function blocked(job: UploadJob, conditions?: Conditions | null): [string, strin
       const spare = Platform.OS === 'ios' ? 512 * 1024 * 1024 : 0;
       const missing = conditions ? copy + spare - conditions.freeBytes : 0;
       return missing > 0
-        ? [`Needs ${size(missing)} more`, `Your phone keeps a copy of this file while it uploads. Free about ${size(missing)}, and it continues by itself.`]
+        ? [`Free up ${size(missing)}`, `Your phone keeps a copy of this file while it uploads, ${size(copy)}${spare ? `, and has to have ${size(spare)} left over` : ''}. Free up ${size(missing)}, and it continues by itself.`]
         : ['Waiting for free space', 'Your phone keeps a copy of this file while it uploads. Free some space, and it continues by itself.'];
     }
     case 'POWER_LOW': return ['Waiting for a charger', 'It continues by itself when your phone is charging.'];
@@ -150,7 +146,7 @@ function blocked(job: UploadJob, conditions?: Conditions | null): [string, strin
 function failed(job: UploadJob): [string, string] {
   switch (job.errorClass) {
     case 'SOURCE_GONE': return ['File moved or changed', 'It was moved, deleted or edited after you added it. Choose it again to upload it.'];
-    case 'AUTH': return ['Sign-in needed', 'The server didn’t let you in. Your sign-in may have run out: sign in again, then try once more.'];
+    case 'AUTH': return ['Sign-in needed', 'The server didn’t let you in, because your sign-in ran out. Sign in where you got it, then try again.'];
     case 'TRANSIENT': return ['Gave up after many tries', `It tried ${job.attemptCount} times. Check your connection and try again.`];
     case 'LOCAL': return ['Could not read the file', 'Something on your phone got in the way. Try again.'];
     case 'PROTOCOL_VERSION': return ['This server can’t take uploads', 'It does not work with this app. Check that the address is right.'];
