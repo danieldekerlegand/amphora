@@ -215,7 +215,7 @@ class InvariantsTest {
         Reconciler(context, dao, TusTransport(OkHttpClient()), engine, storage, { true }).reconcile()
 
         assertEquals(1, reads)
-        assertEquals(listOf("late.part"), staged().map(File::getName))
+        assertEquals(listOf("late.copying"), staged().map(File::getName))
     }
 
     /** A copy that outlived its worker would hold the lease with nobody left to finish the job. */
@@ -252,7 +252,7 @@ class InvariantsTest {
         onFlush = { flushed += staged().single().run { name to length() } }
         sliceStoppedAfter(content, half)
         assertArrayEquals(content.copyOf(half), staged().single().readBytes())
-        assertEquals("on disk before its name says that it is real", listOf("job.part" to half.toLong()), flushed)
+        assertEquals("on disk before its name says that it is real", listOf("job.copying" to half.toLong()), flushed)
 
         sliceStoppedAfter(content, 10)
         assertArrayEquals("no worker loses what another copied", content.copyOf(half), staged().single().readBytes())
@@ -318,6 +318,73 @@ class InvariantsTest {
         }
         assertEquals(UploadState.COMPLETED, state())
         assertEquals("three times on the way, and at the end", 4, flushes)
+    }
+
+    /** The row of a copy that got lost names it already. Killed while making it again, a full-length file must not be it. */
+    @Test
+    fun aCopyBeingMadeAgainIsNotTakenForTheWholeOne() = runBlocking {
+        for (kept in listOf(null, 1_000)) {
+            val id = "job $kept"
+            insertStaged(id)
+            val named = storage.stagingDir().resolve("$id.part")
+            if (kept != null) named.writeBytes(content.copyOf(kept))
+            val dao = database.uploads()
+            dao.update(dao.get(id)!!.copy(state = UploadState.CREATING, sourceKind = SourceKind.STAGED_COPY, stagedPath = named.path))
+            openStream = {
+                object : ByteArrayInputStream(content) {
+                    override fun read(into: ByteArray, at: Int, length: Int): Int {
+                        assertFalse("half made, under the name of the whole one", named.exists())
+                        return super.read(into, at, 100_000)
+                    }
+                }
+            }
+            server.reset()
+            slice(id)
+            assertEquals(UploadState.COMPLETED, state(id))
+            assertArrayEquals(content, server.bytes)
+        }
+    }
+
+    @Test
+    fun aSourceThatBreaksOffLosesNoCopiedBytes() = runBlocking {
+        insertStaged()
+        val half = content.size / 2
+        openStream = {
+            object : ByteArrayInputStream(content.copyOf(half)) {
+                override fun read(into: ByteArray, at: Int, length: Int): Int =
+                    super.read(into, at, length).also { if (it < 0) throw IOException("offline") }
+            }
+        }
+        slice()
+        assertEquals(UploadState.RETRY_WAIT, state())
+        assertArrayEquals(content.copyOf(half), staged().single().readBytes())
+        engine.retry("job")
+        openStream = { throw IOException("offline") }
+        slice()
+        assertArrayEquals("nor one that does not open", content.copyOf(half), staged().single().readBytes())
+    }
+
+    @Test
+    fun aHalfCopyOfASourceThatNeedsNoneAnyMoreIsDeleted() = runBlocking {
+        insertStaged()
+        sliceStoppedAfter(content, content.size / 2)
+        openSeekable = { SeekableSource.fromFile(sourceFile()) }
+        var left = -1
+        server.onRequest = { if (it == "POST") left = staged().size }
+        slice()
+        assertEquals(UploadState.COMPLETED to 0, state() to left)
+    }
+
+    /** Where the file system cannot reserve space, Android sets the file's length instead, also to a smaller one. */
+    @Test
+    fun aHalfCopyLongerThanTheProviderSaidIsNotCutShort() = runBlocking {
+        storage = StorageGovernor(context, SpaceAllocator { fd, bytes -> FileOutputStream(fd).channel.let { if (it.size() > bytes) it.truncate(bytes) } })
+        engine = engineOver(database.uploads())
+        insertStaged()
+        database.uploads().let { it.update(it.get("job")!!.copy(sizeBytes = 1_000)) }
+        sliceStoppedAfter(content, content.size / 2)
+        sliceStoppedAfter(content, 10)
+        assertEquals(content.size / 2L, staged().single().length())
     }
 
     /** The system gives the file its full length when it reserves the space. */
@@ -631,7 +698,7 @@ class InvariantsTest {
         for (left in listOf(1_000L, null)) for (created in listOf(false, true)) {
             val id = "$left$created"
             insertStaged(id)
-            val copy = storage.reserve(id, 1).file
+            val copy = storage.finish(storage.reserve(id, 1))
             if (left == null) copy.delete() else copy.writeBytes(content.copyOf(left.toInt()))
             val dao = database.uploads()
             dao.update(dao.get(id)!!.copy(
@@ -735,7 +802,7 @@ class InvariantsTest {
     fun aJobCanceledWhileItsCopyIsRemadeLeavesNone() = runBlocking {
         insertStaged()
         val dao = database.uploads()
-        val copy = storage.reserve("job", 1).file.apply { writeBytes(byteArrayOf(1)) }
+        val copy = storage.finish(storage.reserve("job", 1)).apply { writeBytes(byteArrayOf(1)) }
         dao.update(dao.get("job")!!.copy(state = UploadState.PREPARING, sourceKind = SourceKind.STAGED_COPY, stagedPath = copy.path))
         openStream = { runBlocking { engine.cancel("job") }; ByteArrayInputStream(content) }
 

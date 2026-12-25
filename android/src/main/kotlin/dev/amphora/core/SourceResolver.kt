@@ -109,30 +109,33 @@ class SourceResolver(
         stagedCopy(job)?.let { return Ready(it, it.length()) }
         if (job.sourceKind == SourceKind.FILE) return Ready(null, job.sizeBytes)
 
-        return try {
-            open(job.copy(stagedPath = null)).use { Ready(null, maxOf(job.sizeBytes, it.channel.size())) }
+        try {
+            val size = open(job.copy(stagedPath = null)).use { maxOf(job.sizeBytes, it.channel.size()) }
+            storage.releaseFor(job.id) // a provider that has fetched the file by now may need no copy of it any more
+            return Ready(null, size)
         } catch (_: NonSeekableSourceException) {
-            val earlier = storage.takeUnfinished(job.id)
-            val reservation = storage.reserve(job.id, job.sizeBytes)
-            try {
-                content.openStream(job.sourceUri).use { source ->
-                    RandomAccessFile(reservation.file, "rw").use { target ->
-                        val copied = copy(source, target, earlier, reservation, storage)
-                        // What a pipe whose writer died looks like.
-                        if (copied == 0L && job.sizeBytes > 0) throw IOException("the source is empty: ${job.sourceUri}")
-                        target.setLength(copied)
-                        // Before the row names it. The reservation gave the file its full length at once, so
-                        // after a power cut a copy still in memory would be all there, and all zeros.
-                        flush(target.fd)
-                    }
-                }
-                Ready(reservation.file, reservation.file.length())
-            } catch (stopped: CancellationException) {
-                throw stopped                              // copy() has seen to its file
-            } catch (error: Throwable) {
-                storage.release(reservation)
-                throw error
+            val whole = content.openStream(job.sourceUri).use { stage(job, it, storage) }
+            return Ready(whole, whole.length())
+        }
+    }
+
+    private suspend fun stage(job: UploadJob, source: InputStream, storage: StorageGovernor): File {
+        val earlier = storage.takeUnfinished(job.id)
+        val reservation = storage.reserve(job.id, maxOf(job.sizeBytes, earlier))
+        try {
+            RandomAccessFile(reservation.file, "rw").use { target ->
+                val copied = copy(source, target, earlier, reservation, storage)
+                // What a pipe whose writer died looks like.
+                if (copied == 0L && job.sizeBytes > 0) throw IOException("the source is empty: ${job.sourceUri}")
+                target.setLength(copied)
+                // Before its name says that it is whole. The reservation gave the file its full length at once, so
+                // after a power cut a copy still in memory would be all there, and all zeros.
+                flush(target.fd)
             }
+            return storage.finish(reservation)
+        } catch (error: Throwable) {
+            storage.release(reservation) // unless copy() kept it under its other name
+            throw error
         }
     }
 
@@ -141,7 +144,7 @@ class SourceResolver(
 
     /**
      * Stops when the worker does. A copy that ran on would hold the job's lease with nobody to finish it. What it
-     * has by then is kept for the next worker: Android may give each ten minutes, and a long copy that started over
+     * has by then, or when the source breaks off, is kept for the next worker: Android may give each ten minutes, and a long copy that started over
      * every time would never be done. The first [earlier] bytes are there from such a worker. The source can only be
      * read from its start, so they are compared on the way, and copied again from where it is no longer the same.
      */
@@ -152,10 +155,15 @@ class SourceResolver(
         val there = ByteArray(buffer.size)
         var at = 0L
         var kept = earlier
+        fun keep() {
+            target.setLength(maxOf(at, kept))
+            flush(target.fd)
+            storage.keepUnfinished(reservation)
+        }
         try {
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val read = source.read(buffer)
+                val read = try { source.read(buffer) } catch (broken: IOException) { keep(); throw broken }
                 if (read < 0) return at
                 var known = (kept - at).coerceIn(0, read.toLong()).toInt()
                 if (known > 0) {
@@ -172,9 +180,7 @@ class SourceResolver(
                 if (at - kept >= flushEvery) { flush(target.fd); kept = at }
             }
         } catch (stopped: CancellationException) {
-            target.setLength(maxOf(at, kept))
-            flush(target.fd)
-            storage.keepUnfinished(reservation)
+            keep()
             throw stopped
         }
     }

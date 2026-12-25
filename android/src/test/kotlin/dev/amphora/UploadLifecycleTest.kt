@@ -662,6 +662,18 @@ class UploadLifecycleTest {
 
     /** Whatever kept the end of the job from deleting its copy, nobody would know of it afterwards. */
     @Test
+    fun anExpiredJobCanBeRemoved() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        val dao = AmphoraGraph.of(context).dao
+        uploader.ready()
+        val id = uploader.enqueue(request())
+        dao.update(dao.get(id)!!.copy(state = UploadState.EXPIRED, uploadUrl = server.endpoint + "one", remoteTerminated = false))
+        uploader.remove(id)
+        assertNull(uploader.job(id))
+        assertEquals(listOf("DELETE"), server.requests.toList())
+    }
+
+    @Test
     fun removingAJobTakesItsCopyAlong() = runBlocking {
         val uploader = AmphoraUploader.get(context)
         uploader.ready()

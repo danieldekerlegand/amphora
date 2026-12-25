@@ -107,7 +107,7 @@ class RecoveryTest {
     @Test
     fun aJobKilledAfterItsCopyWasMadeUploadsThatCopy() = runBlocking {
         insert("job", UploadState.RETRY_WAIT, uploadUrl = null)
-        val copy = storage.reserve("job", content.size.toLong()).file.apply { writeBytes(content) }
+        val copy = storage.finish(storage.reserve("job", content.size.toLong())).apply { writeBytes(content) }
         val dao = database.uploads()
         dao.update(dao.get("job")!!.copy(sourceKind = SourceKind.STAGED_COPY, sourceUri = "content://gone/1", stagedPath = copy.path))
 
@@ -211,6 +211,7 @@ class RecoveryTest {
 
         engine.dispatch("job", UploadEvent.Blocked(BlockReason.STORAGE_LOW))
         val worker = work("job").single().id
+        assertEquals("the system may never say that there is space", 15 * 60 * 1000L, delayOf("job"))
         engine.keepWatchingGate("job")
         assertEquals("has one", worker, work("job").single().id)
     }

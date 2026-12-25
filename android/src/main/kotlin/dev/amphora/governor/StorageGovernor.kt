@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.storage.StorageManager
 import androidx.annotation.RequiresApi
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -63,7 +64,8 @@ class StorageGovernor(
     @RequiresApi(Build.VERSION_CODES.O)
     fun reserve(jobId: String, bytes: Long): Reservation {
         // Application-private storage, not the cache dir: cache is exactly what gets reclaimed.
-        val target = partFile(jobId)
+        partFile(jobId).delete() // it is being made again, and would take the space twice
+        val target = copyingFile(jobId)
         return try {
             RandomAccessFile(target, "rw").use { raf ->
                 // Do not replace this with getAllocatableBytes(): that only observes space and
@@ -77,16 +79,27 @@ class StorageGovernor(
         }
     }
 
+    /**
+     * The copy is whole and on disk. Only now does it get the name that a row may give: the row of a copy that is
+     * made again names it already, and a copy in progress has its full length from the start.
+     */
+    fun finish(reservation: Reservation): File {
+        val whole = partFile(reservation.jobId)
+        if (!reservation.file.renameTo(whole)) throw IOException("cannot rename ${reservation.file}")
+        return whole
+    }
+
     fun release(reservation: Reservation) {
         reservation.file.delete()
     }
 
     /** Release a reservation after the job row has been persisted or on a failed staging copy. */
-    fun releaseFor(jobId: String): Boolean = partFile(jobId).delete() or halfFile(jobId).delete()
+    fun releaseFor(jobId: String): Boolean = 
+        listOf(partFile(jobId), copyingFile(jobId), halfFile(jobId)).count { it.delete() } > 0
 
     /**
-     * Keep a copy whose worker was stopped, once it is as long as what was copied and on disk. The other name says
-     * so: a copy in progress has its full length from the start, and tells nobody how much of that is real.
+     * Keep a copy that was interrupted, once it is as long as what was copied and on disk. The other name says so:
+     * a copy in progress tells nobody how much of its length is real.
      */
     fun keepUnfinished(reservation: Reservation) {
         if (!reservation.file.renameTo(halfFile(reservation.jobId))) reservation.file.delete()
@@ -94,8 +107,8 @@ class StorageGovernor(
 
     /** Make what [keepUnfinished] kept the start of the next copy. Returns its length, 0 if there is none. */
     fun takeUnfinished(jobId: String): Long {
-        val part = partFile(jobId)
-        return if (halfFile(jobId).renameTo(part)) part.length() else 0
+        val copying = copyingFile(jobId)
+        return if (halfFile(jobId).renameTo(copying)) copying.length() else 0
     }
 
     fun deleteStaged(path: String) {
@@ -117,6 +130,7 @@ class StorageGovernor(
     fun stagedJobIds(): List<String> = stagedFiles().map { it.nameWithoutExtension }
 
     private fun partFile(jobId: String) = File(stagingDir(), "$jobId.part")
+    private fun copyingFile(jobId: String) = File(stagingDir(), "$jobId.copying")
     private fun halfFile(jobId: String) = File(stagingDir(), "$jobId.half")
 
     data class Reservation(val jobId: String, val file: File, val bytes: Long, val acquiredAt: Long)

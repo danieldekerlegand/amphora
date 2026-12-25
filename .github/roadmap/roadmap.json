@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T11:01:01+00:00",
+  "updated": "2026-12-25T11:14:28+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -551,6 +551,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 30 (153035e): kills the protocol client, not the engine below iOS 17"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): the I6 sampler died where the staging folder does not exist; fixed"
         }
       ]
     },
@@ -558,10 +565,10 @@
       "wave": 4,
       "id": "digest-pin-watch",
       "title": "A scheduled check that fails loudly when a pinned image digest stops resolving",
-      "status": "in-progress",
+      "status": "done",
       "category": "unblock",
       "source": "ROADMAP Phase 3",
-      "note": "Done when: a weekly workflow resolves every image integration/tusd pins, and shows in the same run that a digest that is gone, and one that is missing, turn it red.",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
       "rounds": [
         {
           "at": "2026-12-25T10:48:24+00:00",
@@ -569,17 +576,25 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 4,
       "id": "storage-low-fastpath",
       "title": "Android storage-low/ok broadcast fast path beside the poll",
-      "status": "in-progress",
+      "status": "done",
       "category": "feature",
       "source": "StorageGovernor.kt:97",
-      "note": "Done when: ACTION_DEVICE_STORAGE_OK makes jobs blocked for space look at once, the poll stays, and a test sends the broadcast. Device behaviour stays unverified.",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
       "rounds": [
         {
           "at": "2026-12-25T10:48:24+00:00",
@@ -587,8 +602,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing tested the 15-minute poll; added"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 5,
@@ -2301,10 +2324,10 @@
       "wave": 3,
       "id": "fix-cached-network-status",
       "title": "A gate is judged by the last network callback, not the network in use, on both ports",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 14, finding 1, reproduced on the JVM",
-      "note": "Done when: on Android a gate is judged by the default network at that moment, with a test in which the last report says otherwise, both ways; on iOS the state kept is the path's latest, whatever order the updates run in.",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
       "rounds": [
         {
           "at": "2026-12-25T09:20:25+00:00",
@@ -2333,17 +2356,25 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 10,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 3,
       "id": "fix-round-14-polish",
       "title": "Two Android guards have no test, and state-machine.md says a disk filling mid-write blocks at once",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 14, findings 5 and 6",
-      "note": "Done when: state-machine.md says what makes LOCAL on each port. The two guards were not named on the board and that report is gone; a critic is asked to find Android guards without a test.",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
       "rounds": [
         {
           "at": "2026-12-25T09:20:26+00:00",
@@ -2372,8 +2403,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 10,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 3,
@@ -2416,6 +2455,13 @@
           "blockers": 0,
           "majors": 3,
           "note": "Critic round 30 (153035e): splices two versions of a source; leaves a file behind a cancel; the flush is untested"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 31 (fdb2c50): a copy made again was taken for whole if the process died; fixed with a name of its own until it is whole"
         }
       ]
     },
@@ -2650,10 +2696,10 @@
       "wave": 4,
       "id": "change-policy-in-flight",
       "title": "Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one",
-      "status": "in-progress",
+      "status": "done",
       "category": "feature",
       "source": "Design judge 1 of the example app",
-      "note": "Done when: a job waiting for Wi-Fi moves on mobile data as soon as the host allows it, on both ports and from JavaScript, and one already queued or retrying is not held to Wi-Fi by its old worker.",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
       "rounds": [
         {
           "at": "2026-12-25T09:39:52+00:00",
@@ -2675,8 +2721,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 4,
@@ -2707,6 +2761,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 30 (153035e): a failed read in heard() on iOS still deletes a remote; one line untested"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): no test removed an expired job; added"
         }
       ]
     },
@@ -2747,10 +2808,10 @@
       "wave": 3,
       "id": "fix-android-tests-hang",
       "title": "The Android unit tests can hang: CI's step sat for over half an hour",
-      "status": "review",
+      "status": "done",
       "category": "fix",
       "source": "CI run 51757995424",
-      "note": "Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes. Cause: Room deadlocks if closed while another thread opens it, which only the tests' reset() did. Creating and resetting in a loop hung within 73 rounds; with the database opened first, 9,804 rounds passed.",
+      "note": "Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.",
       "rounds": [
         {
           "at": "2026-12-25T10:19:10+00:00",
@@ -2765,8 +2826,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
+        },
+        {
+          "at": "2026-12-25T11:14:28+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 31 (fdb2c50): nothing found"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T11:14:28+00:00"
     },
     {
       "wave": 3,

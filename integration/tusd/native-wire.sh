@@ -63,7 +63,8 @@ stored_matches() {
 }
 
 # I6 asks about the whole run, not only its end.
-( while :; do find "$staging" -type f 2>/dev/null; sleep 0.05; done >"$work/staged" ) &
+mkdir -p "$staging"
+( while :; do find "$staging" -type f 2>/dev/null || true; sleep 0.05; done >"$work/staged" ) &
 sampler=$!
 
 "$binary" native-pause "$endpoint" "$source_file" "$work/pause.db"
@@ -82,7 +83,8 @@ stored_matches 'killed and relaunched'
 
 # The path below iOS 17. A background session there can only send a whole file, so it is allowed the remainder of an
 # interrupted upload as one.
-kill "$sampler"; wait "$sampler" 2>/dev/null || true; sampler=""
+kill "$sampler" || { echo "nobody watched for staged files" >&2; exit 1; }
+wait "$sampler" 2>/dev/null || true; sampler=""
 : >"$work/staged"
 dies_and_relaunches tus10
 stored_matches 'below iOS 17, killed and relaunched'

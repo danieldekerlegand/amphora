@@ -67,7 +67,7 @@ foreground service until the 40 GB upload finishes." The response:
   may not start one at all. What is lost is the notification and some priority: the system may defer or
   stop ordinary work, and the next worker carries on from the server's offset. Not verified on a device.
 - **A copy of a source that cannot be seeked is not bounded by the slice**, so without a foreground service a long one is
-  stopped. What it has is flushed and kept as `<job id>.half`, and the next worker compares that much of the source
+  stopped. What it has is flushed and kept as `<job id>.half`, also when the provider breaks off, and the next worker compares that much of the source
   with it and copies the rest, from the first difference on if there is one. That helps when the provider is quick the second time, as one is that has downloaded the file.
 - WorkManager answers `onTimeout()` by stopping the worker, which releases its lease on the way out.
 

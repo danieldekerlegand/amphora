@@ -1092,6 +1092,11 @@ extension UploadPathTests {
         precondition(left == [moving], "\(left.count) left, and only one was not over")
         precondition(strays == ["https://example.test/uploads/2"], "\(strays)")
 
+        let expired = try await f.insert(.expired)
+        try await f.engine.remove(id: expired)
+        let gone = try await f.store.get(id: expired) == nil
+        precondition(gone, "an expired job stayed")
+
         // Said by a server that was still making it when its job was canceled and removed, on either path.
         await f.transport.refuseDeletes(false)
         await f.engine.dispatch(jobId: failed, event: .remoteCreated(uploadUrl: "https://example.test/uploads/3", expiresAt: nil))
