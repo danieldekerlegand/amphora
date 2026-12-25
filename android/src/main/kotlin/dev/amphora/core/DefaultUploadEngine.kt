@@ -166,7 +166,9 @@ class DefaultUploadEngine(
             is Effect.TerminateRemote -> {
                 // Offline, or refused, a later launch asks again: for the row's own remote because it keeps
                 // remoteTerminated=false, for any other because the transition listed it as a stray.
-                val ok = runCatching { transport.terminate(effect.uploadUrl) }.getOrDefault(false)
+                // Nothing follows an expired job's, so the launch does not wait for it either.
+                if (job.state == UploadState.EXPIRED && !readySignal.isCompleted) return
+                val ok = transport.deleteUnlessNamed(dao, effect.uploadUrl)
                 if (ok) mutex.withLock {
                     dao.forgetStray(effect.uploadUrl)
                     // The remote just deleted is not always the row's own; see `lateRemote`.

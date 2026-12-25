@@ -156,15 +156,9 @@ class Reconciler(
     suspend fun deleteRemotes() {
         for (job in dao.pendingTerminations()) {
             val url = job.uploadUrl ?: continue
-            // False is the server refusing, and the remote is still there to be asked about next time.
-            val gone = runCatching { transport.terminate(url) }.getOrDefault(false)
-            if (gone) dao.update(job.copy(remoteTerminated = true, updatedAt = now()))
+            if (transport.deleteUnlessNamed(dao, url)) dao.update(job.copy(remoteTerminated = true, updatedAt = now()))
         }
-        for (url in dao.strayRemotes()) {
-            // An earlier one was slow, and a retry has been given this URL again meanwhile.
-            if (url !in dao.strayRemotes()) continue
-            if (runCatching { transport.terminate(url) }.getOrDefault(false)) dao.forgetStray(url)
-        }
+        for (url in dao.strayRemotes()) if (transport.deleteUnlessNamed(dao, url)) dao.forgetStray(url)
     }
 
     /**

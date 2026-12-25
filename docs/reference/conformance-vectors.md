@@ -212,7 +212,10 @@ place** —
 
 ## Corrections
 
-**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 76. The new ones cover transitions that had
+**2026-12-25, critic rounds 17 and 18.** `vectors` went from 74 rows to 76: a server that lost bytes, found
+while uploading and at launch. **Not checked:** the rest of this document.
+
+**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 74. The new ones cover transitions that had
 been fixed on Kotlin and could not be shared until Swift had them: gates and pauses before the remote
 exists, a resume with no remote, the retry budget, a late `RemoteCreated`, and recovery of an uncreated
 job. Swift now asserts every key and the ordered effects, so the tables of what it ignored are gone. The

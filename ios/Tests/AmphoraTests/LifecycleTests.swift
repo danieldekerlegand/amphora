@@ -75,6 +75,7 @@ extension UploadPathTests {
         ("launch: creations are heard out together", creationsAreHeardOutTogether),
         ("launch: a remote whose DELETE was refused is asked about again", refusedDeleteIsAskedAgain),
         ("a URL the server uses again is not deleted", reusedURLIsNotDeleted),
+        ("a canceled upload's URL that another one has is not deleted", canceledUploadsURLUsedAgainIsNotDeleted),
         ("launch: an upload the server lost bytes of is deleted", uploadTheServerLostBytesOfIsDeleted),
         ("launch: what is left of an upload is carried on with", relaunchKeepsWhatIsLeftOfAnUpload),
     ]
@@ -294,6 +295,16 @@ extension UploadPathTests {
         precondition(url == "https://example.test/uploads/1" && calls.filter { $0 == "terminate" }.count == 1, "\(calls)")
     }
 
+    /// Canceled with no network, then the same file picked again.
+    private static func canceledUploadsURLUsedAgainIsNotDeleted() async throws {
+        let f = try Fixture()
+        let old = try await f.insert(.canceled), new = try await f.insert(.completed)
+        _ = await f.reconcile()
+        try await f.expect(new, .completed, calls: [])
+        let isDone = try await f.job(old).remoteTerminated
+        precondition(isDone, "it is asked about for ever")
+    }
+
     /// It answered the HEAD, so it exists, and the row is about to forget it.
     private static func uploadTheServerLostBytesOfIsDeleted() async throws {
         let f = try Fixture()
@@ -302,6 +313,13 @@ extension UploadPathTests {
         let report = await f.reconcile()
         precondition(report.expired == 1)
         try await f.expect(id, .expired, calls: ["head", "terminate"])
+
+        // The launch lists it and does not wait for the server.
+        let other = try await f.insert(.uploading, uploadUrl: "https://example.test/uploads/2")
+        await f.engine.dispatch(jobId: other, event: .offsetDiverged(serverOffset: 1))
+        try await f.expect(other, .expired, calls: ["head", "terminate"])
+        let strays = try await f.store.strayRemotes()
+        precondition(strays == ["https://example.test/uploads/2"], "\(strays)")
     }
 
     /// The app was killed between hearing that the task ended and starting the next.
@@ -1392,6 +1410,7 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     }
     func all() async throws -> [UploadJob] { try await real.all() }
     func pendingTerminations() async throws -> [UploadJob] { try await real.pendingTerminations() }
+    func isNamed(_ uploadUrl: String) async throws -> Bool { try await real.isNamed(uploadUrl) }
     func strayRemotes() async throws -> [String] { try await real.strayRemotes() }
     func addStray(_ uploadUrl: String) async throws { try await real.addStray(uploadUrl) }
     func forgetStray(_ uploadUrl: String) async throws { try await real.forgetStray(uploadUrl) }

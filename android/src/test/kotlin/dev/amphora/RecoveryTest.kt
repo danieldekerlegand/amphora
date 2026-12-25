@@ -473,18 +473,32 @@ class RecoveryTest {
         assertEquals("only the retry's own", 1, server.requests.count { it == "DELETE" })
     }
 
+    /** Canceled with no network, then the same file picked again. */
+    @Test
+    fun aCanceledUploadsRemoteIsNotDeletedOnceAnotherUploadHasIt() = runBlocking {
+        insert("job", UploadState.CANCELED)
+        insert("again", UploadState.PREPARING, uploadUrl = null)
+        slice("again")
+        assertEquals(UploadState.COMPLETED, state("again"))
+
+        reconcile()
+
+        assertEquals(0, server.requests.count { it == "DELETE" })
+        assertTrue("nothing is left to ask for", database.uploads().get("job")!!.remoteTerminated)
+    }
+
     /** It answered the HEAD, so it exists, and the row is about to forget it. */
     @Test
     fun anUploadTheServerLostBytesOfExpiresAndIsDeleted() = runBlocking {
         insert("job", UploadState.UPLOADING, serverOffset = 500)
-        server.failDeletesWith = 503
 
         assertEquals(1, reconciler.reconcile().expired)
         assertEquals(UploadState.EXPIRED, state())
         assertEquals(listOf(server.endpoint + "one"), database.uploads().strayRemotes())
+        assertEquals("the launch does not wait for it", listOf("HEAD"), server.requests.toList())
 
-        server.failDeletesWith = null
         reconciler.deleteRemotes()
+        assertEquals(listOf("HEAD", "DELETE"), server.requests.toList())
         assertEquals(emptyList<String>(), database.uploads().strayRemotes())
     }
 

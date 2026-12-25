@@ -61,6 +61,19 @@ public struct TransferHandle: Sendable {
     }
 }
 
+extension UploadTransport {
+    /// True once the remote is no longer this job's to delete. False is the server refusing or out of reach,
+    /// and then the remote is still there to be asked about next time.
+    ///
+    /// A server that names an upload after its file gives a second upload of that file the first one's URL.
+    /// The remote is the second one's from then on, finished or not.
+    func deleteUnlessNamed(in store: any UploadStore, _ uploadUrl: String) async -> Bool {
+        guard let isNamed = try? await store.isNamed(uploadUrl) else { return false }
+        if isNamed { return true }
+        return (try? await terminate(uploadUrl: uploadUrl)) != nil
+    }
+}
+
 /// Chooses a strategy per device. Deliberately explicit rather than a silent fallback: the two
 /// paths have materially different storage behaviour, and callers deserve to be able to log
 /// which one they got when diagnosing a field report.

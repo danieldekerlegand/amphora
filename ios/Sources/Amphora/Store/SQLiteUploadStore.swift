@@ -72,6 +72,10 @@ public actor SQLiteUploadStore: UploadStore {
         try load("SELECT payload FROM upload_jobs WHERE state = 'canceled' AND remote_terminated = 0 ORDER BY rowid")
     }
 
+    public func isNamed(_ uploadUrl: String) async throws -> Bool {
+        try load("SELECT payload FROM upload_jobs WHERE state != 'canceled'").contains { $0.uploadUrl == uploadUrl }
+    }
+
     public func strayRemotes() async throws -> [String] {
         let statement = try prepare("SELECT upload_url FROM stray_remotes ORDER BY rowid")
         defer { sqlite3_finalize(statement) }
@@ -115,7 +119,20 @@ public actor SQLiteUploadStore: UploadStore {
     public func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition? {
         guard let job = try read(id) else { return nil }
         let transition = reduce(job)
-        // First: if the row were written and this were not, nobody would know the remote.
+        guard transition.job != job || !transition.effects.isEmpty else { return transition }
+        try execute("BEGIN IMMEDIATE")
+        do {
+            try record(transition, from: job)
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+        return transition
+    }
+
+    /// The row and what goes with it, all or nothing.
+    private func record(_ transition: Transition, from job: UploadJob) throws {
         for case let .terminateRemote(url) in transition.effects where url != transition.job.uploadUrl { try insertStray(url) }
         if transition.job != job { try write(transition.job) }
         // Named again, so no stray: a server that names an upload after its file gives a retry the URL of
@@ -125,9 +142,8 @@ public actor SQLiteUploadStore: UploadStore {
         }
         // Not when recovery starts a job again (pending): what is left of its upload is how it carries on.
         if Self.finished.contains(transition.job.state), !Self.finished.contains(job.state) {
-            try execute("DELETE FROM resume_data WHERE id = ?", bindings: [id])
+            try execute("DELETE FROM resume_data WHERE id = ?", bindings: [job.id])
         }
-        return transition
     }
 
     private func read(_ id: String) throws -> UploadJob? {

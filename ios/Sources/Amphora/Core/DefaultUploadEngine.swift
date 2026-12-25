@@ -187,7 +187,9 @@ public actor DefaultUploadEngine: UploadEngine {
         case let .terminateRemote(uploadUrl):
             // Offline, or refused, a later launch asks again: for the row's own remote because it keeps
             // remoteTerminated=false, for any other because the transition listed it as a stray.
-            if (try? await transport.terminate(uploadUrl: uploadUrl)) != nil {
+            // Nothing follows an expired job's, so the launch does not wait for it either.
+            if job.state == .expired, readyReport == nil { break }
+            if await transport.deleteUnlessNamed(in: store, uploadUrl) {
                 try? await store.forgetStray(uploadUrl)
                 // The remote just deleted is not always the row's own; see `lateRemote`.
                 try? await store.update(id: job.id) { if $0.uploadUrl == uploadUrl { $0.remoteTerminated = true } }
@@ -498,7 +500,7 @@ extension DefaultUploadEngine: UploadEventSink {
             // Nobody else will ever know of it.
             if case let .remoteCreated(url, _) = event, url != job.uploadUrl {
                 try? await store.addStray(url)
-                if (try? await transport.terminate(uploadUrl: url)) != nil { try? await store.forgetStray(url) }
+                if await transport.deleteUnlessNamed(in: store, url) { try? await store.forgetStray(url) }
             }
             return
         }

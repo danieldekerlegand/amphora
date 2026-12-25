@@ -21,6 +21,10 @@ interface UploadDao {
     @Query("SELECT * FROM upload_job WHERE state = 'CANCELED' AND remoteTerminated = 0")
     suspend fun pendingTerminations(): List<UploadJob>
 
+    /** By a job that still has a use for it. */
+    @Query("SELECT EXISTS (SELECT 1 FROM upload_job WHERE uploadUrl = :uploadUrl AND state != 'CANCELED')")
+    suspend fun isNamed(uploadUrl: String): Boolean
+
     @Query("SELECT uploadUrl FROM stray_remote")
     suspend fun strayRemotes(): List<String>
 

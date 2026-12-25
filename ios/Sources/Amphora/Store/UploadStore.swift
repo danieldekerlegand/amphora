@@ -17,6 +17,9 @@ public protocol UploadStore: Sendable {
     /// Cancelations whose DELETE never reached the server. Retried opportunistically.
     func pendingTerminations() async throws -> [UploadJob]
 
+    /// Whether a job that still has a use for this remote names it.
+    func isNamed(_ uploadUrl: String) async throws -> Bool
+
     /// Remotes no row points at any more and whose DELETE has not landed. Nothing else on the device
     /// knows their URLs. `transition` lists the ones it takes off a row.
     func strayRemotes() async throws -> [String]

@@ -191,14 +191,12 @@ public actor Reconciler {
         let pending = (try? await store.pendingTerminations()) ?? []
         for job in pending {
             guard let url = job.uploadUrl else { continue }
-            if (try? await transport.terminate(uploadUrl: url)) != nil {
+            if await transport.deleteUnlessNamed(in: store, url) {
                 try? await store.update(id: job.id) { $0.remoteTerminated = true }
             }
         }
         for url in (try? await store.strayRemotes()) ?? [] {
-            // An earlier one was slow, and a retry has been given this URL again meanwhile.
-            guard let listed = try? await store.strayRemotes(), listed.contains(url) else { continue }
-            if (try? await transport.terminate(uploadUrl: url)) != nil { try? await store.forgetStray(url) }
+            if await transport.deleteUnlessNamed(in: store, url) { try? await store.forgetStray(url) }
         }
     }
 
