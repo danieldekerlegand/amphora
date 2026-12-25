@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T10:48:24+00:00",
+  "updated": "2026-12-25T10:57:06+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2361,10 +2361,10 @@
       "wave": 3,
       "id": "fix-continued-gone-after-relaunch",
       "title": "iOS 17+: a continued upload that proves gone after a relaunch fails instead of being made again",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 16, finding 7, by reading",
-      "note": "Done when: on iOS 17+, a 404 for an upload an earlier process was carrying on with leads to a new upload, and a 404 for one this process asked for still fails; tested.",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
       "rounds": [
         {
           "at": "2026-12-25T10:19:10+00:00",
@@ -2380,7 +2380,8 @@
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
     },
     {
       "wave": 3,
@@ -2497,10 +2498,10 @@
       "wave": 3,
       "id": "fix-ios-guide-launch-race",
       "title": "iOS guide: the two app-delegate calls race, so a completion handler can be dropped, and the database folder may not exist",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Found writing the React Native binding, by reading",
-      "note": "Done when: the system's completion handler is called once whether it arrives before configure, before the events or after them, with a test of both orders; the guide makes its folder.",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
       "rounds": [
         {
           "at": "2026-12-25T08:44:51+00:00",
@@ -2544,16 +2545,17 @@
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
     },
     {
       "wave": 3,
       "id": "fix-unused-priority",
       "title": "UploadRequest.priority is stored and read by nothing, on both ports",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Found writing the React Native binding, by grep",
-      "note": "Done when: no public setting is stored and read by nothing, on either port or in JavaScript.",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
       "rounds": [
         {
           "at": "2026-12-25T09:20:26+00:00",
@@ -2583,7 +2585,8 @@
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
     },
     {
       "wave": 3,
@@ -2693,10 +2696,10 @@
       "wave": 3,
       "id": "fix-content-type-not-sent",
       "title": "contentType is required and never sent, on Android and on iOS 15 and 16",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 27 (6144097), item 5",
-      "note": "Done when: a creation request says what kind of file it is on every path, under the name tusd reads.",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
       "rounds": [
         {
           "at": "2026-12-25T09:39:52+00:00",
@@ -2719,7 +2722,8 @@
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
     },
     {
       "wave": 3,
@@ -2750,10 +2754,10 @@
       "wave": 3,
       "id": "fix-resume-during-launch",
       "title": "iOS: a job resumed during the launch after a crash in mid-pause is stranded",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Found by noTaskRunsOnWithoutItsJob's timing, round 28 fixes",
-      "note": "Done when: a resume that finds the dead process's task alive stops it and carries on; tested by 'a resume that beats the old task's end'.",
+      "note": "Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.",
       "rounds": [
         {
           "at": "2026-12-25T10:19:10+00:00",
@@ -2769,7 +2773,8 @@
           "majors": 0,
           "note": "Critic round 30 (153035e): clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T10:57:06+00:00"
     }
   ],
   "loops": [
