@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T01:44:08+00:00",
+  "updated": "2026-12-25T01:52:24+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -203,7 +203,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "dead-code-removal §2.1",
-      "note": "Done when: the blob a stopped task leaves is what the next one resumes with, is used once, and does not outlive its upload; a path test on macOS covers a pause and resume that sends no byte twice."
+      "note": "Done when: the blob a stopped task leaves is what the next one resumes with, is used once, and does not outlive its upload; a path test on macOS covers a pause and resume that sends no byte twice.",
+      "rounds": [
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Round 15 at 66d297e: a blob is thrown away when the row has no URL yet"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -926,10 +935,10 @@
       "wave": 2,
       "id": "fix-gates-never-clear",
       "title": "Only a relaunch re-evaluates gates on either port, so a BLOCKED upload does not resume when the network returns",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; reevaluateGates",
-      "note": "Done when: on both ports a job blocked for the network resumes by itself when a permitted network returns, without a relaunch; on Android also when the process has died; one blocked for storage is tried again too.",
+      "note": "Rounds 14 and 15 clean. All five CI jobs green on run 51703912875 (2a7cca6).",
       "rounds": [
         {
           "at": "2026-12-24T23:12:57+00:00",
@@ -944,8 +953,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Round 14 at 4330b2a: no majors"
+        },
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 15 at 66d297e"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:52:23+00:00"
     },
     {
       "wave": 2,
@@ -1113,9 +1130,10 @@
       "wave": 2,
       "id": "fix-retry-orphans-remote",
       "title": "Retry from FAILED drops uploadUrl without terminating the remote (both ports)",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "critic round 2, amphora-main"
+      "source": "critic round 2, amphora-main",
+      "note": "Done when: on both ports a retry of a FAILED job with a remote deletes it before asking for the next, with a shared row."
     },
     {
       "wave": 2,
@@ -1633,7 +1651,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Measured 2026-12-24 with curl against tusd v2.4.0 (pinned here) and v2.10.4, and by LifecycleTests",
-      "note": "Done when: an interrupted upload completes byte for byte through the production iOS 17+ transport against a real tusd, in CI, with no staged file."
+      "note": "Done when: an interrupted upload completes byte for byte through the production iOS 17+ transport against a real tusd, in CI, with no staged file.",
+      "rounds": [
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 3,
+          "note": "Round 15 at 66d297e: the launch wait is 2 s per job in turn; a redirect to a page is taken for the upload; streaming ignores a host that allows Low Data Mode"
+        }
+      ]
     },
     {
       "wave": 2,
@@ -1784,9 +1811,10 @@
       "wave": 2,
       "id": "fix-android-token-provider",
       "title": "Android hosts cannot supply a token provider, so no request carries credentials",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default"
+      "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default",
+      "note": "Done when: a host can supply the Authorization header, every request carries it, and a refusal asks for it again, through the real graph."
     },
     {
       "wave": 2,
@@ -1864,7 +1892,16 @@
       "status": "in-progress",
       "category": "fix",
       "source": "Found while reading drift-control.sh; the control has never run in CI",
-      "note": "Done when: all three Swift drift controls go red for the named reason in macOS CI."
+      "note": "Done when: all three Swift drift controls go red for the named reason in macOS CI.",
+      "rounds": [
+        {
+          "at": "2026-12-25T01:52:23+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Round 15 at 66d297e"
+        }
+      ]
     },
     {
       "wave": 2,

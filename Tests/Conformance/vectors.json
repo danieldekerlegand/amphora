@@ -443,6 +443,14 @@
         "effects": ["CANCEL_TRANSFER", "RELEASE_LEASE", "EMIT:BLOCKED"] }
     },
     {
+      "id": "failed-retry-gives-up-its-remote",
+      "spec": "§2 transition table: FAILED + Retry; §6",
+      "given": { "state": "FAILED", "errorClass": "TRANSIENT", "uploadUrl": "https://example.test/uploads/old" },
+      "event": { "type": "Retry" },
+      "expect": { "state": "PENDING", "uploadUrl": null, "errorClass": null,
+        "effects": ["EMIT:PENDING", "TERMINATE_REMOTE:https://example.test/uploads/old", "START_TRANSFER"] }
+    },
+    {
       "id": "finalizing-blocked",
       "spec": "§2 transition table: FINALIZING + Blocked",
       "given": { "state": "FINALIZING" },

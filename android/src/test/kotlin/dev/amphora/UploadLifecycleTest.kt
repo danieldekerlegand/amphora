@@ -64,7 +64,25 @@ class UploadLifecycleTest {
     @After
     fun tearDown() {
         AmphoraGraph.reset()
+        AmphoraUploader.setTokenProvider { null }
         server.close()
+    }
+
+    /** A worker may have built the graph before the host's `Application` got to say anything. */
+    @Test
+    fun everyRequestCarriesTheHostsToken() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        server.token = "Bearer second"
+        val answers = ArrayDeque(listOf("Bearer first"))
+        AmphoraUploader.setTokenProvider { answers.removeFirstOrNull() ?: "Bearer second" }
+
+        // The first creation is refused, and the retry asks the provider again.
+        val job = runWorkersUntil(uploader.enqueue(request())) { it.state.isTerminal }
+
+        assertEquals("${job.errorDetail}", UploadState.COMPLETED, job.state)
+        assertEquals(listOf("POST", "POST", "HEAD", "PATCH"), server.requests.toList())
+        uploader.cancel(uploader.enqueue(request()))
     }
 
     @Test
@@ -403,6 +421,8 @@ class UploadLifecycleTest {
         assertEquals(UploadState.COMPLETED, job.state)
         assertArrayEquals(content, server.bytes)
         assertEquals("one remote per attempt", 2, server.requests.count { it == "POST" })
+        assertEquals("the old one is gone before the next is asked for",
+            listOf("POST", "DELETE", "POST"), server.requests.filter { it == "POST" || it == "DELETE" })
     }
 
     /**

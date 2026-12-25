@@ -73,6 +73,9 @@ Two conventions, both consequences of how this repository treats evidence
   content type and `metadata["filename"]`, and no other metadata. Progress after a resume counts from the
   start of the file. Tested with an ordinary session on macOS, **not** a background one or a device.
 - **iOS: every request carries the host's token.** The one that sent the bytes did not.
+- **Android: `AmphoraUploader.setTokenProvider`.** Requests carried no credentials, and a host had no way to
+  supply any. Call it from `Application.onCreate`, because the system also starts the process just to upload.
+- **Retrying a failed upload deletes the old one from the server**, on both ports, instead of leaving it behind.
 - **Android: an upload refused its foreground service goes on without it**, instead of waiting for a gate that
   only time opened. Android 12 and later refuse one to an app in the background. A worker that finds its
   gate shut no longer shows the upload notification, and a job killed just before its last acknowledgement

@@ -63,7 +63,7 @@ are. Related: [Environmental claim evidence](environment-evidence.md).
 
 ## The conformance vectors run on both ports
 
-`Tests/Conformance/vectors.json` (73 transition, 3 transport and 3 staging vectors, `schemaVersion` 3)
+`Tests/Conformance/vectors.json` (74 transition, 3 transport and 3 staging vectors, `schemaVersion` 3)
 exists for exactly one reason: to
 stop the Swift and Kotlin state machines drifting apart. A vector suite that runs on one platform
 cannot do that — it provides assurance without verification, which is worse than an acknowledged
@@ -93,10 +93,10 @@ fail with the list of paths they searched.
 neither port is allowed to discover its own scope. Each asserts, independently of the fixture:
 
 - `schemaVersion == 2`;
-- exactly **73** vectors, checked *before* the first reduction, so a truncated file fails as
-  "expected 73 vectors, got 18" rather than as whichever unrelated assertion those 18 trip over;
+- exactly **74** vectors, checked *before* the first reduction, so a truncated file fails as
+  "expected 74 vectors, got 18" rather than as whichever unrelated assertion those 18 trip over;
 - exactly **1** non-reducing vector (`row-01-enqueue` — `Enqueue` creates a job rather than
-  reducing one) and therefore exactly **72** rows actually put through `reduce`. Without this last
+  reducing one) and therefore exactly **73** rows actually put through `reduce`. Without this last
   pair a fixture whose rows had all degenerated to `Enqueue` would skip all forty, exercise
   nothing, and still report green.
 

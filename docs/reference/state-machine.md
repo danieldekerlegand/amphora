@@ -133,7 +133,7 @@ Formally, as `(state, event) → state'`:
 | any non-terminal | `Cancel` | `CANCELED` | `DELETE uploadUrl` (best-effort, §6), release reservation |
 | any non-terminal but `PAUSED`, `BLOCKED`, `EXPIRED` | `ProcessStart` | `RECOVERING` | §5 |
 | `EXPIRED` | `Retry` | `PENDING` | clear offsets, restart from zero |
-| `FAILED` | `Retry` | `PENDING` | reset `attemptCount` |
+| `FAILED` | `Retry` | `PENDING` | reset `attemptCount`; `DELETE` the old remote, then start |
 
 Every other pair is a no-op that **must be logged, not thrown**. A state machine that crashes
 on an unexpected event is a state machine that loses uploads in the field.

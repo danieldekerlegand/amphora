@@ -38,7 +38,7 @@ class AmphoraGraph private constructor(context: Context) {
 
     private val network = NetworkGovernor(appContext).also { it.start() }
     private val storage = StorageGovernor(appContext)
-    private val transport = TusTransport(OkHttpClient())
+    private val transport = TusTransport(OkHttpClient(), tokenProvider = { tokenProvider() })
     private val sources = SourceResolver(appContext)
     /** Who hears about uploads. Null until a host surface, such as the React Native module, sets one. */
     @Volatile internal var listener: EventEmitter? = null
@@ -103,6 +103,9 @@ class AmphoraGraph private constructor(context: Context) {
 
     companion object {
         @Volatile private var instance: AmphoraGraph? = null
+
+        /** Outside the instance: a worker may have built that before the host had its say. */
+        @Volatile internal var tokenProvider: suspend () -> String? = { null }
 
         /**
          * One per process, shared by the host and every worker. A graph per caller would mean a

@@ -21,6 +21,9 @@ class FakeTusServer : AutoCloseable {
     /** Method names in arrival order. */
     val requests = CopyOnWriteArrayList<String>()
 
+    /** What every request must carry as `Authorization`, if anything. */
+    @Volatile var token: String? = null
+
     /** Statuses to answer instead of handling, one per PATCH, in order. */
     val failPatchesWith = ArrayDeque<Int>()
 
@@ -51,6 +54,7 @@ class FakeTusServer : AutoCloseable {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request.method!!
                 onRequest(request.method!!)
+                if (token != null && request.getHeader("Authorization") != token) return MockResponse().setResponseCode(401)
                 return synchronized(stored) { handle(request) }.setHeader("Tus-Resumable", "1.0.0")
             }
         }

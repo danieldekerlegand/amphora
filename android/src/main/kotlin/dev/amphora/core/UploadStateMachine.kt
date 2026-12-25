@@ -235,7 +235,11 @@ object UploadStateMachine {
                               else job.sourceKind,
                  serverOffset = 0, bytesTransferred = 0, attemptCount = 0,
                  errorClass = null, errorDetail = null, blockReason = null, updatedAt = now),
-        Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PENDING),
+        // The old remote is given up, and this is the last anyone sees of its URL. Deleted before the next
+        // is asked for, in case the server names an upload after its file.
+        *job.uploadUrl?.let {
+            arrayOf(emit(job.id, UploadState.PENDING), Effect.TerminateRemote(it), Effect.EnqueueWorker(job.id))
+        } ?: arrayOf(Effect.EnqueueWorker(job.id), emit(job.id, UploadState.PENDING)),
     )
 
     /**

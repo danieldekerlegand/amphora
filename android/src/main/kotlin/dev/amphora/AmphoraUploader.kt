@@ -49,6 +49,13 @@ class AmphoraUploader internal constructor(
 
     companion object {
         fun get(context: Context): AmphoraUploader = AmphoraGraph.of(context).uploader
+
+        /**
+         * What every request carries as its whole `Authorization` header, asked for each time; null for
+         * none. Call it from `Application.onCreate`: uploads also run in processes the system started for
+         * them, where no activity ever does.
+         */
+        fun setTokenProvider(provider: suspend () -> String?) { AmphoraGraph.tokenProvider = provider }
     }
 }
 

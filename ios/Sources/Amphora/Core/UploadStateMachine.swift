@@ -287,6 +287,11 @@ public enum UploadStateMachine {
         j.blockReason = nil
         j.taskIdentifier = nil
         j.updatedAt = now
+        // The old remote is given up, and this is the last anyone sees of its URL. Deleted before the next
+        // is asked for, in case the server names an upload after its file.
+        if let old = job.uploadUrl {
+            return t(j, .emit(jobId: job.id, state: .pending), .terminateRemote(uploadUrl: old), .startTransfer(jobId: job.id))
+        }
         return t(j, .startTransfer(jobId: job.id), .emit(jobId: job.id, state: .pending))
     }
 
