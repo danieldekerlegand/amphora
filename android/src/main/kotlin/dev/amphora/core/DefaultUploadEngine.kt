@@ -129,10 +129,18 @@ class DefaultUploadEngine(
             }
         }
 
+        // The row has moved, so one effect that fails must not keep the others, or the host, from their part.
+        var failure: Exception? = null
         for (effect in effects) {
             if (effect is Effect.EnqueueWorker && fromWorker) continue
-            runEffect(effect, next)
+            try {
+                runEffect(effect, next)
+            } catch (error: Exception) {
+                val first = failure
+                if (first == null) failure = error else first.addSuppressed(error)
+            }
         }
+        if (failure != null) throw failure
     }
 
     @VisibleForTesting
@@ -162,10 +170,7 @@ class DefaultUploadEngine(
 
             is Effect.ReserveSpace -> Unit                          // performed inline in prepare()
             // Likewise: a retry may have begun, and its copy has the same name.
-            is Effect.ReleaseReservation -> mutex.withLock {
-                val state = dao.get(job.id)?.state
-                if (state == null || state.isTerminal || state == UploadState.EXPIRED) storage.releaseFor(job.id)
-            }
+            is Effect.ReleaseReservation -> releaseIfOver(job.id)
             is Effect.DeleteStagedFile -> storage.deleteStaged(effect.path)
 
             is Effect.TerminateRemote -> {
@@ -185,6 +190,11 @@ class DefaultUploadEngine(
             is Effect.HeadBeforeResume -> Unit                      // performed at slice start
             is Effect.Emit -> tell(job.id)
         }
+    }
+
+    override suspend fun releaseIfOver(jobId: String): Boolean = mutex.withLock {
+        val state = dao.get(jobId)?.state
+        (state == null || state.isTerminal || state == UploadState.EXPIRED) && storage.releaseFor(jobId)
     }
 
     /**
@@ -348,7 +358,7 @@ class DefaultUploadEngine(
             stillWanted = {
                 val row = dao.get(job.id)
                 // Nobody recorded a copy the row does not name, so nobody else would delete it.
-                if (row?.state != UploadState.CREATING && row?.stagedPath == null) storage.releaseFor(job.id)
+                if (row?.state != UploadState.CREATING && (row?.stagedPath == null || row.isTerminal)) storage.releaseFor(job.id)
                 row?.state == UploadState.CREATING
             },
             create = { transport.create(it.endpoint, it.sizeBytes, decodeMetadata(it.metadataJson)) },

@@ -56,9 +56,7 @@ class StorageGovernor(
     }
 
     /** Release a reservation after the job row has been persisted or on a failed staging copy. */
-    fun releaseFor(jobId: String) {
-        partFile(jobId).delete()
-    }
+    fun releaseFor(jobId: String): Boolean = partFile(jobId).delete()
 
     fun deleteStaged(path: String) {
         File(path).delete()
@@ -73,17 +71,10 @@ class StorageGovernor(
     fun stagedFiles(): List<File> = stagingDir().listFiles().orEmpty().toList()
 
     /**
-     * Reclaim those of [files] that belong to no job in [unfinishedJobIds]. Crash-path cleanup for
-     * state-machine I5; called by the reconciler, which is the only component that knows which rows
-     * are live.
-     *
-     * Ownership is read from the file's name, not from the row's `stagedPath`: that is written only
-     * once a copy is complete, and a worker may be in the middle of one.
+     * Whose copies are there. Read from the files' names and not from the rows' `stagedPath`, which is written
+     * only once a copy is complete.
      */
-    fun collectOrphans(files: List<File>, unfinishedJobIds: List<String>): Int {
-        val owned = unfinishedJobIds.mapTo(HashSet()) { partFile(it).name }
-        return files.filter { it.name !in owned }.count { it.delete() }
-    }
+    fun stagedJobIds(): List<String> = stagedFiles().map { it.nameWithoutExtension }
 
     private fun partFile(jobId: String) = File(stagingDir(), "$jobId.part")
 

@@ -106,7 +106,7 @@ public actor AmphoraUploader {
     }
 
     /// What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
-    /// `freeBytes` is 0 when iOS cannot say.
+    /// `freeBytes` is 0 when iOS cannot say. Throws `notConfigured` before `configure`.
     public func conditions() async throws -> Conditions {
         guard let network, let storage else { throw AmphoraError.notConfigured }
         return Conditions(network: await network.status(), freeBytes: await storage.availableForImportantUsage())

@@ -75,10 +75,9 @@ import java.util.concurrent.atomic.AtomicReference
  * | staged files, named after their job | the job's worker; whoever ends the job; recovery | see below |
  *
  * Only a worker with the lease writes a staged file. Deleting one needs no lease. Whoever ends a job deletes its
- * file under the mutex, if the job is still over. (`DeleteStagedFile` does without, because a canceled job
- * never starts again.) A worker still writing finds the job ended when it is done, and deletes again.
- * Recovery lists the files before it reads the rows, and deletes those that no unfinished job owns, so it
- * cannot take the file of a job that began since.
+ * file under the mutex, if the job is still over, and recovery does the same with every file it finds.
+ * (`DeleteStagedFile` does without, because a completed or canceled job never starts again.) A worker still
+ * writing finds the job ended when it is done, and deletes again.
  *
  * Listeners are called by that one coroutine, one event at a time, and never with a lock held. States are put
  * in the channel under the engine's mutex, so they arrive in the order in which the job had them.

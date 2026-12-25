@@ -12,6 +12,9 @@ import dev.amphora.work.SliceOutcome
  * therefore untestable-by-inspection, which is exactly why none of it may contain policy.
  */
 interface UploadEngine {
+    /** Deletes the job's staged copy unless it still has a use for one. True if there was a copy to delete. */
+    suspend fun releaseIfOver(jobId: String): Boolean
+
 
     suspend fun awaitReady(): ReconcileReport
 

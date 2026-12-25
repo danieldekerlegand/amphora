@@ -604,7 +604,7 @@ class UploadLifecycleTest {
         val now = AmphoraGraph.of(context).clock.now()
         dao.update(dao.get(id)!!.copy(nextAttemptAt = now + 60_000))
         fun queued() = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
-            .count { !it.state.isFinished }
+            .count { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
         engine.runSlice(id, "early", Long.MAX_VALUE, Long.MAX_VALUE)
         assertEquals("the retry already queued is enough", 1, queued())
 

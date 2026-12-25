@@ -200,16 +200,16 @@ class InvariantsTest {
     fun i5LaunchCleanupSparesACopyBegunWhileItWasReading() = runBlocking {
         val real = database.uploads()
         var reads = 0
-        // The second read is the cleanup's. A job that appears just after it must not lose its file.
+        // A job that appears after the launch has read which ones there are must not lose its file.
         val dao = object : UploadDao by real {
             override suspend fun unfinished() = real.unfinished().also {
-                if (++reads == 2) { insertStaged("late"); storage.reserve("late", 1) }
+                if (++reads == 1) { insertStaged("late"); storage.reserve("late", 1) }
             }
         }
 
         Reconciler(context, dao, TusTransport(OkHttpClient()), engine, storage, { true }).reconcile()
 
-        assertEquals(2, reads)
+        assertEquals(1, reads)
         assertEquals(listOf("late.part"), staged().map(File::getName))
     }
 
@@ -563,6 +563,47 @@ class InvariantsTest {
         engine.enqueue(UploadRequest(sourceFile().toURI().toString(), server.endpoint, "a/b"))
 
         assertEquals("CANCELED", events.last())
+    }
+
+    /** The app died between recording a failure and deleting the copy. The retry's copy has the same name. */
+    @Test
+    fun onlyAJobThatIsOverLosesItsCopy() = runBlocking {
+        insertStaged()
+        val dao = database.uploads()
+        storage.reserve("job", 1)
+        assertEquals(false, engine.releaseIfOver("job"))
+        dao.update(dao.get("job")!!.copy(state = UploadState.FAILED))
+        assertEquals(true, engine.releaseIfOver("job"))
+        storage.reserve("nobody", 1)
+        assertEquals(true, engine.releaseIfOver("nobody"))
+    }
+
+    @Test
+    fun aJobCanceledWhileItsCopyIsRemadeLeavesNone() = runBlocking {
+        insertStaged()
+        val dao = database.uploads()
+        val copy = storage.reserve("job", 1).file.apply { writeBytes(byteArrayOf(1)) }
+        dao.update(dao.get("job")!!.copy(state = UploadState.PREPARING, sourceKind = SourceKind.STAGED_COPY, stagedPath = copy.path))
+        openStream = { runBlocking { engine.cancel("job") }; ByteArrayInputStream(content) }
+
+        slice()
+
+        assertEquals(UploadState.CANCELED, state())
+        assertEquals(emptyList<File>(), staged())
+    }
+
+    @Test
+    fun anEffectThatFailsDoesNotKeepTheHostFromHearing() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val real = database.uploads()
+        var reads = 0
+        val engine = engineOver(object : UploadDao by real {
+            // The second is for the worker to cancel.
+            override suspend fun get(id: String): UploadJob? = if (++reads == 2) throw IOException("disk") else real.get(id)
+        })
+
+        assertTrue(runCatching { engine.pause("job") }.exceptionOrNull() is IOException)
+        assertEquals(listOf("PAUSED"), events.toList())
     }
 
     /** The host's scope ends just as the row lands, before anything has been queued for it. */

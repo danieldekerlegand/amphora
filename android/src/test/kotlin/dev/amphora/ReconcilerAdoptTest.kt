@@ -170,6 +170,7 @@ class ReconcilerAdoptTest {
     }
 
     private inner class RecordingEngine : UploadEngine {
+        override suspend fun releaseIfOver(jobId: String) = false
         val dispatched = mutableListOf<Pair<String, UploadEvent>>()
 
         override suspend fun dispatch(jobId: String, event: UploadEvent) {
