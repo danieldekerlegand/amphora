@@ -226,7 +226,7 @@ if [ "$port" = "kotlin" ] || [ "$port" = "both" ]; then
     # delegates to. Kotlin never lost this call — the control exists so it cannot be lost quietly.
     mutate android/src/main/kotlin/dev/amphora/core/SourcePreparation.kt \
       'sources.stageIfRequired(job, storage)' \
-      'null'
+      'SourceResolver.Ready(null, job.sizeBytes)'
     run_control "kotlin / staging drift: the preparation step stops staging an unseekable source" "stage-01-unseekable-source" kotlin_vectors
     restore_last
   else

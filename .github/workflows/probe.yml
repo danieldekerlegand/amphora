@@ -1,0 +1,17 @@
+# Temporary: removed once the simulator's background uploads are understood.
+name: Probe
+on:
+  push:
+    branches: ['claude/fervent-carson-4x6en2']
+    paths: ['.github/probe/**']
+jobs:
+  simulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/probe/run.sh
