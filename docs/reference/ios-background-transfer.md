@@ -68,6 +68,11 @@ used once, and dropped with its upload. The system repeats the headers the uploa
 token that has expired since is refused; the engine then asks the host for a new one and streams the rest,
 which needs the app running. Prefer tokens that outlast an upload.
 
+A resumed task does not say which upload it resumed. Its requests and its response all give the endpoint as
+their URL, and only the `PATCH` in its `URLSessionTaskMetrics` names the upload (printed by a probe on macOS 15,
+run `51708016934`, 2026-12-25; not checked on iOS or in a background session). That is where the engine reads
+it when the row has none.
+
 Some ends leave no blob: a force-quit, for one, may not. The rest is then **streamed** from the original
 file at the server's offset, by an ordinary session. That loses nothing and stages nothing, but a
 background session refuses such a body, so it runs only while the app does.

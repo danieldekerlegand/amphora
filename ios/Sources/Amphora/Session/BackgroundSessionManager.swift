@@ -289,16 +289,25 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
         report(created: response, by: task, in: session, jobId: jobId)
     }
 
-    /// Judged by the answer, not by the task: one made from resume data does not say what it was made from.
     private func report(created response: HTTPURLResponse, by task: URLSessionTask, in session: URLSession, jobId: String) {
-        let location = response.value(forHTTPHeaderField: "Location")
-            .flatMap { URL(string: $0, relativeTo: response.url ?? task.originalRequest?.url)?.absoluteURL }
-        // An upload the system resumed is answered by the resource itself, and says how far it is. A page the
-        // server redirected to does not, and must not be taken for the upload.
-        let resource = response.value(forHTTPHeaderField: "Upload-Offset") == nil ? nil : response.url
-        guard let url = location ?? resource else { return }
+        guard let location = response.value(forHTTPHeaderField: "Location"),
+              let url = URL(string: location, relativeTo: response.url ?? task.originalRequest?.url) else { return }
+        report(created: url, as: response, by: task, in: session, jobId: jobId)
+    }
+
+    private func report(created url: URL, as response: HTTPURLResponse?, by task: URLSessionTask, in session: URLSession,
+                        jobId: String) {
         events.send(jobId: jobId, task: identifier(task, in: session), event: .remoteCreated(
-            uploadUrl: url.absoluteString, expiresAt: RufhDialect().readExpiry(response, now: Date())))
+            uploadUrl: url.absoluteString, expiresAt: response.flatMap { RufhDialect().readExpiry($0, now: Date()) }))
+    }
+
+    /// Called before the task's end. An upload the system resumed gives the endpoint as its URL everywhere,
+    /// its response included. Only the requests it was made of name the upload.
+    public func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        guard let jobId = task.taskDescription,
+              let rest = metrics.transactionMetrics.last(where: { $0.request.httpMethod == "PATCH" }),
+              let url = rest.request.url else { return }
+        report(created: url, as: rest.response as? HTTPURLResponse, by: task, in: session, jobId: jobId)
     }
 
     public func urlSession(
