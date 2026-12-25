@@ -70,6 +70,10 @@ jobs:
       # list of known-good wrapper jars, so the blob cannot be quietly swapped.
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # By default only the default branch saves its downloads. Others then fetch all of them on
+          # every run, and Maven Central has answered 429 to that twice.
+          cache-read-only: false
       # ./gradlew, not `gradle`: the runner image's own Gradle is whatever it happens to ship
       # (9.7.0 on 2026-08-27) and can change under us without a commit here.
       - name: Build Android library

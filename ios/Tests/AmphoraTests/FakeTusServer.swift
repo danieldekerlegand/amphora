@@ -93,8 +93,8 @@ final class FakeTusServer: @unchecked Sendable {
         let hasBody = contentLength > 0
         func reply(_ text: String) { _ = Array(text.utf8).withUnsafeBytes { send(client, $0.baseAddress, $0.count, 0) } }
         if method == "POST", hasBody {
-            lock.withLock { stored = Data(); length = contentLength }
-            if !draft.isEmpty { reply("HTTP/1.1 104 Upload Resumption Supported\r\n\(draft)Location: \(endpoint)one\r\n\r\n") }
+            let isRedirected = lock.withLock { stored = Data(); length = contentLength; return redirects }
+            if !draft.isEmpty, !isRedirected { reply("HTTP/1.1 104 Upload Resumption Supported\r\n\(draft)Location: \(endpoint)one\r\n\r\n") }
         }
         if hasBody, let cut = lock.withLock({ cuts.isEmpty ? nil : cuts.removeFirst() }) {
             while buffer.count < cut { if !receive() { return } }
