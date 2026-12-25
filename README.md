@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**57 of 93 items done** — 1 todo · 15 in-progress · 6 review · 5 decision owed · 7 blocked · 2 parked · 57 done. *Updated 2026-12-25 10:19.*
+**57 of 93 items done** — 15 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 57 done. *Updated 2026-12-25 10:33.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="57 of 93 items done">
 
@@ -64,7 +64,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27)<br>*Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.* · rounds 7 → 9 → 9 | done | fix | README.md |
 | 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients<br>*Done: ADR-0001 states context, decision, alternatives and consequences from the written record, and is indexed. Two consecutive clean rounds (22, 23); documentation only.* · rounds 6 → 8 → 9 → 9 | done | fix | docs/README.md |
 | 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model<br>*Five rounds this session, the cap. Written and corrected after each; round 24's three findings are fixed and not yet judged. Needs two clean rounds in another session.* · rounds 6 → 7 → 8 → 7 → 7 | review | fix | ROADMAP §4 |
-| 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
+| 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy)<br>*The row and the queries live in the rosetta repository, which this lane cannot reach: its GitHub access covers amphora only.* | blocked | fix | rosetta watchlist.json |
 | 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* · rounds 8 → 9 → 9 | done | fix | found by amphora-main; run 51552963176 |
 | 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 4 → 9 → 9 | done | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
 | 2 | `fix-android-slice-successor` | An Android slice that ends early returns success and enqueues no successor, so the upload stops<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 6 → 8 → 5 → 9 → 9 | done | fix | found by amphora-main; DefaultUploadEngine.kt SliceDeadlineReached |
