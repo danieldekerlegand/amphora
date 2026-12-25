@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.NetworkInfo
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -682,22 +683,30 @@ class UploadLifecycleTest {
     }
 }
 
+private var networkInUse: NetworkInfo? = null
+
 /** The network the device was using goes away, and there is no other. */
 internal fun goOffline(context: Context) {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     val active = connectivity.activeNetwork!!
+    networkInUse = connectivity.activeNetworkInfo
+    shadowOf(connectivity).setActiveNetworkInfo(null)
     shadowOf(connectivity).networkCallbacks.toList().forEach { it.onLost(active) }
 }
 
 internal fun networkReturns(context: Context) {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    shadowOf(connectivity).networkCallbacks.toList().forEach { it.onAvailable(connectivity.activeNetwork!!) }
+    shadowOf(connectivity).setActiveNetworkInfo(networkInUse)
+    goOnline(context)
+    shadowOf(connectivity).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(connectivity.activeNetwork!!, online()) }
 }
 
 /** Robolectric starts with an active network that has no capabilities, which the governor reads as offline. */
 internal fun goOnline(context: Context) {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    val online = ShadowNetworkCapabilities.newInstance()
-    shadowOf(online).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, online)
+    shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, online())
+}
+
+internal fun online(): NetworkCapabilities = ShadowNetworkCapabilities.newInstance().also {
+    shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }

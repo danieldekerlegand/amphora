@@ -42,6 +42,7 @@ extension UploadPathTests {
         ("launch: a live task is adopted, or stopped if its job was", recoverLiveTasks),
         ("launch: a pause that beats recovery stands", pauseBeatsRecovery),
         ("launch: the system is answered in whichever order it speaks", systemIsAnsweredInEitherOrder),
+        ("a copy deleted under a run is not recorded", deletedCopyIsNotRecorded),
         ("a retry keeps its copy whatever is being cleaned up", retryKeepsItsCopy),
         ("launch: cleanup spares the files of jobs that are not over", cleanupSparesWhatIsStillWanted),
         ("launch: an expired job gives up the copy an earlier process made", expiryReleasesOldCopies),
@@ -1087,6 +1088,13 @@ extension UploadPathTests {
         try await expect(["1", "2", "3"], "these events have not finished")
         finish()
         try await expect(["1", "2", "3", "4"], "now they have")
+
+        let uploader = AmphoraUploader(completions: completions)
+        uploader.handleBackgroundEvents(identifier: "another library's") { Task { await log.record("5") } }
+        uploader.handleBackgroundEvents(identifier: BackgroundSessionManager.sessionIdentifier) { Task { await log.record("6") } }
+        try await expect(["1", "2", "3", "4", "5"], "the host's call")
+        completions.finished()
+        try await expect(["1", "2", "3", "4", "5", "6"], "and its end")
     }
 
     /// Photos, because only such a job has a copy to lose.
@@ -1118,6 +1126,32 @@ extension UploadPathTests {
             precondition(copies == ["\(id).part"], "cleanup reads first: \(cleanupReadsFirst): \(copies)")
             await f.storage.release(jobId: id)
         }
+    }
+
+    /// The copy is under way when the job fails, and done by the time the failure's cleanup deletes.
+    private static func deletedCopyIsNotRecorded() async throws {
+        let f = try Fixture()
+        let store = WatchedStore(f.store)
+        let engine = UploadPathTests.makeEngine(store: store, transport: f.transport, storage: f.storage, photos: f.photos)
+        await f.photos.hook.set {
+            await f.photos.hook.set {}
+            let id = await f.onlyJob()
+            store.afterTransition = {
+                store.afterTransition = nil
+                store.afterGet = { _ in
+                    store.afterGet = nil
+                    Task { await engine.retry(id: id) }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                }
+            }
+            Task { await engine.dispatch(jobId: id, event: .sourceMissing) }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+        let id = try await engine.enqueue(f.request("ph://asset"))
+        try await Task.sleep(nanoseconds: 700_000_000)
+        let job = try await f.job(id), copies = try await f.staged(id)
+        precondition(job.stagedPath == nil || !copies.isEmpty, "\(job.state) without its copy")
+        await f.storage.release(jobId: id)
     }
 
     private static func expiryReleasesOldCopies() async throws {

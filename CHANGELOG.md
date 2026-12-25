@@ -45,6 +45,10 @@ Two conventions, both consequences of how this repository treats evidence
   new copy, because both have the same name. On Android the job then completed with no bytes.
 - **An Android source that holds more than its provider stated is uploaded whole.** It was cut short and reported
   complete.
+- **An upload waits for Wi-Fi by the network in use.** On Android a late report, or one about the mobile network beside
+  the Wi-Fi in use, could block a job or let it run on the wrong one.
+- **Settings that did nothing are gone**: `priority` on both ports, and `requiresCharging` and `isDiscretionary` on
+  iOS, where the system decides both.
 - **iOS always gets its completion handler called.** It was dropped when it came before `configure` had finished or
   after the last event, and iOS stops relaunching an app that does not answer. No device has run this.
 

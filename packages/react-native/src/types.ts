@@ -65,8 +65,6 @@ export interface UploadRequest {
   /** Android only. */
   requiresCharging?: boolean;
   maxAttempts?: number;
-  /** Kept with the job. Nothing reads it yet. */
-  priority?: number;
   /** Supply when the host app can do better than (uri, size, mtime) — e.g. an editable source. */
   fingerprint?: string;
 }

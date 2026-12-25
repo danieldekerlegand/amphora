@@ -157,7 +157,7 @@ class AmphoraGraph private constructor(context: Context) {
         transport = transport,
         engine = engine,
         storage = storage,
-        isOnline = { network.status.value != NetworkStatus.UNAVAILABLE },
+        isOnline = { network.current() != NetworkStatus.UNAVAILABLE },
         now = clock::now,
         onRegistryRead = engine::openForCommands,
     )

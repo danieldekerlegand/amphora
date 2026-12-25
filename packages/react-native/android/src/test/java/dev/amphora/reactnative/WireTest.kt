@@ -32,7 +32,7 @@ class WireTest {
         val request = uploadRequest(
             required + mapOf(
                 "metadata" to mapOf("filename" to "a.mp4"), "groupId" to "g", "networkPolicy" to "UNMETERED_ONLY",
-                "requiresCharging" to true, "maxAttempts" to 3.0, "priority" to 2.0, "fingerprint" to "f",
+                "requiresCharging" to true, "maxAttempts" to 3.0, "fingerprint" to "f",
             ),
         )
         assertEquals(mapOf("filename" to "a.mp4"), request.metadata)
@@ -40,7 +40,6 @@ class WireTest {
         assertEquals(NetworkPolicy.UNMETERED_ONLY, request.networkPolicy)
         assertEquals(true, request.requiresCharging)
         assertEquals(3, request.maxAttempts)
-        assertEquals(2, request.priority)
         assertEquals("f", request.fingerprint)
     }
 

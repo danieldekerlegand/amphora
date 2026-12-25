@@ -16,7 +16,6 @@ data class JobPolicy(
     val network: NetworkPolicy = NetworkPolicy.ANY,
     val requiresCharging: Boolean = false,
     val maxAttempts: Int = 12,
-    val priority: Int = 0,
     /** The fingerprint came from the host, so ours cannot be compared with it. */
     val hostFingerprint: Boolean = false,
     /** What the source said its size was. The row's own size becomes what will really be sent. */
@@ -27,7 +26,6 @@ fun encodePolicy(request: UploadRequest, statedSize: Long): String = JSONObject(
     put("network", request.networkPolicy.name)
     put("requiresCharging", request.requiresCharging)
     put("maxAttempts", request.maxAttempts)
-    put("priority", request.priority)
     put("hostFingerprint", request.fingerprint != null)
     put("statedSize", statedSize)
 }.toString()
@@ -38,7 +36,6 @@ fun decodePolicy(job: UploadJob): JobPolicy = runCatching {
         network = NetworkPolicy.valueOf(o.optString("network", NetworkPolicy.ANY.name)),
         requiresCharging = o.optBoolean("requiresCharging", false),
         maxAttempts = o.optInt("maxAttempts", 12),
-        priority = o.optInt("priority", 0),
         hostFingerprint = o.optBoolean("hostFingerprint", false),
         statedSize = if (o.has("statedSize")) o.getLong("statedSize") else null,
     )

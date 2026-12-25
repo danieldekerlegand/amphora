@@ -179,7 +179,7 @@ event enum — where they can disagree, and would force every new gate to touch 
 | `PROTOCOL` | 409 offset conflict, 460 checksum mismatch | re-`HEAD`, resume from server truth, count as an attempt |
 | `PROTOCOL_VERSION` | 412 — an unpinned or unsupported `Tus-Resumable` / interop version | `FAILED`. Never an implicit fallback to a non-resumable upload; see `wire-protocol.md` |
 | `FATAL` | 413 too large, 400 malformed | `FAILED` immediately, no retry |
-| `LOCAL` | disk full mid-write; on iOS, a refused remainder-staging reservation | `BLOCKED(STORAGE_LOW)`. Always blocked, never failed — it is a gate, not a defect |
+| `LOCAL` | on iOS, a refused remainder-staging reservation; nothing on Android | `BLOCKED(STORAGE_LOW)`. Always blocked, never failed — it is a gate, not a defect |
 | `SOURCE_GONE` | the source file or asset no longer resolves | `FAILED(SOURCE_GONE)` — the §2 `PREPARING`+`SourceMissing` row |
 
 The `.http(code)` → class mapping is written **once**, in `HTTPStatus.classify`; it used to be
@@ -264,6 +264,11 @@ Server-side backstop, since tusd will not do this for you: an S3 lifecycle rule 
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-round-14-polish`.** §3 gave `LOCAL` for a disk that fills mid-write. Nothing on Android reports
+`LOCAL`: a copy's whole size is reserved before its first byte, and a refusal is the event `SpaceDenied`. A write that
+fails all the same is retried like a lost connection. On iOS only a refused remainder is `LOCAL`. Read: where each
+port makes the class. **What this pass did not check:** the other classes.
 
 **2026-12-25, gauntlet loop.** §2 had `Cancel` and `OffsetDiverged` delete the remote before anyone was told. Both
 machines did so in that order, and an Android host heard of its canceled upload only once the server had

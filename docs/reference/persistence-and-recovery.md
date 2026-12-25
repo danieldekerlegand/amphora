@@ -58,7 +58,7 @@ every field below.
 | `attemptCount`, `nextAttemptAt` | |
 | `reservedBytes` | storage reservation held; 0 when none |
 | `ownerToken`, `leaseExpiresAt` | single-runner lease (state-machine I8) |
-| `policyJson` | JSON `UploadPolicy`: `allowsExpensiveNetwork`, `allowsConstrainedNetwork`, `requiresCharging`, `maxAttempts`, `priority`, `isDiscretionary` |
+| `policyJson` | JSON. Swift's `UploadPolicy`: `allowsExpensiveNetwork`, `allowsConstrainedNetwork`, `maxAttempts`. Kotlin's `JobPolicy`: `network`, `requiresCharging`, `maxAttempts`, `hostFingerprint`, `statedSize` |
 | `remoteTerminated` | `false` on a `CANCELED` job whose `DELETE` has not landed yet — the deferred-cleanup flag of [state-machine.md §6](state-machine.md) |
 | `createdAt`, `updatedAt`, `completedAt` | |
 | `schemaVersion` | migration guard across app updates. `1` in both ports |
@@ -195,6 +195,11 @@ in-flight server resource, since `uploadUrl` lives nowhere else on the device (�
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-unused-priority`.** §2 listed the policy's fields as if both ports stored the same ones, and three
+of them did nothing: `priority` on both, `requiresCharging` and `isDiscretionary` on iOS. Those are gone, and the row
+names what each port stores. An older row that still has them is read without them.
+**What this pass did not check:** the other rows of the table.
 
 **2026-12-25, `fix-retry-orphans-remote`.** §2 said "one table". There are two since a refused `DELETE` was
 found to lose the URL for good: only `CANCELED` rows were asked about again. Android's Room database is at

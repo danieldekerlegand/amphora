@@ -207,7 +207,7 @@ process lifetimes**, so a search sees two unrelated statements and the local sui
   survives as a plain string … this pair is what makes the adopt path in `Reconciler` possible."*
 - The whole adopt path in `Reconciler.reconcile()` is reachable only on a launch that follows a
   termination-with-live-tasks.
-- `systemCompletionHandler` is stored by `handleBackgroundEvents` (§1.1: zero in-repo callers) and
+- The system's completion handler is kept in `SystemCompletions` by `handleBackgroundEvents` (§1.1) and
   invoked from `urlSessionDidFinishEvents` (§1.3: framework dispatch). **Both ends of this edge are
   already undecidable**, and the edge only exists after an OS-initiated relaunch.
 - `resume_data`: written at `DefaultUploadEngine.swift:298`, and the read half is specified but

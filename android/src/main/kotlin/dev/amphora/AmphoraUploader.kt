@@ -43,7 +43,7 @@ class AmphoraUploader internal constructor(
     /** What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
      *  Throws an `IOException` when the system cannot say how much is free. */
     suspend fun conditions(): Conditions =
-        withContext(Dispatchers.IO) { Conditions(network.status.value, storage.availableBytes()) }
+        withContext(Dispatchers.IO) { Conditions(network.current(), storage.availableBytes()) }
 
     // --- commands -------------------------------------------------------------
 
@@ -102,7 +102,6 @@ data class UploadRequest(
     val networkPolicy: NetworkPolicy = NetworkPolicy.ANY,
     val requiresCharging: Boolean = false,
     val maxAttempts: Int = 12,
-    val priority: Int = 0,
     /** Override when the host app can supply something stronger than (uri, size, mtime). */
     val fingerprint: String? = null,
 )

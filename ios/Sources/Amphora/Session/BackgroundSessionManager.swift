@@ -316,7 +316,7 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
     public func urlSession(
         _ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?
     ) {
-        completions.eventsArrived()
+        if session !== streaming { completions.eventsArrived() }
         guard let jobId = task.taskDescription else { return }
         let id = identifier(task, in: session)
         if id < 0 {

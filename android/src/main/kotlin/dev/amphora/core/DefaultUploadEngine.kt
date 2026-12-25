@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.WorkManager
 import dev.amphora.UploadRequest
 import dev.amphora.governor.NetworkGovernor
+import dev.amphora.governor.NetworkStatus
 import dev.amphora.governor.StorageGovernor
 import androidx.annotation.VisibleForTesting
 import dev.amphora.model.*
@@ -375,9 +376,9 @@ class DefaultUploadEngine(
     // ---- gates ---------------------------------------------------------------
 
     private fun checkGates(job: UploadJob): BlockReason? {
-        val policy = decodePolicy(job)
-        if (!network.permits(policy.network)) {
-            return if (network.status.value == dev.amphora.governor.NetworkStatus.UNAVAILABLE)
+        val status = network.current()
+        if (!decodePolicy(job).network.permits(status)) {
+            return if (status == NetworkStatus.UNAVAILABLE)
                 BlockReason.NETWORK_UNAVAILABLE else BlockReason.NETWORK_DISALLOWED
         }
         // Not storage. A copy that is made needs no more room, and one that is not is refused when it asks.

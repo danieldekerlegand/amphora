@@ -53,7 +53,6 @@ internal fun uploadRequest(from: Map<String, Any?>): UploadRequest {
             ?: throw IllegalArgumentException("networkPolicy must be one of ${NetworkPolicy.entries.joinToString()}"),
         requiresCharging = from["requiresCharging"] as? Boolean ?: defaults.requiresCharging,
         maxAttempts = (from["maxAttempts"] as? Number)?.toInt() ?: defaults.maxAttempts,
-        priority = (from["priority"] as? Number)?.toInt() ?: defaults.priority,
         fingerprint = from["fingerprint"] as? String,
     )
 }

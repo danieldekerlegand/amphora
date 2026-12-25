@@ -80,7 +80,7 @@ class RecoveryTest {
 
     private fun reconcilerOver(dao: UploadDao) = Reconciler(
         context, dao, transport, engine, storage,
-            isOnline = { network.status.value != NetworkStatus.UNAVAILABLE }, onRegistryRead = engine::openForCommands)
+            isOnline = { network.current() != NetworkStatus.UNAVAILABLE }, onRegistryRead = engine::openForCommands)
 
     @After
     fun tearDown() {
@@ -271,13 +271,18 @@ class RecoveryTest {
     }
 
     @Test
-    fun losingOneNetworkOfTwoIsNotBeingOffline() {
-        shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
-            .forEach { it.onLost(ShadowNetwork.newInstance(99)) }
-        assertTrue(network.status.value != NetworkStatus.UNAVAILABLE)
+    fun theGateLooksAtTheNetworkInUseAndNotAtTheLastReport() = runBlocking {
+        insert("job", UploadState.UPLOADING)
+        val callbacks = shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
+        // Late, or about another network than the one in use.
+        callbacks.forEach { it.onLost(ShadowNetwork.newInstance(99)) }
+        assertEquals(NetworkStatus.UNAVAILABLE, network.status.value)
+        assertFalse(engine.isGateShut("job"))
 
         goOffline(context)
-        assertEquals(NetworkStatus.UNAVAILABLE, network.status.value)
+        callbacks.forEach { it.onCapabilitiesChanged(ShadowNetwork.newInstance(99), online()) }
+        assertEquals(NetworkStatus.METERED, network.status.value)
+        assertTrue(engine.isGateShut("job"))
     }
 
     /** With a network, waiting for one would be waiting for a change that never comes. */

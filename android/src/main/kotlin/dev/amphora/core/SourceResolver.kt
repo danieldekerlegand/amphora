@@ -67,6 +67,7 @@ class SourceResolver(
         val probe = probe(job.sourceUri)
         val policy = decodePolicy(job)
         // A provider that misstated its size may since have learned the real one, which a copy told us.
+        // One that learns it before the first slice looks edited, and that job has to be enqueued again.
         val stated = policy.statedSize ?: job.sizeBytes
         val corrected = probe.sizeBytes == job.sizeBytes
         // A host that supplied its own fingerprint answers for edits; ours still catches a new size.

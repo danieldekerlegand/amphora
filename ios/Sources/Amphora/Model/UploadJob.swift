@@ -142,18 +142,12 @@ public enum ErrorClass: String, Codable, Sendable {
 }
 
 public struct UploadPolicy: Equatable, Codable, Sendable {
-    public init(allowsExpensiveNetwork: Bool = true, allowsConstrainedNetwork: Bool = false, requiresCharging: Bool = false,
-                maxAttempts: Int = 12, priority: Int = 0, isDiscretionary: Bool = true) {
+    public init(allowsExpensiveNetwork: Bool = true, allowsConstrainedNetwork: Bool = false, maxAttempts: Int = 12) {
         self.allowsExpensiveNetwork = allowsExpensiveNetwork; self.allowsConstrainedNetwork = allowsConstrainedNetwork
-        self.requiresCharging = requiresCharging; self.maxAttempts = maxAttempts; self.priority = priority; self.isDiscretionary = isDiscretionary
+        self.maxAttempts = maxAttempts
     }
 
     public var allowsExpensiveNetwork: Bool = true
     public var allowsConstrainedNetwork: Bool = false   // respect Low Data Mode by default
-    public var requiresCharging: Bool = false
     public var maxAttempts: Int = 12
-    public var priority: Int = 0
-    /// Maps to `URLSessionConfiguration.isDiscretionary`. Ship `true`; force `false` in debug or
-    /// the system may defer uploads for hours and nothing is testable.
-    public var isDiscretionary: Bool = true
 }

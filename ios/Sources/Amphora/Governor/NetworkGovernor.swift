@@ -34,9 +34,9 @@ public actor NetworkGovernor {
     /// The `Task` holding `self` strongly for the duration of one update is correct and is not the
     /// cycle: it keeps the actor alive long enough to finish applying a path change it was handed.
     public func start() {
-        monitor.pathUpdateHandler = { [weak self] path in
+        monitor.pathUpdateHandler = { [weak self] _ in
             guard let self else { return }
-            Task { await self.update(from: path) }
+            Task { await self.pathChanged() }
         }
         isSettled = false
         monitor.start(queue: queue)
@@ -53,7 +53,10 @@ public actor NetworkGovernor {
         observers.append(handler)
     }
 
-    private func update(from path: NWPath) {
+    /// Reads the path anew. The tasks that lead here need not run in the order they were made, and with the
+    /// path each was told of, an old one could stand until the next change.
+    private func pathChanged() {
+        let path = monitor.currentPath
         let next: NetworkStatus
         switch path.status {
         case .satisfied:

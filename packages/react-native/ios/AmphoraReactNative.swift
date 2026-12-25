@@ -32,11 +32,12 @@ public final class AmphoraReactNative: NSObject {
 
     /// Call from `application(_:handleEventsForBackgroundURLSession:completionHandler:)`.
     @objc public static func handleBackgroundEvents(identifier: String, completionHandler: @escaping () -> Void) {
-        let handler = Unchecked(completionHandler)
+        let handler = Once(completionHandler)
+        // At once, and not after `start` has done its work: that can take longer than the events do.
+        AmphoraUploader.shared.handleBackgroundEvents(identifier: identifier) { handler.call() }
         Task {
-            // Nobody would call it if `start` failed.
-            guard (try? await uploader()) != nil else { return handler.value() }
-            AmphoraUploader.shared.handleBackgroundEvents(identifier: identifier, completionHandler: handler.value)
+            // Nobody else would call it if `start` failed.
+            if (try? await uploader()) == nil { await MainActor.run { handler.call() } }
         }
     }
 
@@ -113,6 +114,21 @@ public final class AmphoraReactNative: NSObject {
 private struct Unchecked<Value>: @unchecked Sendable {
     let value: Value
     init(_ value: Value) { self.value = value }
+}
+
+/// A completion handler that two may call. Only the first counts.
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (() -> Void)?
+    init(_ handler: @escaping () -> Void) { self.handler = handler }
+
+    func call() {
+        lock.lock()
+        let handler = self.handler
+        self.handler = nil
+        lock.unlock()
+        handler?()
+    }
 }
 
 /// The one start of Amphora in this process, and everyone waiting for it.
@@ -234,8 +250,6 @@ private func uploadRequest(_ from: [String: Any]) throws -> UploadRequest {
     case "UNMETERED_ONLY": request.policy.allowsExpensiveNetwork = false
     default: throw InvalidRequest(message: "networkPolicy must be one of ANY, UNMETERED_ONLY")
     }
-    if let charging = from["requiresCharging"] as? Bool { request.policy.requiresCharging = charging }
     if let attempts = from["maxAttempts"] as? NSNumber { request.policy.maxAttempts = attempts.intValue }
-    if let priority = from["priority"] as? NSNumber { request.policy.priority = priority.intValue }
     return request
 }

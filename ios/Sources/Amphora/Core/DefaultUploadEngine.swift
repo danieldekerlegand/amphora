@@ -251,8 +251,8 @@ public actor DefaultUploadEngine: UploadEngine {
         if Self.startingJob != jobId { await task.value }
     }
 
-    /// A run that begins while this is under way waits for it. One that began before has moved the row on, and
-    /// is seen here. So neither can lose the copy it makes, which has the same name as the one deleted.
+    /// A run that makes a copy while this is under way waits for it, before the copy or before recording it. One
+    /// that starts later has moved the row on, and is seen here. All their copies have the same name.
     @discardableResult
     public func releaseIfOver(_ jobId: String) async -> Int {
         let previous = releasing[jobId]
@@ -385,6 +385,9 @@ public actor DefaultUploadEngine: UploadEngine {
             await dispatch(jobId: job.id, event: .spaceDenied(needed: job.sizeBytes))
             return false
         }
+        // The end of an attempt before this one may have been deleting its copy, which is this one by now.
+        _ = await releasing[job.id]?.value
+        if let staged, !FileManager.default.fileExists(atPath: staged.path) { throw StorageError.exportFailed }
         // Photos only estimates an asset's size, and says 0 when it has no idea. The copy is what will
         // be sent, so the copy is what gets measured.
         var size = job.sizeBytes

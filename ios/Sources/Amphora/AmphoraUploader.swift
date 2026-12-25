@@ -13,9 +13,9 @@ public actor AmphoraUploader {
     private var store: (any UploadStore)?
     private var network: NetworkGovernor?
     private var storage: StorageGovernor?
-    private let completions = SystemCompletions()
+    private let completions: SystemCompletions
 
-    public init() {}
+    public init(completions: SystemCompletions = SystemCompletions()) { self.completions = completions }
 
     // MARK: - Lifecycle
 
