@@ -37,8 +37,8 @@ import java.util.concurrent.atomic.AtomicReference
  * Five kinds of caller run at once: the host, on any thread, the main one included; workers, on
  * `Dispatchers.Default`, of which one per job holds the lease and any other waits a moment for it, then
  * leaves; OkHttp's threads, which write the request and report its progress; [scope], which calls the
- * listeners, recovers jobs at launch, and then both deletes remotes left behind and watches the network; and the system, which calls the network
- * callback on a thread of its own.
+ * listeners, recovers jobs at launch, and then both deletes remotes left behind and watches the network;
+ * and the system, which calls the network callback on a thread of its own.
  *
  * What each job's state rests on, in this order:
  *
@@ -76,8 +76,9 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * Only a worker with the lease writes a staged file. Deleting one needs no lease. Whoever ends a job deletes its
  * file under the mutex, if the job is still over. (`DeleteStagedFile` does without, because a canceled job
- * never starts again.) A worker still writing finds the job ended when it is done, and deletes again. Recovery lists the files before it reads the rows, and deletes those that no
- * unfinished job owns, so it cannot take the file of a job that began since.
+ * never starts again.) A worker still writing finds the job ended when it is done, and deletes again.
+ * Recovery lists the files before it reads the rows, and deletes those that no unfinished job owns, so it
+ * cannot take the file of a job that began since.
  *
  * Listeners are called by that one coroutine, one event at a time, and never with a lock held. States are put
  * in the channel under the engine's mutex, so they arrive in the order in which the job had them.
