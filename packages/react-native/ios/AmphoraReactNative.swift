@@ -34,7 +34,7 @@ public final class AmphoraReactNative: NSObject {
     @objc public static func handleBackgroundEvents(identifier: String, completionHandler: @escaping () -> Void) {
         let handler = Unchecked(completionHandler)
         Task {
-            // It may come before `start` has done its work, and must not be lost.
+            // Nobody would call it if `start` failed.
             guard (try? await uploader()) != nil else { return handler.value() }
             await AmphoraUploader.shared.handleBackgroundEvents(identifier: identifier, completionHandler: handler.value)
         }

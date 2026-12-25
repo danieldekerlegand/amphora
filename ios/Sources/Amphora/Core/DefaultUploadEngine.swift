@@ -30,6 +30,8 @@ public actor DefaultUploadEngine: UploadEngine {
     /// The newest run of `startTransfer` for each job that has one in progress.
     private var starting: [String: (run: Int, task: Task<Void, Never>)] = [:]
     private var lastRun = 0
+    /// Deletions of staged files under way. See `releaseIfOver`.
+    private var releasing: [String: Task<Int, Never>] = [:]
     /// The job whose `startTransfer` is the current task, so an event it raises cannot wait for itself.
     @TaskLocal private static var startingJob: String?
     /// Tasks being stopped. A new one for the same job waits, for what the old one leaves to resume with.
@@ -179,7 +181,7 @@ public actor DefaultUploadEngine: UploadEngine {
             break   // performed inline in startTransfer, where the size is actually known
 
         case .releaseReservation:
-            await storage.release(jobId: job.id)
+            await releaseIfOver(job.id)
 
         case let .deleteStagedFile(path):
             try? FileManager.default.removeItem(atPath: path)
@@ -249,10 +251,31 @@ public actor DefaultUploadEngine: UploadEngine {
         if Self.startingJob != jobId { await task.value }
     }
 
+    /// A run that begins while this is under way waits for it. One that began before has moved the row on, and
+    /// is seen here. So neither can lose the copy it makes, which has the same name as the one deleted.
+    @discardableResult
+    public func releaseIfOver(_ jobId: String) async -> Int {
+        let previous = releasing[jobId]
+        let task = Task {
+            _ = await previous?.value
+            do {
+                if let state = try await store.get(id: jobId)?.state, !state.isTerminal, state != .expired { return 0 }
+            } catch {
+                return 0    // "no such job" and "cannot tell" must not look alike to something that deletes files
+            }
+            return await storage.release(jobId: jobId)
+        }
+        releasing[jobId] = task
+        let removed = await task.value
+        if releasing[jobId] == task { releasing[jobId] = nil }
+        return removed
+    }
+
     public func isStarting(id: String) -> Bool { starting[id] != nil }
 
     private func transfer(_ jobId: String) async {
         await stopping[jobId]?.value
+        _ = await releasing[jobId]?.value
         guard var job = try? await store.get(id: jobId) else { return }
         guard Self.transferring.contains(job.state),
               await !sessionManager.isTransferring(jobId: jobId) else { return }

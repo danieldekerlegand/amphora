@@ -19,7 +19,7 @@ data class JobPolicy(
     val priority: Int = 0,
     /** The fingerprint came from the host, so ours cannot be compared with it. */
     val hostFingerprint: Boolean = false,
-    /** What the source said its size was. The row's own size becomes that of the copy, once there is one. */
+    /** What the source said its size was. The row's own size becomes what will really be sent. */
     val statedSize: Long? = null,
 )
 

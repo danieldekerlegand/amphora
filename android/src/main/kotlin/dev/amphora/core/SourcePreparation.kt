@@ -5,7 +5,6 @@ import dev.amphora.governor.StorageReservationDenied
 import dev.amphora.model.UploadEvent
 import dev.amphora.model.UploadJob
 import dev.amphora.transport.TusTransport
-import java.io.File
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -52,13 +51,13 @@ object SourcePreparation {
         stillWanted: suspend () -> Boolean = { true },
         create: suspend (UploadJob) -> TusTransport.CreateResult,
     ): Boolean {
-        // A null here means "seekable — stream it", which is the cheap path and the common one.
+        // No copy here means "seekable — stream it", which is the cheap path and the common one.
         // It used to mean something else: any `content://` job that came back null was dispatched
         // straight to SpaceDenied, so a provider that streams with zero copies — the whole point
         // of the decision ladder — was blocked as if the device were full. Run 34677029934 caught
         // it; `stage-02-seekable-source-not-staged` is the row. A genuine refusal is the typed
         // exception below and nothing else.
-        val staged: File? = try {
+        val ready = try {
             sources.stageIfRequired(job, storage)
         } catch (denied: StorageReservationDenied) {
             // The provider cannot be streamed and the OS refused the real reservation. Typed as
@@ -67,16 +66,14 @@ object SourcePreparation {
             return false
         }
 
-        // A provider's stated size can be wrong. The copy is what will be sent, so it is what is measured.
-        val sizeBytes = staged?.length() ?: job.sizeBytes
-        dispatch(UploadEvent.SourceResolved(sizeBytes, job.fingerprint, staged?.path))
+        dispatch(UploadEvent.SourceResolved(ready.sizeBytes, job.fingerprint, ready.copy?.path))
         if (!withContext(NonCancellable) { stillWanted() }) return false
 
         // Once the request is out, only its answer says what the server made. A worker stopped here
         // waits for it (bounded by the HTTP timeouts) rather than abandon a remote nobody can name.
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            val created = create(job.copy(sizeBytes = sizeBytes))
+            val created = create(job.copy(sizeBytes = ready.sizeBytes))
             dispatch(UploadEvent.RemoteCreated(created.uploadUrl, created.expiresAt))
         }
         return true

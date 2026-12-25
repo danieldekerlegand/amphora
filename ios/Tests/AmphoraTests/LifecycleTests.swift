@@ -41,7 +41,8 @@ extension UploadPathTests {
         ("launch: cleanup spares a copy being made", cleanupSparesCopies),
         ("launch: a live task is adopted, or stopped if its job was", recoverLiveTasks),
         ("launch: a pause that beats recovery stands", pauseBeatsRecovery),
-        ("launch: cleanup lists files before it reads rows", cleanupListsFilesFirst),
+        ("launch: the system is answered in whichever order it speaks", systemIsAnsweredInEitherOrder),
+        ("launch: cleanup spares the files of jobs that are not over", cleanupSparesWhatIsStillWanted),
         ("launch: an expired job gives up the copy an earlier process made", expiryReleasesOldCopies),
         ("a photo with a host fingerprint restarts", hostFingerprintedPhotoRestarts),
         ("a cancel before the export writes leaves no copy", cancelBeforeExportWrites),
@@ -1048,16 +1049,33 @@ extension UploadPathTests {
         try await f.expect(id, .paused, calls: [])
     }
 
-    private static func cleanupListsFilesFirst() async throws {
+    private static func cleanupSparesWhatIsStillWanted() async throws {
         let f = try Fixture()
-        let store = WatchedStore(f.store), id = UUID().uuidString
-        let copy = try await f.storage.stagingDirectory().appendingPathComponent("\(id).part")
-        // The second read is the cleanup's. A job that appears just after it must not lose its file.
-        store.afterUnfinished = { reads in if reads == 2 { try! Data("x".utf8).write(to: copy) } }
-        _ = await f.reconcile(store: store)
-        precondition(store.unfinishedReads == 2)
-        precondition(FileManager.default.fileExists(atPath: copy.path), "the copy of a job begun during cleanup was deleted")
-        try FileManager.default.removeItem(at: copy)
+        let wanted = try await f.insert(.paused), failed = try await f.insert(.failed), nobody = UUID().uuidString
+        for id in [wanted, failed, nobody] {
+            try f.content.write(to: try await f.storage.stagingDirectory().appendingPathComponent("\(id).part"))
+        }
+        _ = await f.reconcile()
+        let kept = try await f.staged(wanted), left = try await f.staged(failed) + f.staged(nobody)
+        precondition(kept == ["\(wanted).part"] && left.isEmpty, "kept \(kept), left \(left)")
+        await f.storage.release(jobId: wanted)
+    }
+
+    private static func systemIsAnsweredInEitherOrder() async throws {
+        for handlerFirst in [true, false] {
+            let session = BackgroundSessionManager(
+                events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral
+            )
+            let log = CallLog()
+            func finish() { session.urlSessionDidFinishEvents(forBackgroundURLSession: .shared) }
+            if !handlerFirst { finish() }
+            session.setSystemCompletionHandler { Task { await log.record("answered") } }
+            if handlerFirst { finish() }
+            finish()
+            try await Task.sleep(nanoseconds: 100_000_000)
+            let calls = await log.calls
+            precondition(calls == ["answered"], "handler first: \(handlerFirst): \(calls)")
+        }
     }
 
     private static func expiryReleasesOldCopies() async throws {
@@ -1423,8 +1441,6 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     private let real: SQLiteUploadStore
     var afterGet: (@Sendable (String) async -> Void)?
     var afterTransition: (@Sendable () async -> Void)?
-    var afterUnfinished: @Sendable (Int) -> Void = { _ in }
-    private(set) var unfinishedReads = 0
 
     init(_ real: SQLiteUploadStore) { self.real = real }
 
@@ -1434,10 +1450,7 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
         return job
     }
     func unfinished() async throws -> [UploadJob] {
-        let jobs = try await real.unfinished()
-        unfinishedReads += 1
-        afterUnfinished(unfinishedReads)
-        return jobs
+        try await real.unfinished()
     }
     func all() async throws -> [UploadJob] { try await real.all() }
     func pendingTerminations() async throws -> [UploadJob] { try await real.pendingTerminations() }

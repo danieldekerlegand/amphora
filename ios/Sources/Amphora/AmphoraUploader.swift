@@ -14,6 +14,7 @@ public actor AmphoraUploader {
     private var store: (any UploadStore)?
     private var network: NetworkGovernor?
     private var storage: StorageGovernor?
+    private var earlyCompletion: (() -> Void)?
 
     public init() {}
 
@@ -66,6 +67,8 @@ public actor AmphoraUploader {
         self.network = network
         self.storage = storage
         self.sessionManager = session
+        if let earlyCompletion { session.setSystemCompletionHandler(earlyCompletion) }
+        earlyCompletion = nil
         self.engine = engine
         Task {
             let report = await reconciler.reconcile()
@@ -92,7 +95,9 @@ public actor AmphoraUploader {
             completionHandler()
             return
         }
-        sessionManager?.setSystemCompletionHandler(completionHandler)
+        // It may come before `configure` has done its work, and must not be lost.
+        guard let sessionManager else { return earlyCompletion = completionHandler }
+        sessionManager.setSystemCompletionHandler(completionHandler)
     }
 
     // MARK: - Discovery

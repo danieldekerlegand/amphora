@@ -38,7 +38,7 @@ import os
 /// | `storedSession` | yes — written once in `init` | every method, via `session` | `lock` |
 /// | `storedStreaming` | yes — written once in `init` | `streamUpload`, `allTasks`, delegate queue | `lock` |
 /// | `streamed` | yes | `streamUpload` + delegate queue | `lock` |
-/// | `storedCompletion` | yes | app delegate + delegate queue | `lock` |
+/// | `storedCompletion`, `finishedUnheard` | yes | app delegate + delegate queue | `lock` |
 ///
 /// `NSLock`, not `OSAllocatedUnfairLock` or `Mutex`: those are iOS 16+ / iOS 18+, and the package
 /// minimum is iOS 15 (`ios/Package.swift`). Not an actor either — `URLSessionDelegate` callbacks
@@ -77,6 +77,8 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
     /// Set by the app delegate's `handleEventsForBackgroundURLSession`. Must be invoked on the
     /// main thread once `urlSessionDidFinishEvents` fires, or the system stops relaunching us.
     private var storedCompletion: SystemCompletion?
+    /// The events finished before the handler came. The two arrive on different threads, in either order.
+    private var finishedUnheard = false
 
     /// UIKit hands the app delegate a bare `() -> Void`, and we do not get to change that
     /// signature. Boxing it is what lets the handler be carried from the delegate queue to
@@ -245,8 +247,11 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
     public func setSystemCompletionHandler(_ handler: @escaping () -> Void) {
         let boxed = SystemCompletion(call: handler)
         lock.lock()
-        storedCompletion = boxed
+        let isLate = finishedUnheard
+        finishedUnheard = false
+        if !isLate { storedCompletion = boxed }
         lock.unlock()
+        if isLate { DispatchQueue.main.async { boxed.call() } }
     }
 
     public struct LiveTask: Sendable {
@@ -269,6 +274,7 @@ extension BackgroundSessionManager: URLSessionDataDelegate {
         lock.lock()
         let completion = storedCompletion
         storedCompletion = nil
+        finishedUnheard = completion == nil
         lock.unlock()
 
         guard let completion else { return }

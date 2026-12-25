@@ -95,13 +95,20 @@ class SourceResolver(
     private fun stagedCopy(job: UploadJob): File? =
         job.stagedPath?.let(::File)?.takeIf { it.isFile && it.length() == job.sizeBytes }
 
-    /** Returns a staged file only when the source genuinely cannot be seeked. */
-    suspend fun stageIfRequired(job: UploadJob, storage: StorageGovernor): File? {
-        stagedCopy(job)?.let { return it }
-        if (job.sourceKind == SourceKind.FILE) return null
+    /** What will be sent. [copy] is null for a source that is streamed as it is. */
+    class Ready(val copy: File?, val sizeBytes: Long)
+
+    /**
+     * Makes a copy only when the source genuinely cannot be seeked, and measures what will be sent, since a
+     * provider's stated size can be wrong. One that states less than its descriptor holds would be cut short
+     * and called complete. One that states more is left to fail when its bytes run out.
+     */
+    suspend fun stageIfRequired(job: UploadJob, storage: StorageGovernor): Ready {
+        stagedCopy(job)?.let { return Ready(it, it.length()) }
+        if (job.sourceKind == SourceKind.FILE) return Ready(null, job.sizeBytes)
 
         return try {
-            open(job.copy(stagedPath = null)).use { null }
+            open(job.copy(stagedPath = null)).use { Ready(null, maxOf(job.sizeBytes, it.channel.size())) }
         } catch (_: NonSeekableSourceException) {
             val reservation = storage.reserve(job.id, job.sizeBytes)
             try {
@@ -117,7 +124,7 @@ class SourceResolver(
                         flush(target.fd)
                     }
                 }
-                reservation.file
+                Ready(reservation.file, reservation.file.length())
             } catch (error: Throwable) {
                 storage.release(reservation)
                 throw error

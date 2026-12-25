@@ -406,6 +406,19 @@ class InvariantsTest {
     }
 
     @Test
+    fun aSourceThatHoldsMoreThanStatedIsUploadedWhole() = runBlocking {
+        statedSize = content.size - 5L
+        openSeekable = { SeekableSource.fromFile(sourceFile()) }
+        val id = engine.enqueue(UploadRequest("content://test/a", server.endpoint, "a/b"))
+
+        slice(id)
+
+        assertEquals(UploadState.COMPLETED, state(id))
+        assertEquals(content.size.toLong(), database.uploads().get(id)!!.sizeBytes)
+        assertArrayEquals(content, server.bytes)
+    }
+
+    @Test
     fun aProviderThatLearnsTheRealSizeIsNotAnEdit() = runBlocking {
         for (fingerprint in listOf(null, "host")) {
             statedSize = content.size + 5L

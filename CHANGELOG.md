@@ -39,6 +39,15 @@ Two conventions, both consequences of how this repository treats evidence
 - **`conditions()` on both ports, `getConditions()` in JavaScript**: the network as the upload policy sees it, and
   the space the system would make room for. A job in JavaScript also carries its `metadata`.
 
+#### Fixed
+
+- **A retry keeps the copy it makes.** The end of the attempt before it, or the cleanup at launch, could delete the
+  new copy, because both have the same name. On Android the job then completed with no bytes.
+- **An Android source that holds more than its provider stated is uploaded whole.** It was cut short and reported
+  complete.
+- **iOS always gets its completion handler called.** It was dropped when it came before `configure` had finished or
+  after the last event, and iOS stops relaunching an app that does not answer. No device has run this.
+
 ### 2026-12-24
 
 #### Fixed

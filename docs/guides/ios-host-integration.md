@@ -16,6 +16,8 @@ func application(
     // replayed, they are lost and in-flight uploads stall with no error.
     Task {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        // It does not exist on a new install.
+        try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
         let store = try! SQLiteUploadStore(
             url: appSupport.appendingPathComponent("amphora.sqlite")
         )
@@ -34,6 +36,7 @@ func application(
 ) {
     // Not optional. Fail to invoke this handler and iOS first deprioritises, then stops,
     // relaunching the app for background events — uploads quietly stop progressing.
+    // It may run before the task above has finished. The handler is kept until it can be used.
     Task {
         await AmphoraUploader.shared.handleBackgroundEvents(
             identifier: identifier, completionHandler: completionHandler
@@ -55,3 +58,11 @@ told the content type and `metadata["filename"]`, and no other metadata. iOS 15 
 
 The `Authorization` header an upload starts with is also the one the system resumes it with. If the token
 expires in between, the rest is sent with a new one, but only while the app is running.
+
+## Corrections
+
+**2026-12-25, `fix-ios-guide-launch-race`.** The sample started two tasks whose order nothing fixed, and the handler
+was dropped when its task ran first. The library now keeps it. The sample also wrote to a folder that does not
+exist on a new install. Read from `AmphoraUploader.swift` and `BackgroundSessionManager.swift`.
+
+**What this pass did not check:** the sample was not compiled, and no device has run it.

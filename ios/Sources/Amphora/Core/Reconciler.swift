@@ -112,11 +112,11 @@ public actor Reconciler {
         }
 
         // 5. Crash-path cleanup (state machine I5).
-        // Files first, rows second, and nothing at all when the registry cannot be read: "no jobs"
-        // and "cannot tell" must not look alike to something that deletes files.
+        // Judged by name, `<jobId>.*`, and not by the path a row records: a copy still being made is
+        // recorded only once it is whole.
         var orphans = 0
-        if let files = try? await storage.stagedFiles(), let owners = try? await store.unfinished() {
-            orphans = await storage.collectOrphans(files, unfinishedJobIds: Set(owners.map(\.id)))
+        for id in Set(((try? await storage.stagedFiles()) ?? []).map { $0.deletingPathExtension().lastPathComponent }) {
+            orphans += await engine.releaseIfOver(id)
         }
 
         return ReconcileReport(

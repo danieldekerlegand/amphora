@@ -63,11 +63,14 @@ public actor StorageGovernor {
 
     /// Deletes by name, not by what this process remembers reserving: the copy may have been made by an
     /// earlier one, or written after its reservation was given up.
-    public func release(jobId: String) {
+    /// Says how many files there were.
+    @discardableResult
+    public func release(jobId: String) -> Int {
         reservations[jobId] = nil
-        for kind in StagedFile.allCases {
-            if let url = try? stagedURL(jobId, kind) { try? FileManager.default.removeItem(at: url) }
-        }
+        return StagedFile.allCases.filter { kind in
+            guard let url = try? stagedURL(jobId, kind) else { return false }
+            return (try? FileManager.default.removeItem(at: url)) != nil
+        }.count
     }
 
     /// The request that needed it is over (I6). The next one starts at another offset and cuts its own.
@@ -164,24 +167,9 @@ public actor StorageGovernor {
         }
     }
 
-    /// Everything in the staging directory. Listed before the registry is read; see `collectOrphans`.
+    /// Everything in the staging directory.
     public func stagedFiles() throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: stagingDirectory(), includingPropertiesForKeys: nil)
-    }
-
-    /// Reclaim staged files with no unfinished job. Crash-path cleanup for state-machine I5; called by
-    /// the reconciler, which is the only component that knows which jobs are unfinished.
-    ///
-    /// Judged by name, `<jobId>.*`, and not by the path a row records: a copy still being made is
-    /// recorded only once it is whole. For the same reason `files` must be listed *before* the jobs
-    /// are read. A row always exists before its file does, so a listed file with no job in the later
-    /// read really has no owner.
-    public func collectOrphans(_ files: [URL], unfinishedJobIds: Set<String>) -> Int {
-        var removed = 0
-        for url in files where !unfinishedJobIds.contains(url.deletingPathExtension().lastPathComponent) {
-            if (try? FileManager.default.removeItem(at: url)) != nil { removed += 1 }
-        }
-        return removed
     }
 
     public struct Reservation: Sendable {

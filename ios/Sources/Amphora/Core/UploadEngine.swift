@@ -25,6 +25,9 @@ public protocol UploadEngine: Actor {
     /// Whether this process is already preparing or starting the job. Such a job is not a leftover.
     func isStarting(id: String) async -> Bool
 
+    /// Deletes what is staged for the job, unless it still has a use for it. Says how many files that was.
+    @discardableResult func releaseIfOver(_ jobId: String) async -> Int
+
     /// Cheap existence + fingerprint check. Deliberately not a content hash.
     func sourceIsIntact(_ job: UploadJob) async -> Bool
 }
