@@ -42,7 +42,7 @@ export const allowMobileData = (id: string) => NativeAmphora.allowMobileData(id)
 export const remove = (id: string) => NativeAmphora.remove(id);
 
 export function getJob(id: string): Promise<UploadJob | null> {
-  return NativeAmphora.getJob(id) as Promise<UploadJob | null>;
+  return NativeAmphora.getJob(id).then((job) => (job as UploadJob | null | undefined) ?? null);
 }
 
 /** The full registry, including completed jobs inside the retention window. */

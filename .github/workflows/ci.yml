@@ -293,6 +293,6 @@ jobs:
           path: shots
           if-no-files-found: ignore
       # For whoever can read a log but not GitHub's artifact storage.
-      - if: ${{ inputs.shots-in-log }}
+      - if: ${{ always() && inputs.shots-in-log }}
         working-directory: shots
         run: for shot in *.png; do echo "SHOT $shot $(base64 <"$shot" | tr -d '\n')"; done

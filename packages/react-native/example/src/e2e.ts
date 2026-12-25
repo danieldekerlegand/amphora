@@ -21,7 +21,7 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     };
     const id = await enqueue(request);
     const done = await until(() => finished(id));
-    check(done.state === 'COMPLETED', `the upload ended ${done.state}: ${done.errorClass} ${done.errorDetail}`);
+    if (done.state !== 'COMPLETED') throw new Error(`the upload ended ${done.state}: ${done.errorClass} ${done.errorDetail}`);
     check(done.bytesTransferred === done.sizeBytes && done.groupId === 'e2e' && done.metadata.filename === 'e2e.bin', JSON.stringify(done));
     await until(async () => events.find((event) => event.type === 'completed' && event.job.id === id));
     check(events.some((event) => event.type === 'progress' && event.id === id && event.sizeBytes === done.sizeBytes), 'no progress');
@@ -39,7 +39,8 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
 
     const ids = (await getJobs()).map((job) => job.id);
     check(ids.includes(id) && ids.includes(other), 'getJobs left one out');
-    check((await getJob('no such job')) === null, 'a job from nowhere');
+    const nowhere = await getJob('no such job');
+    check(nowhere === null, `a job from nowhere: ${JSON.stringify(nowhere)}`);
 
     await allowMobileData(id); // over, so there is nothing for it to change
     const last = await enqueue(request);
@@ -56,6 +57,7 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     const refusal = await enqueue({ ...request, networkPolicy: 'WIFI' as never }).then(() => null, (error) => error);
     check(refusal?.code === 'E_REQUEST', `a wrong request was answered with ${refusal?.code}`);
 
+    if (wrong.length > 0) throw new Error(wrong.join('; '));
     console.log(`AMPHORA-E2E PASS ${done.sizeBytes} bytes, ${events.length} events`);
   } catch (error) {
     console.log(`AMPHORA-E2E FAIL ${error}`);
@@ -69,8 +71,11 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
   }
 }
 
-function check(holds: boolean, otherwise: string): asserts holds {
-  if (!holds) throw new Error(otherwise);
+const wrong: string[] = [];
+
+/** Goes on, so that one run says everything that is wrong. */
+function check(holds: boolean, otherwise: string): void {
+  if (!holds) wrong.push(otherwise);
 }
 
 async function until<T>(look: () => Promise<T | null | undefined | false>): Promise<T> {

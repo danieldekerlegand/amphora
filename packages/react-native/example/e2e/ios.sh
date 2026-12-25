@@ -20,8 +20,11 @@ cp "$work/source.bin" "$documents/source.bin"
 xcrun simctl spawn booted log stream --level debug --predicate 'process == "AmphoraExample" OR (process == "nsurlsessiond" AND messageType == error)' >"$work/app.log" &
 sleep 2
 xcrun simctl launch booted $app -source "file://$documents/source.bin" -endpoint http://127.0.0.1:18091/files/
-wait_for_verdict
-check_server
+# Said at the end: the pictures are worth having either way, and a build takes half an hour.
+set +e
+(set -e; wait_for_verdict; check_server)
+verdict=$?
+set -e
 
 # How it looks: the uploads above, then each screen with made-up ones.
 if [[ -n "${SHOTS:-}" ]]; then
@@ -38,3 +41,4 @@ if [[ -n "${SHOTS:-}" ]]; then
     done
   done
 fi
+exit $verdict

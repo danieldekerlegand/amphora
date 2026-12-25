@@ -80,7 +80,10 @@ public final class AmphoraReactNative: NSObject {
     }
 
     @objc public static func job(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { try await $0.job(id: id).map(js) }
+        answer(resolve, reject) {
+            guard let job = try await $0.job(id: id) else { return NSNull() } // nil would be `undefined` in JavaScript
+            return js(job)
+        }
     }
 
     @objc public static func jobs(resolve: @escaping Resolve, reject: @escaping Reject) {
