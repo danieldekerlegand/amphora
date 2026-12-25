@@ -234,8 +234,36 @@ class InvariantsTest {
         running.join()
 
         assertEquals("reads after the stop", 1, reads)
-        assertEquals("a half-made copy is not kept", emptyList<File>(), staged())
         assertEquals("stopping is not a failure", UploadState.PREPARING, state())
+        assertEquals("a half-made copy does not pass for a whole one", listOf("job.half"), staged().map { it.name })
+        engine.cancel("job")
+        assertEquals("and goes with its job", emptyList<File>(), staged())
+    }
+
+    /** Without a foreground service Android stops a worker after ten minutes, and the next has no more than that. */
+    @Test
+    fun aStoppedCopyIsContinuedByTheNextWorker() = runBlocking {
+        insertStaged()
+        val half = content.size / 2
+        val running = async(Dispatchers.IO, start = CoroutineStart.LAZY) { slice() }
+        openStream = {
+            object : ByteArrayInputStream(content) {
+                override fun read(into: ByteArray, at: Int, length: Int): Int =
+                    super.read(into, at, half).also { running.cancel() }
+            }
+        }
+        running.join()
+        val kept = staged().single()
+        assertArrayEquals(content.copyOf(half), kept.readBytes())
+
+        // Told apart from the source, to see that they are not copied again.
+        kept.writeBytes(ByteArray(half) { 7 })
+        openStream = { ByteArrayInputStream(content) }
+        slice()
+
+        assertEquals(UploadState.COMPLETED, state())
+        assertArrayEquals(ByteArray(half) { 7 } + content.copyOfRange(half, content.size), server.bytes)
+        assertEquals(emptyList<File>(), staged())
     }
 
     /**

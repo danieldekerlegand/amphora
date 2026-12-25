@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T09:49:05+00:00",
+  "updated": "2026-12-25T09:51:31+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2298,9 +2298,10 @@
       "wave": 3,
       "id": "fix-long-copy-without-service",
       "title": "Android: a copy that takes over ten minutes without a foreground service starts over each time",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "Critic round 16, finding 10, by reading"
+      "source": "Critic round 16, finding 10, by reading",
+      "note": "Done when: a worker stopped in the middle of a copy leaves what it has for the next, which copies only the rest; a copy cut short by a power loss is never taken for a whole one; tested."
     },
     {
       "wave": 3,

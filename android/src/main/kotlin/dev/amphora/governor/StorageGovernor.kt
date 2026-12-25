@@ -56,7 +56,21 @@ class StorageGovernor(
     }
 
     /** Release a reservation after the job row has been persisted or on a failed staging copy. */
-    fun releaseFor(jobId: String): Boolean = partFile(jobId).delete()
+    fun releaseFor(jobId: String): Boolean = partFile(jobId).delete() or halfFile(jobId).delete()
+
+    /**
+     * Keep a copy whose worker was stopped, once it is as long as what was copied and on disk. The other name says
+     * so: a copy in progress has its full length from the start, and tells nobody how much of that is real.
+     */
+    fun keepUnfinished(reservation: Reservation) {
+        if (!reservation.file.renameTo(halfFile(reservation.jobId))) reservation.file.delete()
+    }
+
+    /** Make what [keepUnfinished] kept the start of the next copy. Returns its length, 0 if there is none. */
+    fun takeUnfinished(jobId: String): Long {
+        val part = partFile(jobId)
+        return if (halfFile(jobId).renameTo(part)) part.length() else 0
+    }
 
     fun deleteStaged(path: String) {
         File(path).delete()
@@ -77,6 +91,7 @@ class StorageGovernor(
     fun stagedJobIds(): List<String> = stagedFiles().map { it.nameWithoutExtension }
 
     private fun partFile(jobId: String) = File(stagingDir(), "$jobId.part")
+    private fun halfFile(jobId: String) = File(stagingDir(), "$jobId.half")
 
     data class Reservation(val jobId: String, val file: File, val bytes: Long, val acquiredAt: Long)
 }

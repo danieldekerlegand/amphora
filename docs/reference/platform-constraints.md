@@ -66,6 +66,9 @@ foreground service until the 40 GB upload finishes." The response:
   worker, which may run for about 10. The same covers Android 12 and later, where an app in the background
   may not start one at all. What is lost is the notification and some priority: the system may defer or
   stop ordinary work, and the next worker carries on from the server's offset. Not verified on a device.
+- **A copy of a source that cannot be seeked is not bounded by the slice**, so without a foreground service a long one is
+  stopped. What it has is flushed and kept as `<job id>.half`, and the next worker reads past that much of the source
+  and copies the rest. That helps when the provider is quick the second time, as one is that has downloaded the file.
 - WorkManager answers `onTimeout()` by stopping the worker, which releases its lease on the way out.
 
 Bounded workers happen to solve WorkManager's own ~10-minute execution expectation too, so the

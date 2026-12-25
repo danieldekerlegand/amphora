@@ -12,10 +12,9 @@ import java.io.FileNotFoundException
 import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStream
-import java.io.OutputStream
 import java.io.RandomAccessFile
-import java.nio.channels.Channels
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -111,12 +110,12 @@ class SourceResolver(
         return try {
             open(job.copy(stagedPath = null)).use { Ready(null, maxOf(job.sizeBytes, it.channel.size())) }
         } catch (_: NonSeekableSourceException) {
-            val reservation = storage.reserve(job.id, job.sizeBytes)
+            val earlier = storage.takeUnfinished(job.id)
+            val reservation = storage.reserve(job.id, maxOf(job.sizeBytes, earlier))
             try {
                 content.openStream(job.sourceUri).use { source ->
                     RandomAccessFile(reservation.file, "rw").use { target ->
-                        target.seek(0)
-                        val copied = copy(source, Channels.newOutputStream(target.channel))
+                        val copied = copy(source, target, earlier, reservation, storage)
                         // What a pipe whose writer died looks like.
                         if (copied == 0L && job.sizeBytes > 0) throw IOException("the source is empty: ${job.sourceUri}")
                         target.setLength(copied)
@@ -126,6 +125,8 @@ class SourceResolver(
                     }
                 }
                 Ready(reservation.file, reservation.file.length())
+            } catch (stopped: CancellationException) {
+                throw stopped                              // copy() has seen to its file
             } catch (error: Throwable) {
                 storage.release(reservation)
                 throw error
@@ -136,17 +137,41 @@ class SourceResolver(
     class NonSeekableSourceException(uri: String, cause: Throwable) :
         java.io.IOException("content provider is not seekable: $uri", cause)
 
-    /** Stops when the worker does. A copy that ran on would hold the job's lease with nobody to finish it. */
-    private suspend fun copy(source: InputStream, target: OutputStream): Long {
+    /**
+     * Stops when the worker does. A copy that ran on would hold the job's lease with nobody to finish it. What it
+     * has by then is kept for the next worker: Android may give each ten minutes, and a long copy that started over
+     * every time would never be done. The [earlier] bytes are read past, the source having no other way there.
+     */
+    private suspend fun copy(
+        source: InputStream, target: RandomAccessFile, earlier: Long, reservation: StorageGovernor.Reservation, storage: StorageGovernor,
+    ): Long {
         val buffer = ByteArray(256 * 1024)
-        var copied = 0L
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val read = source.read(buffer)
-            if (read < 0) return copied
-            target.write(buffer, 0, read)
-            copied += read
+        var at = 0L
+        var kept = earlier
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = source.read(buffer)
+                if (read < 0) return at
+                val known = (kept - at).coerceIn(0, read.toLong()).toInt()
+                if (known < read) {
+                    target.seek(at + known)
+                    target.write(buffer, known, read - known)
+                }
+                at += read
+                // Now and then, so that little is left to do in the seconds a stopped worker has.
+                if (at - kept >= FLUSH_EVERY) { flush(target.fd); kept = at }
+            }
+        } catch (stopped: CancellationException) {
+            target.setLength(maxOf(at, kept))
+            flush(target.fd)
+            storage.keepUnfinished(reservation)
+            throw stopped
         }
+    }
+
+    private companion object {
+        const val FLUSH_EVERY = 256L * 1024 * 1024
     }
 
     data class Probe(val kind: SourceKind, val sizeBytes: Long, val fingerprint: String, val stamp: Long)
