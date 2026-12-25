@@ -140,6 +140,8 @@ final class FakeTusServer: @unchecked Sendable {
     private func answer(_ method: String, _ headers: [String: String], _ body: Data) -> (Int, String) {
         var status = 204, extra = ""
         switch method {
+        // Every request must carry the host's token, the ones the system makes for itself included.
+        case _ where headers["authorization"] != "host-token": status = 401
         case "POST":
             stored = body
             if body.isEmpty { length = Int(headers["upload-length"] ?? "0")! }

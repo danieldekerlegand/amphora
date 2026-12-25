@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T01:20:38+00:00",
+  "updated": "2026-12-25T01:36:35+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -295,7 +295,7 @@
       "status": "review",
       "category": "unblock",
       "source": "conformance-vectors §3.1",
-      "note": "Five rounds; round 7 clean on both ports after Swift learned to reject unknown keys. Remaining gap: one more clean round and a green ios job, which fix-ios-native-wire holds red.",
+      "note": "Its one clean round since the last major needs a second, in a later session (five-round cap). The ios job is green.",
       "rounds": [
         {
           "at": "2026-12-24T18:08:54+00:00",
@@ -338,10 +338,10 @@
       "wave": 3,
       "id": "vectors-effects-order",
       "title": "Assert all eleven effects and their order, not two",
-      "status": "review",
+      "status": "done",
       "category": "unblock",
       "source": "conformance-vectors §3.2",
-      "note": "Five rounds, all clean on both ports. Remaining gap: a green ios job, which fix-ios-native-wire holds red.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T18:08:54+00:00",
@@ -378,7 +378,8 @@
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
     },
     {
       "wave": 3,
@@ -387,7 +388,7 @@
       "status": "review",
       "category": "unblock",
       "source": "conformance-vectors §3.3",
-      "note": "Five rounds; no majors left. Round 7's gap, three Swift guards no test covered, has tests now. Remaining: two clean rounds and a green ios job, which fix-ios-native-wire holds red.",
+      "note": "Needs two clean rounds, in a later session (five-round cap). The ios job is green.",
       "rounds": [
         {
           "at": "2026-12-24T18:08:54+00:00",
@@ -711,10 +712,10 @@
       "wave": 2,
       "id": "fix-recover-uncreated",
       "title": "RECOVERING ignores Retry on both ports, so a job killed before RemoteCreated is stuck",
-      "status": "review",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; Reconciler step 4b, both ports",
-      "note": "Rounds 13 and 14 clean. Remaining gap: a green ios job on macOS CI.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:15:24+00:00",
@@ -786,7 +787,8 @@
           "majors": 0,
           "note": "Round 14 at 4330b2a: no majors"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
     },
     {
       "wave": 2,
@@ -891,10 +893,10 @@
       "wave": 2,
       "id": "fix-swift-retry-pending",
       "title": "Swift retry() runs startTransfer in .pending, where sourceResolved and remoteCreated are no-ops (Kotlin half fixed)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; Swift startTransfer",
-      "note": "Done when: both ports pass the shared rows and LifecycleTests drives the case through the real engine, green on the macOS ios job. Code and tests written; Linux run passes, macOS run pending.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:59:59+00:00",
@@ -917,7 +919,8 @@
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
     },
     {
       "wave": 2,
@@ -995,10 +998,10 @@
       "wave": 2,
       "id": "fix-preparing-blocked",
       "title": "PREPARING ignores Blocked and Pause on both ports, so a gate refused before creation strands the job",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main; PREPARING + Blocked, both ports",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a gate or pause in PREPARING takes effect. Swift is fix-swift-retry-parity (5).",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:15:25+00:00",
@@ -1021,16 +1024,17 @@
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
     },
     {
       "wave": 2,
       "id": "fix-swift-retry-parity",
       "title": "Swift: a retry with no remote goes back to PREPARING, and an unmoved offset does not reset the budget",
-      "status": "review",
+      "status": "done",
       "category": "fix",
       "source": "found by amphora-main, critic round 1",
-      "note": "Rounds 9 and 10 clean. Remaining gap: a green ios job, which fix-ios-native-wire holds red; its own cases pass on macOS.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:59:59+00:00",
@@ -1067,7 +1071,8 @@
           "majors": 0,
           "note": "Round 10 at c76b0fd: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:34+00:00"
     },
     {
       "wave": 5,
@@ -1116,10 +1121,10 @@
       "wave": 2,
       "id": "fix-recovered-finalizing",
       "title": "A job recovered with every byte uploaded stays in FINALIZING: nothing sends ServerAck (both ports)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 2, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it on Android; a job recovered with every byte uploaded completes. Swift half for a Mac lane.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:15:24+00:00",
@@ -1149,16 +1154,17 @@
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 2,
       "id": "fix-expired-recovered",
       "title": "EXPIRED jobs re-enter RECOVERING at each launch, where Retry is ignored",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 2, amphora-main",
-      "note": "Done when: a test through the real engine and Room is red without the fix and green with it; an EXPIRED job is left alone at launch and retry() works.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:15:25+00:00",
@@ -1181,7 +1187,8 @@
           "majors": 0,
           "note": "Round 7 at 462d55e: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 2,
@@ -1220,10 +1227,10 @@
       "wave": 2,
       "id": "fix-swift-orphan-cleanup",
       "title": "Swift: check that launch cleanup cannot delete a staged copy still being made",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 2; Android had it",
-      "note": "Done when: both ports pass the shared rows and LifecycleTests drives the case through the real engine, green on the macOS ios job. Code and tests written; Linux run passes, macOS run pending.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:59:59+00:00",
@@ -1246,7 +1253,8 @@
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 2,
@@ -1457,10 +1465,10 @@
       "wave": 2,
       "id": "fix-423-fatal",
       "title": "HTTP 423 is classified FATAL, though tusd answers it while an aborted PATCH holds its lock",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "critic round 3, amphora-main",
-      "note": "Done when: 423 is TRANSIENT on both ports with a test. Kotlin half done; Swift is fix-swift-retry-parity (8).",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T20:15:24+00:00",
@@ -1490,7 +1498,8 @@
           "majors": 0,
           "note": "Round 8 at 34652e0: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 2,
@@ -1548,10 +1557,10 @@
       "wave": 2,
       "id": "fix-auth-after-transient",
       "title": "A 401 after any transient failure fails at once, though the spec promises one refresh",
-      "status": "review",
+      "status": "done",
       "category": "fix",
       "source": "critic round 4, amphora-main",
-      "note": "Rounds 13 and 14 clean. Remaining gap: a green ios job on macOS CI.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T22:14:01+00:00",
@@ -1588,16 +1597,17 @@
           "majors": 0,
           "note": "Round 14 at 4330b2a: no majors"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 2,
       "id": "fix-max-attempts-ignored",
       "title": "UploadRequest.maxAttempts has no effect",
-      "status": "review",
+      "status": "done",
       "category": "fix",
       "source": "critic round 4, amphora-main",
-      "note": "Rounds 9 to 11 clean on both ports, with a shared row and a test from enqueue on Kotlin. Remaining gap: a green ios job, which fix-ios-native-wire holds red.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T22:14:01+00:00",
@@ -1613,7 +1623,8 @@
           "majors": 0,
           "note": "Round 11 at 2464510: clean; no test from enqueue to the row"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 2,
@@ -1669,10 +1680,10 @@
       "wave": 2,
       "id": "fix-ios16-second-resume",
       "title": "iOS 15/16: an upload interrupted twice sends wrong bytes and fails",
-      "status": "review",
+      "status": "done",
       "category": "fix",
       "source": "Critic round 6 (M8)",
-      "note": "Rounds 11 and 12 clean. Remaining gap: a green ios job, which fix-ios-native-wire holds red; its own cases pass on macOS.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T21:19:14+00:00",
@@ -1716,7 +1727,8 @@
           "majors": 0,
           "note": "Round 12 at 67dd64d: clean"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 3,
@@ -1806,10 +1818,10 @@
       "wave": 2,
       "id": "fix-finished-copy-blocked-by-storage",
       "title": "A finished staged copy is blocked on low storage, though it needs no more space (both ports)",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Found while fixing critic round 9, M1: checkGates blocks any job with a stagedPath",
-      "note": "Done when: on both ports a job whose copy is already made uploads however little space is left.",
+      "note": "Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).",
       "rounds": [
         {
           "at": "2026-12-24T23:12:57+00:00",
@@ -1825,7 +1837,8 @@
           "majors": 0,
           "note": "Round 14 at 4330b2a: no majors"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T01:36:35+00:00"
     },
     {
       "wave": 3,
