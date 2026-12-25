@@ -103,10 +103,10 @@ struct AmphoraTusdIntegration {
         if phase.hasSuffix("die") {
             kill(getpid(), SIGKILL)
         }
-        await engine.pause(id: started.id)
+        try await engine.pause(id: started.id)
         let offset = try await control.head(uploadUrl: started.uploadUrl!).offset
         expect(offset > 0 && offset < started.sizeBytes, "nothing was interrupted: \(offset) of \(started.sizeBytes)")
-        await engine.resume(id: started.id)
+        try await engine.resume(id: started.id)
         let done = try await wait("end") { $0.isTerminal }
         expect(done.state == .completed && done.uploadUrl == started.uploadUrl,
                "\(done.state) \(done.errorDetail ?? "") at \(done.uploadUrl ?? "no URL")")

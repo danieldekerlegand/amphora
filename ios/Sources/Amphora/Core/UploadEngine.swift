@@ -8,12 +8,13 @@ public protocol UploadEngine: Actor {
     func awaitReady() async -> ReconcileReport
 
     func enqueue(_ request: UploadRequest) async throws -> String
-    func pause(id: String) async
-    func resume(id: String) async
-    func cancel(id: String) async
-    func retry(id: String) async
-    func allowMobileData(id: String) async
-    func remove(id: String) async
+    // These throw when the registry cannot be read or written, as on a full disk. The job is then as it was.
+    func pause(id: String) async throws
+    func resume(id: String) async throws
+    func cancel(id: String) async throws
+    func retry(id: String) async throws
+    func allowMobileData(id: String) async throws
+    func remove(id: String) async throws
 
     /// Feed an event through the machine, persist the new row, run the effects, emit to hosts.
     func dispatch(jobId: String, event: UploadEvent) async

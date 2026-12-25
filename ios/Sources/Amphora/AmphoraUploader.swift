@@ -97,8 +97,9 @@ public actor AmphoraUploader {
 
     // MARK: - Discovery
 
+    /// The newest first.
     public func jobs() async throws -> [UploadJob] {
-        try await store?.all() ?? []
+        try await store?.all().reversed() ?? []
     }
 
     public func job(id: String) async throws -> UploadJob? {
@@ -120,23 +121,25 @@ public actor AmphoraUploader {
         return try await engine.enqueue(request)
     }
 
-    public func pause(id: String) async { await engine?.pause(id: id) }
-    public func resume(id: String) async { await engine?.resume(id: id) }
+    /// This and the commands below throw when the registry cannot be read or written, as on a full disk. The job is
+    /// then as it was.
+    public func pause(id: String) async throws { try await engine?.pause(id: id) }
+    public func resume(id: String) async throws { try await engine?.resume(id: id) }
 
     /// Works on a job this process has never seen running — the upload URL was persisted before
     /// the first byte, so the remote resource is always reclaimable.
-    public func cancel(id: String) async { await engine?.cancel(id: id) }
-    public func retry(id: String) async { await engine?.retry(id: id) }
+    public func cancel(id: String) async throws { try await engine?.cancel(id: id) }
+    public func retry(id: String) async throws { try await engine?.retry(id: id) }
 
     /// From now on this upload may use mobile data too, though not in Low Data Mode. One that waits for Wi-Fi goes
     /// on at once. One that iOS was already sending is taken from it and started again when the network is mobile,
     /// which takes the app: if Wi-Fi goes while the app is suspended, that waits until the app is next opened. One that
     /// was started again goes on only while the app runs: leave the app, and it waits until the app is next opened.
-    public func allowMobileData(id: String) async { await engine?.allowMobileData(id: id) }
+    public func allowMobileData(id: String) async throws { try await engine?.allowMobileData(id: id) }
 
     /// Take an upload that is over off `jobs()`: completed, failed, expired or canceled. Any other stays. What a
     /// completed one left on the server stays too; what the others left is deleted. No event follows.
-    public func remove(id: String) async { await engine?.remove(id: id) }
+    public func remove(id: String) async throws { try await engine?.remove(id: id) }
 }
 
 public struct Conditions: Sendable {

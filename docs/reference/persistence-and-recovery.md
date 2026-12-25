@@ -1,6 +1,6 @@
 # Persistence and recovery
 
-> **Status:** Draft · **Updated:** 2026-09-03 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
 
 How a job survives the app being closed, killed, crashed, updated, or the device rebooted —
 and how it is found again on the next launch.
@@ -167,7 +167,7 @@ reconcile():
   5. garbage collect
        staged files with no owning row         → delete
        storage reservations with no owning row → release
-  6. emit `ready`; host app may now call getJobs()
+  6. answer `ready()`; host app may now call getJobs()
   7. CANCELED rows with remoteTerminated=false, and stray remotes → retry DELETE. Nothing waits for it
 ```
 
@@ -229,6 +229,9 @@ is checked only while bytes are owed, "offline" is asked of the device rather th
 request, and a job the user touches during recovery is skipped. §6's host-supplied fingerprint had never
 worked on either port; both now compare only the size when the host supplies one. **What this pass did
 not check:** 4c's "refresh token once".
+
+**2026-12-25, critic round 31.** §5's step 6 said "emit `ready`". Neither port emits it, and the React Native module
+no longer does: `ready()` answers. **What this pass did not check:** anything else in this file.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §2 was read field-by-field against
 `android/src/main/kotlin/dev/amphora/model/UploadJob.kt`,

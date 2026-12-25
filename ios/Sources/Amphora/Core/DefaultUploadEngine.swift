@@ -119,13 +119,14 @@ public actor DefaultUploadEngine: UploadEngine {
         return job.id
     }
 
-    public func pause(id: String) async { await dispatch(jobId: id, event: .pause) }
-    public func resume(id: String) async { await dispatch(jobId: id, event: .resume) }
-    public func cancel(id: String) async { await dispatch(jobId: id, event: .cancel) }
-    public func retry(id: String) async { await dispatch(jobId: id, event: .retry) }
+    public func pause(id: String) async throws { try await apply(.pause, to: id) }
+    public func resume(id: String) async throws { try await apply(.resume, to: id) }
+    public func cancel(id: String) async throws { try await apply(.cancel, to: id) }
+    public func retry(id: String) async throws { try await apply(.retry, to: id) }
 
-    public func allowMobileData(id: String) async {
-        try? await store.update(id: id) { $0.policy.allowsExpensiveNetwork = true }
+    public func allowMobileData(id: String) async throws {
+        guard try await store.get(id: id) != nil else { return }
+        try await store.update(id: id) { $0.policy.allowsExpensiveNetwork = true }
         await lookAgain(id)
         await replaceIfHeldToWiFi(id)
     }
@@ -138,8 +139,8 @@ public actor DefaultUploadEngine: UploadEngine {
         await lookAgain(id)
     }
 
-    public func remove(id: String) async {
-        guard let job = try? await store.remove(id: id) else { return }
+    public func remove(id: String) async throws {
+        guard let job = try await store.remove(id: id) else { return }
         await releaseIfOver(id)
         if let url = job.remoteLeftBehind { await deleteStray(url) }
     }
@@ -156,22 +157,25 @@ public actor DefaultUploadEngine: UploadEngine {
     // free to run another event at every `await`, so a read here and a write later would interleave.
 
     public func dispatch(jobId: String, event: UploadEvent) async {
-        let now = self.now(), log = self.log
-        let transition: Transition?
         do {
-            transition = try await store.transition(id: jobId) { current in
-                let transition = UploadStateMachine.reduce(current, event, now: now)
-                if transition.job == current, transition.effects.isEmpty {
-                    // Logged, never thrown. A machine that crashes on a surprising event is a machine that
-                    // loses uploads in the field.
-                    log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
-                }
-                return transition
-            }
+            try await apply(event, to: jobId)
         } catch {
-            // Not the same as a job that is gone, whose remote is deleted below. This one is still wanted.
             log.error("\(jobId) + \(String(describing: event)) could not be stored: \(String(describing: error))")
-            return
+        }
+    }
+
+    /// Throws when the store cannot take the event, and then nothing has happened. That is not the same as a job
+    /// that is gone, whose remote is deleted below: this one is still wanted.
+    private func apply(_ event: UploadEvent, to jobId: String) async throws {
+        let now = self.now(), log = self.log
+        let transition = try await store.transition(id: jobId) { current in
+            let transition = UploadStateMachine.reduce(current, event, now: now)
+            if transition.job == current, transition.effects.isEmpty {
+                // Logged, never thrown. A machine that crashes on a surprising event is a machine that
+                // loses uploads in the field.
+                log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
+            }
+            return transition
         }
         if transition == nil, case let .remoteCreated(url, _) = event {
             // Canceled and removed while the server was making it: this is the only word of it.

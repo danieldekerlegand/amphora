@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T10:57:06+00:00",
+  "updated": "2026-12-25T11:01:01+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -647,10 +647,19 @@
       "wave": 6,
       "id": "rn-native-bindings",
       "title": "Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle",
-      "status": "review",
+      "status": "in-progress",
       "category": "feature",
       "source": "ROADMAP Phase 6",
-      "note": "On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic."
+      "note": "On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.",
+      "rounds": [
+        {
+          "at": "2026-12-25T11:01:00+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 4,
+          "note": "Critic round 31 (fdb2c50): iOS commands that fail resolve; error codes differ; the README leaves out what a host needs; iOS mapping untested"
+        }
+      ]
     },
     {
       "id": "rn-sample-host-app",
@@ -660,7 +669,16 @@
       "source": "ROADMAP Phase 6",
       "note": "Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.",
       "target": 9,
-      "wave": 6
+      "wave": 6,
+      "rounds": [
+        {
+          "at": "2026-12-25T11:01:01+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 31: shared evidence lacks matrix fields; picked files stay in the app on iOS"
+        }
+      ]
     },
     {
       "id": "host-app-wow",

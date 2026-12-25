@@ -39,6 +39,13 @@ Two conventions, both consequences of how this repository treats evidence
 - **`conditions()` on both ports, `getConditions()` in JavaScript**: the network as the upload policy sees it, and
   the space the system would make room for. A job in JavaScript also carries its `metadata` and its `endpoint`.
 
+#### Changed
+
+- **iOS: `pause`, `resume`, `cancel`, `retry`, `allowMobileData` and `remove` throw** when the registry cannot be read
+  or written, as they did on Android. Before, a host with a full disk was told "paused" while the upload ran on.
+- **JavaScript has no `ready` event.** It could come before anyone listened, and `ready()` says the same. A job there
+  also has its `sourceKind` and `serverOffset`, and `getJobs()` is the newest first on both platforms.
+
 #### Fixed
 
 - **A retry keeps the copy it makes.** The end of the attempt before it, or the cleanup at launch, could delete the

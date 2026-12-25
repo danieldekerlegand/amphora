@@ -33,10 +33,17 @@ export type ErrorClass =
   | 'TRANSIENT' | 'AUTH' | 'PROTOCOL' | 'FATAL'
   | 'LOCAL' | 'SOURCE_GONE' | 'PROTOCOL_VERSION';
 
+/** `STAGED_COPY` once a source that cannot be read from the middle has been copied, which takes its size in disk. */
+export type SourceKind =
+  | 'FILE' | 'STAGED_COPY'
+  | 'CONTENT_URI'                        // Android
+  | 'PHOTOS_ASSET' | 'SECURITY_SCOPED';  // iOS
+
 export interface UploadJob {
   id: string;
   groupId: string | null;
   sourceUri: string;
+  sourceKind: SourceKind;
   sizeBytes: number;
   contentType: string;
   endpoint: string;
@@ -48,6 +55,8 @@ export interface UploadJob {
   errorDetail: string | null;
   /** Display hint. The server's offset is the authority; this trails it. */
   bytesTransferred: number;
+  /** What the server last said it has. */
+  serverOffset: number;
   attemptCount: number;
   nextAttemptAt: number | null;
   createdAt: number;
@@ -92,7 +101,6 @@ export interface ReadyReport {
 }
 
 export type AmphoraEvent =
-  | { type: 'ready'; report: ReadyReport }
   | { type: 'stateChanged'; job: UploadJob }
   | { type: 'progress'; id: string; bytesTransferred: number; sizeBytes: number }
   | { type: 'completed'; job: UploadJob }

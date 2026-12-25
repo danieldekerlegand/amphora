@@ -141,7 +141,7 @@ struct UploadPathTests {
             job.stagedPath = staged.path
         }
 
-        await engine.cancel(id: id)
+        try! await engine.cancel(id: id)
 
         precondition(!FileManager.default.fileExists(atPath: staged.path))
         let canceled = try await store.get(id: id)

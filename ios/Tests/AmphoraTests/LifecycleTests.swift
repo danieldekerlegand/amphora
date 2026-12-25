@@ -47,6 +47,7 @@ extension UploadPathTests {
         ("so is one that was being made just then", mobileDataAllowedAsTheTaskIsMade),
         ("a remote taken over while its DELETE waits for a token is left", remoteTakenOverIsLeft),
         ("a registry that cannot be read or written deletes no remote", failedWriteDeletesNothing),
+        ("a command that cannot be stored throws", commandThatCannotBeStoredThrows),
         ("a completed upload outlives its row", completedUploadOutlivesItsRow),
         ("no task runs on without its job", noTaskRunsOnWithoutItsJob),
         ("a gate that opens as the job is blocked is noticed", gateThatOpensAtOnceIsNoticed),
@@ -123,13 +124,13 @@ extension UploadPathTests {
         wire.server.stallNextBody(after: 100_000)
         let id = try await wire.engine.enqueue(wire.request)
         try await wire.untilHeld(1)
-        await wire.engine.pause(id: id)
+        try! await wire.engine.pause(id: id)
         #if canImport(Darwin)
         let kept = try await wire.store.takeResumeData(id: id)
         precondition(kept != nil, "the pause left nothing to resume with")
         try await wire.store.storeResumeData(id: id, data: kept!)
         #endif
-        await wire.engine.resume(id: id)
+        try! await wire.engine.resume(id: id)
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
         onlyOneCreation(wire)
@@ -148,8 +149,8 @@ extension UploadPathTests {
         try await wire.untilHeld(1)
         async let pause: Void = wire.engine.pause(id: id)
         while try await wire.store.get(id: id)?.state != .paused { await Task.yield() }
-        await wire.engine.resume(id: id)
-        await pause
+        try! await wire.engine.resume(id: id)
+        try await pause
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
         onlyOneCreation(wire)
@@ -167,9 +168,9 @@ extension UploadPathTests {
             wire.server.stallNextBody(after: sent)
             let id = try await wire.engine.enqueue(wire.request)
             try await wire.untilHeld(1)
-            await wire.engine.pause(id: id)
+            try! await wire.engine.pause(id: id)
             try await wire.store.update(id: id) { $0.uploadUrl = nil }
-            await wire.engine.resume(id: id)
+            try! await wire.engine.resume(id: id)
             let done = try await wire.wait(for: id) { $0.isTerminal || $0.state == .retryWait }
             precondition(done.state == .completed && wire.server.bytes == wire.content, "\(done.state) \(done.errorDetail ?? "") \(wire.server.requests)")
             precondition(done.uploadUrl == wire.server.endpoint + "one", "\(done.uploadUrl ?? "no URL")")
@@ -180,7 +181,7 @@ extension UploadPathTests {
         let f = try Fixture()
         let job = try await f.insert(.paused, uploadUrl: nil)
         try await f.store.storeResumeData(id: job, data: Data("blob".utf8))
-        await f.engine.resume(id: job)
+        try! await f.engine.resume(id: job)
         try await f.expect(job, .creating, calls: ["continue:blob"])
         // And if that upload is gone after all, the next attempt makes another.
         f.engine.send(jobId: job, task: 1, event: .gone)
@@ -190,11 +191,11 @@ extension UploadPathTests {
 
         // It continues one file. A copy made since is another.
         let p = try Fixture()
-        await p.photos.before.set { await p.engine.pause(id: try! await p.store.all()[0].id) }
+        await p.photos.before.set { try! await p.engine.pause(id: try! await p.store.all()[0].id) }
         let photo = try await p.engine.enqueue(p.request("ph://asset"))
         await p.photos.before.set {}
         try await p.store.storeResumeData(id: photo, data: Data("blob".utf8))
-        await p.engine.resume(id: photo)
+        try! await p.engine.resume(id: photo)
         try await p.expect(photo, .uploading, calls: ["export", "export", "create", "head", "append:0"])
         await p.storage.release(jobId: photo)
     }
@@ -237,7 +238,7 @@ extension UploadPathTests {
         let wire = try Wire()
         wire.server.preload(wire.content.prefix(100_000), of: wire.content.count)
         let id = try await wire.insert(.paused)
-        await wire.engine.resume(id: id)
+        try! await wire.engine.resume(id: id)
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed, "\(job.state) \(job.errorDetail ?? "") \(wire.server.requests)")
         precondition(wire.server.bytes == wire.content, "the server holds other bytes: \(wire.server.requests)")
@@ -259,7 +260,7 @@ extension UploadPathTests {
             if created { wire.server.preload(wire.content.prefix(100_000), of: wire.content.count) }
             let id = try await wire.insert(.paused, uploadUrl: created ? "one" : nil)
             try await wire.store.update(id: id) { $0.taskIdentifier = 999 }
-            await wire.engine.resume(id: id)
+            try! await wire.engine.resume(id: id)
             let job = try await wire.wait(for: id) { $0.isTerminal }
             precondition(job.state == .completed && job.attemptCount == 0, "\(job.state) \(wire.server.requests)")
         }
@@ -281,7 +282,7 @@ extension UploadPathTests {
         let f = try Fixture()
         await f.transport.refuseDeletes(true)
         let id = try await f.insert(.failed, uploadUrl: "https://example.test/uploads/0")
-        await f.engine.retry(id: id)
+        try! await f.engine.retry(id: id)
         try await f.wait(for: id, .uploading)
         try await f.store.update(id: id) { $0.taskIdentifier = 2 }
         f.engine.send(jobId: id, task: 1, event: .remoteCreated(uploadUrl: "https://example.test/uploads/old", expiresAt: nil))
@@ -291,7 +292,7 @@ extension UploadPathTests {
         precondition(strays == both, "\(strays)")
 
         await f.transport.refuseDeletes(false)
-        await f.engine.pause(id: id)
+        try! await f.engine.pause(id: id)
         _ = await f.reconcile()
         _ = await f.reconcile()
         let left = try await f.store.strayRemotes(), deletes = await f.transport.log.calls.filter { $0 == "terminate" }.count
@@ -303,10 +304,10 @@ extension UploadPathTests {
         let f = try Fixture()
         await f.transport.refuseDeletes(true)
         let id = try await f.insert(.failed)
-        await f.engine.retry(id: id)
+        try! await f.engine.retry(id: id)
         try await f.wait(for: id, .uploading)
         await f.transport.refuseDeletes(false)
-        await f.engine.pause(id: id)
+        try! await f.engine.pause(id: id)
         _ = await f.reconcile()
         let url = try await f.job(id).uploadUrl, calls = await f.transport.log.calls
         precondition(url == "https://example.test/uploads/1" && calls.filter { $0 == "terminate" }.count == 1, "\(calls)")
@@ -325,7 +326,7 @@ extension UploadPathTests {
         let g = try Fixture()
         _ = try await g.insert(.failed)
         let paused = try await g.insert(.paused)
-        await g.engine.cancel(id: paused)
+        try! await g.engine.cancel(id: paused)
         try await g.expect(paused, .canceled, calls: ["terminate"])
     }
 
@@ -420,7 +421,7 @@ extension UploadPathTests {
         let first = try await f.store.takeResumeData(id: id), second = try await f.store.takeResumeData(id: id)
         precondition(first == blob && second == nil, "used once")
         try await f.store.storeResumeData(id: id, data: blob)
-        await f.engine.cancel(id: id)
+        try! await f.engine.cancel(id: id)
         let afterwards = try await f.store.takeResumeData(id: id)
         // The stopped task may report only now.
         try await f.store.storeResumeData(id: id, data: blob)
@@ -484,7 +485,7 @@ extension UploadPathTests {
         _ = try await paused.wait(for: other) { $0.state == .retryWait }
         paused.server.holdsPatches = true
         try await paused.untilHeld(1)
-        await paused.engine.pause(id: other)
+        try! await paused.engine.pause(id: other)
         // The server can have the request before the run that sent it has returned, and then that run cleans up.
         for _ in 0..<500 where await paused.engine.isStarting(id: other) { try await Task.sleep(nanoseconds: 10_000_000) }
         let left = try await paused.storage.stagedFiles().filter { $0.lastPathComponent.hasPrefix(other) }
@@ -496,7 +497,7 @@ extension UploadPathTests {
         let hook = Hook()
         let wire = try Wire(beforeTransfer: hook)
         wire.server.holdsPatches = true
-        await hook.set { await wire.engine.pause(id: try! await wire.store.all()[0].id) }
+        await hook.set { try! await wire.engine.pause(id: try! await wire.store.all()[0].id) }
         let id = try await wire.engine.enqueue(wire.request)
         let live = await wire.session.isTransferring(jobId: id)
         wire.server.holdsPatches = false
@@ -515,8 +516,8 @@ extension UploadPathTests {
             let remainder = try await wire.storage.stagingDirectory().appendingPathComponent("\(id).remainder")
             await hook.set {
                 try! Data("cut by this run".utf8).write(to: remainder)
-                if cancels { return await wire.engine.cancel(id: id) }
-                await wire.engine.pause(id: id)
+                if cancels { return try! await wire.engine.cancel(id: id) }
+                try! await wire.engine.pause(id: id)
                 precondition(FileManager.default.fileExists(atPath: remainder.path), "deleted under the run that made it")
             }
             _ = try await wire.wait(for: id) { $0.state == (cancels ? .canceled : .paused) }
@@ -533,8 +534,8 @@ extension UploadPathTests {
         let id = try await wire.engine.enqueue(wire.request)
         try await wire.untilHeld(1)
         // The row says PAUSED and the old task is still alive when the resume comes.
-        wire.watched.afterTransition = { wire.watched.afterTransition = nil; await wire.engine.resume(id: id) }
-        await wire.engine.pause(id: id)
+        wire.watched.afterTransition = { wire.watched.afterTransition = nil; try! await wire.engine.resume(id: id) }
+        try! await wire.engine.pause(id: id)
         wire.server.holdsPatches = false
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
@@ -545,8 +546,8 @@ extension UploadPathTests {
         let id = try await f.insert(.uploading)
         await f.engine.dispatch(jobId: id, event: .transportError(.transient, detail: nil))
         let first = try await f.job(id).nextAttemptAt!
-        await f.engine.pause(id: id)
-        await f.engine.resume(id: id)
+        try! await f.engine.pause(id: id)
+        try! await f.engine.resume(id: id)
         await f.engine.dispatch(jobId: id, event: .transportError(.transient, detail: nil))
         let second = try await f.job(id).nextAttemptAt!
         precondition(second.timeIntervalSince(first) > 1, "the backoffs must differ: \(first), \(second)")
@@ -590,8 +591,8 @@ extension UploadPathTests {
         try await f.expect(id, .uploading, calls: ["create", "head", "append:0"])
 
         try Data(count: f.content.count + 1).write(to: f.source)
-        await f.engine.pause(id: id)
-        await f.engine.resume(id: id)
+        try! await f.engine.pause(id: id)
+        try! await f.engine.resume(id: id)
         let job = try await f.job(id)
         precondition(job.state == .failed && job.errorClass == .sourceGone, "\(job.state)")
     }
@@ -606,7 +607,7 @@ extension UploadPathTests {
 
     private static func cancelDuringCreate() async throws {
         let f = try Fixture()
-        await f.transport.onCreate { await f.engine.cancel(id: await f.onlyJob()) }
+        await f.transport.onCreate { try! await f.engine.cancel(id: await f.onlyJob()) }
         let id = try await f.engine.enqueue(f.request())
         try await f.expect(id, .canceled, calls: ["create", "terminate"])
         let job = try await f.job(id)
@@ -615,23 +616,23 @@ extension UploadPathTests {
 
     private static func pauseDuringCreate() async throws {
         let f = try Fixture()
-        await f.transport.onCreate { await f.engine.pause(id: await f.onlyJob()) }
+        await f.transport.onCreate { try! await f.engine.pause(id: await f.onlyJob()) }
         let id = try await f.engine.enqueue(f.request())
         try await f.expect(id, .paused, calls: ["create"])
-        await f.engine.resume(id: id)
+        try! await f.engine.resume(id: id)
         try await f.expect(id, .uploading, calls: ["create", "head", "append:0"])
     }
 
     private static func pauseDuringCopy() async throws {
         let f = try Fixture()
-        await f.photos.hook.set { await f.engine.pause(id: await f.onlyJob()) }
+        await f.photos.hook.set { try! await f.engine.pause(id: await f.onlyJob()) }
         let id = try await f.engine.enqueue(f.request("ph://asset"))
         try await f.expect(id, .paused, calls: ["export"])
         let part = try await f.storage.stagingDirectory().appendingPathComponent("\(id).part")
         precondition(!FileManager.default.fileExists(atPath: part.path), "a copy nobody recorded was left behind")
 
         await f.photos.hook.set {}
-        await f.engine.resume(id: id)
+        try! await f.engine.resume(id: id)
         try await f.expect(id, .uploading, calls: ["export", "export", "create", "head", "append:0"])
         await f.storage.release(jobId: id)
     }
@@ -652,7 +653,7 @@ extension UploadPathTests {
         // The same for a cancel: a canceled DELETE would leave the remote behind.
         let canceler = Task {
             while !Task.isCancelled { await Task.yield() }
-            await f.engine.cancel(id: id)
+            try! await f.engine.cancel(id: id)
         }
         canceler.cancel()
         await canceler.value
@@ -666,9 +667,9 @@ extension UploadPathTests {
         await f.transport.onHead {
             await f.transport.onHead {}
             let id = await f.onlyJob()
-            await f.engine.pause(id: id)
+            try! await f.engine.pause(id: id)
             // Not awaited here: it waits for the run this hook is holding up.
-            Task { await f.engine.resume(id: id) }
+            Task { try! await f.engine.resume(id: id) }
             while (try? await f.job(id).state) != .uploading { await Task.yield() }
             // Long enough for a second run that does not wait its turn to reach the server.
             try? await Task.sleep(nanoseconds: 100_000_000)
@@ -683,7 +684,7 @@ extension UploadPathTests {
     private static func retryRuns() async throws {
         let f = try Fixture()
         let id = try await f.insert(.failed, uploadUrl: nil)
-        await f.engine.retry(id: id)
+        try! await f.engine.retry(id: id)
         try await f.expect(id, .uploading, calls: ["create", "head", "append:0"])
     }
 
@@ -706,7 +707,7 @@ extension UploadPathTests {
         request.fingerprint = "etag-from-the-host"
         let id = try await f.engine.enqueue(request)
         await f.engine.dispatch(jobId: id, event: .transportError(.fatal, detail: nil))
-        await f.engine.retry(id: id)
+        try! await f.engine.retry(id: id)
         let job = try await f.job(id)
         precondition(job.state == .uploading, "\(job.state) \(job.errorDetail ?? "")")
         await f.storage.release(jobId: id)
@@ -714,7 +715,7 @@ extension UploadPathTests {
 
     private static func cancelBeforeExportWrites() async throws {
         let f = try Fixture()
-        await f.photos.before.set { await f.engine.cancel(id: await f.onlyJob()) }
+        await f.photos.before.set { try! await f.engine.cancel(id: await f.onlyJob()) }
         let id = try await f.engine.enqueue(f.request("ph://asset"))
         try await f.expect(id, .canceled, calls: ["export"])
         let left = try await f.staged(id)
@@ -723,7 +724,7 @@ extension UploadPathTests {
 
     private static func pauseDuringHead() async throws {
         let f = try Fixture()
-        await f.transport.onHead { await f.engine.pause(id: await f.onlyJob()) }
+        await f.transport.onHead { try! await f.engine.pause(id: await f.onlyJob()) }
         let id = try await f.engine.enqueue(f.request())
         try await f.expect(id, .paused, calls: ["create", "head"])
     }
@@ -733,8 +734,8 @@ extension UploadPathTests {
         wire.server.holdsPatches = true
         let id = try await wire.engine.enqueue(wire.request)
         try await wire.untilHeld(1)
-        await wire.engine.pause(id: id)
-        await wire.engine.resume(id: id)
+        try! await wire.engine.pause(id: id)
+        try! await wire.engine.resume(id: id)
         try await wire.untilHeld(2)
         // The stopped task may report back only now, when the row says UPLOADING again.
         let stopped = URLSession.shared.dataTask(with: URL(string: wire.server.endpoint)!)
@@ -844,7 +845,7 @@ extension UploadPathTests {
 
     private static func photoEstimateMayChange() async throws {
         let f = try Fixture(photoEstimate: 0)
-        await f.photos.hook.set { await f.engine.pause(id: await f.onlyJob()) }
+        await f.photos.hook.set { try! await f.engine.pause(id: await f.onlyJob()) }
         let id = try await f.engine.enqueue(f.request("ph://asset"))
         try await f.store.update(id: id) { $0.state = .preparing }
         await f.photos.hook.set {}
@@ -876,7 +877,7 @@ extension UploadPathTests {
         let id = try await f.engine.enqueue(request)
         let blocked = try await f.job(id)
         precondition(blocked.blockReason == .networkDisallowed, "\(blocked.state)")
-        await f.engine.allowMobileData(id: id)
+        try! await f.engine.allowMobileData(id: id)
         let job = try await f.job(id)
         precondition(job.state == .uploading, "\(job.state)")
     }
@@ -893,7 +894,7 @@ extension UploadPathTests {
             let id = try await wire.engine.enqueue(request)
             try await wire.untilHeld(1)
             if allowedFirst {
-                await wire.engine.allowMobileData(id: id)
+                try! await wire.engine.allowMobileData(id: id)
                 try await Task.sleep(nanoseconds: 100_000_000)
                 precondition(wire.server.heldPatches == 1, "disturbed while there was Wi-Fi")
                 await network.changed(to: .expensive)
@@ -901,7 +902,7 @@ extension UploadPathTests {
                 await network.changed(to: .expensive)
                 // Or that change would be what replaces it.
                 try await Task.sleep(nanoseconds: 300_000_000)
-                await wire.engine.allowMobileData(id: id)
+                try! await wire.engine.allowMobileData(id: id)
             }
             try await wire.untilHeld(2)
             let held = await wire.session.isHeldToWiFi(jobId: id)
@@ -922,10 +923,10 @@ extension UploadPathTests {
             await making.set {}
             await network.changed(to: .expensive)
             try? await Task.sleep(nanoseconds: 300_000_000)
-            await wire.engine.allowMobileData(id: id)
+            try! await wire.engine.allowMobileData(id: id)
         }
         wire.server.holdsPatches = true
-        await wire.engine.resume(id: id)
+        try! await wire.engine.resume(id: id)
         for _ in 0..<200 where await !wire.session.isTransferring(jobId: id) { try await Task.sleep(nanoseconds: 5_000_000) }
         let runs = await wire.session.isTransferring(jobId: id), held = await wire.session.isHeldToWiFi(jobId: id)
         wire.server.holdsPatches = false
@@ -938,11 +939,36 @@ extension UploadPathTests {
         let wire = try Wire(beforeToken: fetching)
         let id = try await wire.insert(.paused)
         await fetching.set { await fetching.set {}; _ = try! await wire.insert(.completed) }
-        await wire.engine.cancel(id: id)
+        try! await wire.engine.cancel(id: id)
         let rows = try await wire.store.all(), job = try await wire.store.get(id: id)
         precondition(rows.count == 2, "nobody asked for a token")
         precondition(!wire.server.requests.contains { $0.hasPrefix("DELETE") }, "\(wire.server.requests)")
         precondition(job?.remoteTerminated == true)
+    }
+
+    /// A host that was told "paused" would let the upload use its user's data plan.
+    private static func commandThatCannotBeStoredThrows() async throws {
+        let f = try Fixture()
+        let store = WatchedStore(f.store)
+        let engine = UploadPathTests.makeEngine(
+            store: store, transport: f.transport, storage: f.storage, photos: f.photos, network: NetworkGovernor(initialStatus: .unrestricted))
+        let id = try await f.insert(.canceled)
+        let commands: [(String, () async throws -> Void)] = [
+            ("pause", { try await engine.pause(id: id) }), ("resume", { try await engine.resume(id: id) }),
+            ("cancel", { try await engine.cancel(id: id) }), ("retry", { try await engine.retry(id: id) }),
+            ("allowMobileData", { try await engine.allowMobileData(id: id) }), ("remove", { try await engine.remove(id: id) }),
+        ]
+        for (name, command) in commands {
+            store.refusesTransitions = true
+            var refused = false
+            do { try await command() } catch { refused = true }
+            precondition(refused, "\(name) said nothing of a full disk")
+            store.refusesTransitions = false
+            try await command()
+        }
+        // A job that is not there is nothing to do, as on Android.
+        try await engine.allowMobileData(id: id)
+        try await engine.pause(id: id)
     }
 
     /// As when the disk is full. The job is still there, and so must its remote be.
@@ -970,9 +996,9 @@ extension UploadPathTests {
             let f = try Fixture()
             let paused = try await f.insert(.paused), completed = try await f.insert(.completed)
             try await f.store.update(id: completed) { $0.completedAt = Date(timeIntervalSince1970: 1) }
-            if pruned { try await f.store.pruneCompleted(before: Date()) } else { await f.engine.remove(id: completed) }
-            await f.engine.cancel(id: paused)
-            await f.engine.remove(id: paused)
+            if pruned { try await f.store.pruneCompleted(before: Date()) } else { try! await f.engine.remove(id: completed) }
+            try! await f.engine.cancel(id: paused)
+            try! await f.engine.remove(id: paused)
             f.engine.send(jobId: completed, task: 7, event: .remoteCreated(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
             let heard = Emitted()
             f.engine.afterReports { heard.add("all") }
@@ -987,9 +1013,9 @@ extension UploadPathTests {
         let gone = Hook()
         let wire = try Wire(beforeTransfer: gone)
         let id = try await wire.insert(.paused)
-        await gone.set { await wire.engine.cancel(id: id); await wire.engine.remove(id: id) }
+        await gone.set { try! await wire.engine.cancel(id: id); try! await wire.engine.remove(id: id) }
         wire.server.holdsPatches = true
-        await wire.engine.resume(id: id)
+        try! await wire.engine.resume(id: id)
         let runsOn = await wire.session.isTransferring(jobId: id)
         precondition(!runsOn, "it sends a file nobody can stop")
 
@@ -1052,16 +1078,16 @@ extension UploadPathTests {
         // Some servers name an upload after its file, so an earlier job can have had the URL of a later one.
         let canceled = try await f.insert(.canceled), completed = try await f.insert(.completed)
         let moving = try await f.insert(.uploading), failed = try await f.insert(.failed, uploadUrl: "https://example.test/uploads/2")
-        await f.engine.remove(id: moving)
+        try! await f.engine.remove(id: moving)
         await f.engine.dispatch(jobId: moving, event: .cancel)
         try await f.store.update(id: moving) { $0.uploadUrl = nil }
-        await f.engine.remove(id: completed)
-        await f.engine.remove(id: canceled)
+        try! await f.engine.remove(id: completed)
+        try! await f.engine.remove(id: canceled)
         var deletes = await f.transport.log.calls.filter { $0 == "terminate" }.count
         precondition(deletes == 0, "the completed upload was deleted")
 
         await f.transport.refuseDeletes(true)
-        await f.engine.remove(id: failed)
+        try! await f.engine.remove(id: failed)
         let left = try await f.store.all().map(\.id), strays = try await f.store.strayRemotes()
         precondition(left == [moving], "\(left.count) left, and only one was not over")
         precondition(strays == ["https://example.test/uploads/2"], "\(strays)")
@@ -1174,7 +1200,7 @@ extension UploadPathTests {
     private static func halfMadeCopyIsReplaced() async throws {
         // Room for the copy and one byte: not for the copy beside half of itself.
         let f = try Fixture(spare: 11)
-        await f.photos.hook.set { await f.engine.pause(id: await f.onlyJob()) }
+        await f.photos.hook.set { try! await f.engine.pause(id: await f.onlyJob()) }
         let id = try await f.engine.enqueue(f.request("ph://asset"))
         let half = try await f.storage.stagingDirectory().appendingPathComponent("\(id).part")
         try Data("01234".utf8).write(to: half)
@@ -1193,7 +1219,7 @@ extension UploadPathTests {
         try await wire.untilHeld(1)
         try await wire.store.update(id: id) { $0.state = .paused }
         let store = WatchedStore(wire.store)
-        store.afterGet = { _ in store.afterGet = nil; await wire.engine.resume(id: id) }
+        store.afterGet = { _ in store.afterGet = nil; try! await wire.engine.resume(id: id) }
         _ = await wire.reconciler(over: store).reconcile()
         wire.server.holdsPatches = false
         let job = try await wire.wait(for: id) { $0.isTerminal }
@@ -1207,7 +1233,7 @@ extension UploadPathTests {
             await f.transport.onHead {}
             _ = await f.reconcile()
         }
-        await f.engine.resume(id: id)
+        try! await f.engine.resume(id: id)
         try await f.expect(id, .uploading, calls: ["head", "append:0"])
     }
 
@@ -1229,14 +1255,14 @@ extension UploadPathTests {
             store.afterGet = nil
             // While the first job is looked at, the user pauses and resumes the other.
             let other = id == first ? second : first
-            await wire.engine.pause(id: other)
-            await wire.engine.resume(id: other)
+            try! await wire.engine.pause(id: other)
+            try! await wire.engine.resume(id: other)
             restarted.add(other)
         }
         let before = wire.server.requests.filter { $0.hasPrefix("HEAD") }.count
         _ = await wire.reconciler(over: store).reconcile()
         let heads = wire.server.requests.filter { $0.hasPrefix("HEAD") }.count - before
-        for id in [first, second] { await wire.engine.cancel(id: id) }
+        for id in [first, second] { try! await wire.engine.cancel(id: id) }
         wire.server.holdsPatches = false
         precondition(restarted.progress.count == 1)
         precondition(heads == 3, "one for the resumed job, two for the recovered one, not \(heads)")
@@ -1276,7 +1302,7 @@ extension UploadPathTests {
         let id = try await f.insert(.uploading)
         let store = WatchedStore(f.store)
         // Recovery's only read of a single job is its re-read; the pause follows on its heels.
-        store.afterGet = { _ in store.afterGet = nil; await f.engine.pause(id: id) }
+        store.afterGet = { _ in store.afterGet = nil; try! await f.engine.pause(id: id) }
         _ = await f.reconcile(store: store)
         try await f.expect(id, .paused, calls: [])
     }
@@ -1376,13 +1402,13 @@ extension UploadPathTests {
                 // It has read that the job failed. The retry has all the time it needs before the deletion.
                 store.afterGet = { _ in
                     store.afterGet = nil
-                    Task { await engine.retry(id: id) }
+                    Task { try! await engine.retry(id: id) }
                     try? await Task.sleep(nanoseconds: 300_000_000)
                 }
                 await engine.releaseIfOver(id)
             } else {
                 // The failure is recorded, and its effects come after a whole retry.
-                store.afterTransition = { store.afterTransition = nil; await engine.retry(id: id) }
+                store.afterTransition = { store.afterTransition = nil; try! await engine.retry(id: id) }
                 await engine.dispatch(jobId: id, event: .sourceMissing)
             }
             try await f.wait(for: id, .uploading)
@@ -1406,7 +1432,7 @@ extension UploadPathTests {
                 store.afterTransition = nil
                 store.afterGet = { _ in
                     store.afterGet = nil
-                    Task { await engine.retry(id: id) }
+                    Task { try! await engine.retry(id: id) }
                     try? await Task.sleep(nanoseconds: 300_000_000)
                 }
             }
@@ -1500,7 +1526,7 @@ extension UploadPathTests {
         // The user resumes the second job while the first is being asked about.
         await f.transport.onHead {
             await f.transport.onHead {}
-            await f.engine.resume(id: paused)
+            try! await f.engine.resume(id: paused)
         }
         _ = await f.reconcile()
         let appended = await f.transport.appended
@@ -1809,14 +1835,20 @@ private final class WatchedStore: UploadStore, @unchecked Sendable {
     func addStray(_ uploadUrl: String) async throws { try await real.addStray(uploadUrl) }
     func forgetStray(_ uploadUrl: String) async throws { try await real.forgetStray(uploadUrl) }
     func insert(_ job: UploadJob) async throws { try await real.insert(job) }
-    func update(id: String, _ mutate: @Sendable (inout UploadJob) -> Void) async throws { try await real.update(id: id, mutate) }
+    func update(id: String, _ mutate: @Sendable (inout UploadJob) -> Void) async throws {
+        if refusesTransitions { throw CocoaError(.fileWriteOutOfSpace) }
+        try await real.update(id: id, mutate)
+    }
     func transition(id: String, _ reduce: @Sendable (UploadJob) -> Transition) async throws -> Transition? {
         if refusesTransitions { throw CocoaError(.fileWriteOutOfSpace) }
         let transition = try await real.transition(id: id, reduce)
         await afterTransition?()
         return transition
     }
-    func remove(id: String) async throws -> UploadJob? { try await real.remove(id: id) }
+    func remove(id: String) async throws -> UploadJob? {
+        if refusesTransitions { throw CocoaError(.fileWriteOutOfSpace) }
+        return try await real.remove(id: id)
+    }
     func tryAcquireLease(id: String, token: String, expiresAt: Date, now: Date) async throws -> Bool {
         try await real.tryAcquireLease(id: id, token: token, expiresAt: expiresAt, now: now)
     }

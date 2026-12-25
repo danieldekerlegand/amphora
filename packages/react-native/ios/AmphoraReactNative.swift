@@ -26,7 +26,6 @@ public final class AmphoraReactNative: NSObject {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let store = try SQLiteUploadStore(url: directory.appendingPathComponent("amphora.sqlite"))
             await AmphoraUploader.shared.configure(store: store, emitter: relay, tokenProvider: tokenProvider)
-            relay.send(["type": "ready", "report": js(await AmphoraUploader.shared.ready())])
         }
     }
 
@@ -56,27 +55,27 @@ public final class AmphoraReactNative: NSObject {
     }
 
     @objc public static func pause(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { await $0.pause(id: id); return nil }
+        answer(resolve, reject) { try await $0.pause(id: id); return nil }
     }
 
     @objc public static func resume(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { await $0.resume(id: id); return nil }
+        answer(resolve, reject) { try await $0.resume(id: id); return nil }
     }
 
     @objc public static func cancel(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { await $0.cancel(id: id); return nil }
+        answer(resolve, reject) { try await $0.cancel(id: id); return nil }
     }
 
     @objc public static func retry(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { await $0.retry(id: id); return nil }
+        answer(resolve, reject) { try await $0.retry(id: id); return nil }
     }
 
     @objc public static func allowMobileData(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { await $0.allowMobileData(id: id); return nil }
+        answer(resolve, reject) { try await $0.allowMobileData(id: id); return nil }
     }
 
     @objc public static func remove(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { await $0.remove(id: id); return nil }
+        answer(resolve, reject) { try await $0.remove(id: id); return nil }
     }
 
     @objc public static func job(_ id: String, resolve: @escaping Resolve, reject: @escaping Reject) {
@@ -114,8 +113,8 @@ public final class AmphoraReactNative: NSObject {
             do {
                 resolve.value(try await run(uploader()))
             } catch {
-                let code = error is InvalidRequest ? "E_REQUEST" : "E_AMPHORA"
-                reject.value(code, (error as? InvalidRequest)?.message ?? "\(error)", error)
+                let code = error is InvalidRequest || error is InvalidMetadataKey ? "E_REQUEST" : "E_AMPHORA"
+                reject.value(code, (error as? LocalizedError)?.errorDescription ?? "\(error)", error)
             }
         }
     }
@@ -145,15 +144,32 @@ private final class Once: @unchecked Sendable {
 /// The one start of Amphora in this process, and everyone waiting for it.
 private final class Launch: @unchecked Sendable {
     private let lock = NSLock()
+    private var work: (@Sendable () async throws -> Void)?
     private var task: Task<Void, Error>?
 
-    var hasBegun: Bool { lock.withLock { task != nil } }
+    var hasBegun: Bool { lock.withLock { work != nil } }
 
     func begin(_ work: @escaping @Sendable () async throws -> Void) {
-        lock.withLock { if task == nil { task = Task(operation: work) } }
+        lock.withLock {
+            guard self.work == nil else { return }
+            self.work = work
+            task = Task(operation: work)
+        }
     }
 
-    func finished() async throws { try await lock.withLock { task }?.value }
+    /// Whoever asks after a failure has it tried again: a disk may have been full.
+    func finished() async throws {
+        let current: Task<Void, Error>? = lock.withLock {
+            if task == nil, let work { task = Task(operation: work) }
+            return task
+        }
+        do {
+            try await current?.value
+        } catch {
+            lock.withLock { if task == current { task = nil } }
+            throw error
+        }
+    }
 }
 
 /// Amphora is configured before React Native exists, and outlives it.
@@ -191,7 +207,10 @@ private final class EventRelay: EventEmitter, @unchecked Sendable {
 
 // MARK: - The shapes in src/types.ts
 
-private struct InvalidRequest: Error { let message: String }
+private struct InvalidRequest: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
 
 /// `retryWait` here is `RETRY_WAIT` in JavaScript, as it is in Kotlin. `npm run check:types` knows this rule.
 private func wireName(_ name: String) -> String {
@@ -208,6 +227,7 @@ private func js(_ job: UploadJob) -> [String: Any] {
         "id": job.id,
         "groupId": job.groupId ?? NSNull(),
         "sourceUri": job.sourceUri,
+        "sourceKind": wireName(job.sourceKind.rawValue),
         "sizeBytes": job.sizeBytes,
         "contentType": job.contentType,
         "endpoint": job.endpoint,
@@ -217,6 +237,7 @@ private func js(_ job: UploadJob) -> [String: Any] {
         "errorClass": job.errorClass.map { wireName($0.rawValue) } ?? NSNull(),
         "errorDetail": job.errorDetail ?? NSNull(),
         "bytesTransferred": job.bytesTransferred,
+        "serverOffset": job.serverOffset,
         "attemptCount": job.attemptCount,
         "nextAttemptAt": milliseconds(job.nextAttemptAt),
         "createdAt": milliseconds(job.createdAt),

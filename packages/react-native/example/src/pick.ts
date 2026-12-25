@@ -1,5 +1,6 @@
-import { Platform } from 'react-native';
-import { errorCodes, isErrorWithCode, keepLocalCopy, pick } from '@react-native-documents/picker';
+import { NativeModules, Platform } from 'react-native';
+import { errorCodes, isErrorWithCode, keepLocalCopy, pick, releaseLongTermAccess } from '@react-native-documents/picker';
+import { getJobs } from '@amphora/react-native';
 
 export interface Picked { uri: string; name: string; contentType: string; size: number | null }
 
@@ -19,5 +20,16 @@ export async function pickFile(): Promise<Picked | null> {
   } catch (error) {
     if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
     throw error;
+  }
+}
+
+/** Ends what `pickFile` began, once no upload needs the file: the loan on Android, and the app's own copy on iOS. */
+export async function giveBack(uri: string): Promise<void> {
+  try {
+    if ((await getJobs()).some((job) => job.sourceUri === uri)) return;
+    if (Platform.OS === 'ios') await NativeModules.KeptFiles.remove(uri);
+    else if (uri.startsWith('content:')) await releaseLongTermAccess([uri]);
+  } catch (error) {
+    console.warn(error); // The upload is over either way.
   }
 }

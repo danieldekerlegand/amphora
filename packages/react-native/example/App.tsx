@@ -4,7 +4,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useDemo } from './src/demo';
 import { runE2e, type E2eProps } from './src/e2e';
 import type { UploadJob } from '@amphora/react-native';
-import { pickFile, type Picked } from './src/pick';
+import { DeviceContext, type Device } from './src/device';
+import { giveBack, pickFile, type Picked } from './src/pick';
 import { Details } from './src/screens/Details';
 import { NewUpload } from './src/screens/NewUpload';
 import { Queue } from './src/screens/Queue';
@@ -12,18 +13,18 @@ import { nameOf, tell } from './src/ui/words';
 import { useUploads, type Uploads } from './src/useUploads';
 
 /** `demo` names a screen to show with made-up uploads: queue, long, loading, empty, new, or one of `shown`. */
-type Props = Partial<E2eProps> & { demo?: string };
+type Props = Partial<E2eProps> & { demo?: string; device?: Device };
 
 // What a tusd on the developer's own machine is called from an emulator, and from a simulator.
 const localServer = `http://${Platform.OS === 'android' ? '10.0.2.2' : 'localhost'}:8080/files/`;
 
 const shown: Record<string, string> = { details: '0', waiting: '2', failed: '4', done: '5' };
 
-export default function App({ source, endpoint, demo }: Props) {
+export default function App({ source, endpoint, demo, device }: Props) {
   useEffect(() => {
     if (source && endpoint) runE2e({ source, endpoint });
   }, [source, endpoint]);
-  return demo ? <Demo screen={demo} /> : <Live />;
+  return <DeviceContext.Provider value={device}>{demo ? <Demo screen={demo} /> : <Live />}</DeviceContext.Provider>;
 }
 
 function Live() {
@@ -53,7 +54,7 @@ function Screens({ uploads, open, file }: { uploads: Uploads; open?: string; fil
       <StatusBar barStyle={useColorScheme() === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
       <Queue uploads={uploads} onOpen={setOpenId} onAdd={add} onRenew={renew} />
       {job && <Details job={job} uploads={uploads} onRenew={renew} onAdd={add} onClose={() => setOpenId(null)} />}
-      {picked && <NewUpload file={picked} server={server} network={uploads.conditions?.network} onServer={setServer} onClose={() => setPicked(null)} />}
+      {picked && <NewUpload file={picked} server={server} network={uploads.conditions?.network} onServer={setServer} onClose={() => { setPicked(null); if (!file) giveBack(picked.uri); }} />}
     </SafeAreaProvider>
   );
 }

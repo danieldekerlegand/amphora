@@ -46,11 +46,6 @@ class AmphoraModule(private val context: ReactApplicationContext) : NativeAmphor
     override fun initialize() {
         super.initialize()
         AmphoraUploader.addListener(context, events)
-        scope.launch {
-            // A host that cares about a failed launch hears of it from its own ready().
-            val report = runCatching { uploader.ready() }.getOrNull() ?: return@launch
-            send(mapOf("type" to "ready", "report" to report.toJs()))
-        }
     }
 
     /** JavaScript was reloaded, or the app's React surface is gone. The uploads are not. */

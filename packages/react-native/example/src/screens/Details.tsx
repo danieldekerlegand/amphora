@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Alert, Linking, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import type { UploadJob } from '@amphora/react-native';
+import { DeviceContext } from '../device';
 import { reportOf } from '../report';
 import type { Uploads } from '../useUploads';
 import { Button, Card, Label, Line } from '../ui/parts';
@@ -23,6 +24,7 @@ export function Details({ job, uploads, onRenew, onAdd, onClose }: {
   const told = tell(job, now, uploads.conditions);
   const done = job.state === 'COMPLETED';
   const speed = uploads.speeds[job.id];
+  const device = useContext(DeviceContext);
   const history = uploads.heard.filter(({ event }) => event.type === 'stateChanged' && event.job.id === job.id);
   const facts: [string, string][] = [
     ...(done ? [] : [['Sent', `${size(job.bytesTransferred)} of ${size(job.sizeBytes)}`]] as [string, string][]),
@@ -88,7 +90,7 @@ export function Details({ job, uploads, onRenew, onAdd, onClose }: {
             </Card>
           </View>
         )}
-        <Button label="Share details" icon="share" look="plain" onPress={() => { Share.share({ message: reportOf(job, uploads) }).catch(() => undefined); }} />
+        <Button label="Share details" icon="share" look="plain" onPress={() => { Share.share({ message: reportOf(job, uploads, device) }).catch(() => undefined); }} />
       </ScrollView>
     </Sheet>
   );

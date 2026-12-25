@@ -49,7 +49,7 @@ export function getJob(id: string): Promise<UploadJob | null> {
   return NativeAmphora.getJob(id).then((job) => (job as UploadJob | null | undefined) ?? null);
 }
 
-/** The full registry, including completed jobs inside the retention window. */
+/** The full registry, the newest first, including completed jobs inside the retention window. */
 export function getJobs(): Promise<UploadJob[]> {
   return NativeAmphora.getJobs() as Promise<UploadJob[]>;
 }

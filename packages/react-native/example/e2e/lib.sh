@@ -2,10 +2,12 @@
 
 work=$(mktemp -d)
 tusd_pid=""
+busy_pid=""
 cleanup() {
   status=$?
   if [[ $status != 0 ]]; then tail -30 "$work/tusd.log" "$work/app.log" >&2 || true; fi
   [[ -n "$tusd_pid" ]] && kill "$tusd_pid" 2>/dev/null
+  [[ -n "$busy_pid" ]] && kill "$busy_pid" 2>/dev/null
   rm -rf "$work"
   exit "$status"
 }
@@ -21,6 +23,21 @@ start_tusd() { # <name> <sha256>
   "$work/$1/tusd" -host 0.0.0.0 -port 18091 -enable-experimental-protocol -upload-dir "$work/data" >"$work/tusd.log" 2>&1 &
   tusd_pid=$!
   for _ in $(seq 1 50); do curl -s -o /dev/null http://127.0.0.1:18091/files/ && break; sleep 0.1; done
+  # For the end of an upload that nobody takes. src/e2e.ts asks it.
+  python3 - >"$work/busy.log" 2>&1 <<'PY' &
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+class Busy(BaseHTTPRequestHandler):
+    def answer(self):
+        self.send_response(503)
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self.end_headers()
+    do_POST = do_PATCH = do_HEAD = do_DELETE = answer
+
+ThreadingHTTPServer(("0.0.0.0", 18092), Busy).serve_forever()
+PY
+  busy_pid=$!
   dd if=/dev/urandom of="$work/source.bin" bs=1048576 count=60 2>/dev/null
 }
 

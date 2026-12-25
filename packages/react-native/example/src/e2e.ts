@@ -19,10 +19,14 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     const request: UploadRequest = {
       sourceUri: source, endpoint, contentType: 'application/octet-stream', metadata: { filename: 'e2e.bin' }, groupId: 'e2e',
     };
-    const id = await enqueue(request);
+    const id = await enqueue({
+      ...request, networkPolicy: 'ANY', requiresCharging: false, maxAttempts: 5, fingerprint: 'e2e-1',
+    });
     const done = await until(() => finished(id));
     if (done.state !== 'COMPLETED') throw new Error(`the upload ended ${done.state}: ${done.errorClass} ${done.errorDetail}`);
     check(done.bytesTransferred === done.sizeBytes && done.groupId === 'e2e' && done.metadata.filename === 'e2e.bin', JSON.stringify(done));
+    checkJob(done, { serverOffset: done.sizeBytes, contentType: request.contentType, sourceUri: source, endpoint });
+    check(typeof done.completedAt === 'number' && done.completedAt >= done.createdAt, 'completed at no time');
     await until(async () => events.find((event) => event.type === 'completed' && event.job.id === id));
     check(events.some((event) => event.type === 'progress' && event.id === id && event.sizeBytes === done.sizeBytes), 'no progress');
     check(events.some((event) => event.type === 'stateChanged' && event.job.id === id), 'no state change');
@@ -37,8 +41,21 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     await retry(other); // does nothing to a canceled job
     check((await getJob(other))?.state === 'CANCELED', 'a canceled job was retried');
 
-    const ids = (await getJobs()).map((job) => job.id);
-    check(ids.includes(id) && ids.includes(other), 'getJobs left one out');
+    // e2e/lib.sh has a server next door that always says 503: one more attempt, and then the end of it.
+    const busy = endpoint.replace(':18091', ':18092');
+    const lost = await enqueue({ sourceUri: source, endpoint: busy, contentType: 'text/plain', maxAttempts: 2 });
+    const heard = (type: 'stateChanged' | 'failed', state: UploadJob['state']) => until(async () => {
+      const found = events.find((event) => event.type === type && event.job.id === lost && event.job.state === state);
+      return found && 'job' in found ? found.job : null;
+    });
+    const waiting = await heard('stateChanged', 'RETRY_WAIT');
+    checkJob(waiting, { attemptCount: 1, errorClass: 'TRANSIENT', groupId: null, bytesTransferred: 0, serverOffset: 0, completedAt: null });
+    check(typeof waiting.nextAttemptAt === 'number' && waiting.nextAttemptAt > waiting.createdAt, `tries again at ${waiting.nextAttemptAt}`);
+    check(Object.keys(waiting.metadata).length === 0, `metadata nobody gave: ${JSON.stringify(waiting.metadata)}`);
+    checkJob(await heard('failed', 'FAILED'), { errorClass: 'TRANSIENT', nextAttemptAt: null });
+
+    const ids = (await getJobs()).map((job) => job.id).filter((one) => [id, other, lost].includes(one));
+    check(ids.join() === [lost, other, id].join(), 'getJobs left one out, or not the newest first');
     const nowhere = await getJob('no such job');
     check(nowhere === null, `a job from nowhere: ${JSON.stringify(nowhere)}`);
 
@@ -54,8 +71,11 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     const conditions = await getConditions();
     check(['METERED', 'UNMETERED'].includes(conditions.network) && conditions.freeBytes > done.sizeBytes, JSON.stringify(conditions));
 
-    const refusal = await enqueue({ ...request, networkPolicy: 'WIFI' as never }).then(() => null, (error) => error);
-    check(refusal?.code === 'E_REQUEST', `a wrong request was answered with ${refusal?.code}`);
+    const wrongly = [{ networkPolicy: 'WIFI' }, { metadata: { 'a b': 'c' } }, { metadata: { a: 1 } }] as unknown as Partial<UploadRequest>[];
+    for (const change of wrongly) {
+      const refusal = await enqueue({ ...request, ...change }).then(() => null, (error) => error);
+      check(refusal?.code === 'E_REQUEST', `${JSON.stringify(change)} was answered with ${refusal?.code}: ${refusal?.message}`);
+    }
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     console.log(`AMPHORA-E2E PASS ${done.sizeBytes} bytes, ${events.length} events`);
@@ -68,6 +88,27 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
   async function finished(id: string): Promise<UploadJob | null> {
     const job = await getJob(id);
     return job && ['COMPLETED', 'FAILED', 'EXPIRED'].includes(job.state) ? job : null;
+  }
+}
+
+const text = (value: unknown) => typeof value === 'string';
+const count = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
+const or = (is: (value: unknown) => boolean) => (value: unknown) => value === null || is(value);
+
+/** What src/types.ts promises of a job. TypeScript keeps this list whole, and nobody but this looks at what iOS sends. */
+const promised: Record<keyof UploadJob, (value: unknown) => boolean> = {
+  id: text, groupId: or(text), sourceUri: text, sourceKind: (value) => value === 'FILE', sizeBytes: count, contentType: text, endpoint: text,
+  metadata: (value) => typeof value === 'object' && value !== null, state: text, blockReason: or(text), errorClass: or(text),
+  errorDetail: or(text), bytesTransferred: count, serverOffset: count, attemptCount: count, nextAttemptAt: or(count), createdAt: count,
+  updatedAt: count, completedAt: or(count),
+};
+
+function checkJob(job: UploadJob, expected: Partial<UploadJob>): void {
+  const keys = Object.keys(promised) as (keyof UploadJob)[];
+  for (const key of keys) check(promised[key](job[key]), `${job.state}: ${key} is ${JSON.stringify(job[key])}`);
+  for (const key of Object.keys(job)) check(key in promised, `${key} is not in types.ts`);
+  for (const key of Object.keys(expected) as (keyof UploadJob)[]) {
+    check(job[key] === expected[key], `${job.state}: ${key} is ${JSON.stringify(job[key])}, not ${JSON.stringify(expected[key])}`);
   }
 }
 

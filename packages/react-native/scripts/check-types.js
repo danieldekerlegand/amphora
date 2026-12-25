@@ -26,11 +26,14 @@ const inSwift = (name) =>
     .filter((word) => word !== 'case')
     .map((word) => (word === 'protocolError' ? 'PROTOCOL' : word.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()));
 
-// Reasons only one platform has.
-const onlyOn = { android: ['FGS_QUOTA_EXHAUSTED'], ios: ['REMAINDER_STAGING_DENIED'] };
+// What only one platform has.
+const onlyOn = {
+  android: ['FGS_QUOTA_EXHAUSTED', 'CONTENT_URI'],
+  ios: ['REMAINDER_STAGING_DENIED', 'PHOTOS_ASSET', 'SECURITY_SCOPED'],
+};
 
 let wrong = 0;
-for (const name of ['UploadState', 'BlockReason', 'ErrorClass']) {
+for (const name of ['UploadState', 'BlockReason', 'ErrorClass', 'SourceKind']) {
   for (const [platform, actual, other] of [['android', inKotlin(name), 'ios'], ['ios', inSwift(name), 'android']]) {
     const expected = promised(name).filter((word) => !onlyOn[other].includes(word));
     const differing = [
@@ -43,4 +46,4 @@ for (const name of ['UploadState', 'BlockReason', 'ErrorClass']) {
   }
 }
 if (wrong > 0) process.exit(1);
-console.log('Types: every state, block reason and error class matches both ports.');
+console.log('Types: every state, block reason, error class and source kind matches both ports.');

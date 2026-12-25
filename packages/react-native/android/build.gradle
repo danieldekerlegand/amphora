@@ -28,7 +28,8 @@ dependencies {
     implementation 'com.facebook.react:react-android'
     // From source where the host includes it, as the example does. Nothing is published yet.
     def source = rootProject.findProject(':amphora')
-    implementation source ?: "dev.amphora:android:${new groovy.json.JsonSlurper().parse(file('../package.json')).version}"
+    // `api`, because the host's Application calls AmphoraUploader.setTokenProvider.
+    api source ?: "dev.amphora:android:${new groovy.json.JsonSlurper().parse(file('../package.json')).version}"
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
 
     testImplementation 'junit:junit:4.13.2'
