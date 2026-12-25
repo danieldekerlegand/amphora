@@ -67,7 +67,7 @@ import java.util.concurrent.atomic.AtomicReference
  * | `tokenProvider` | host | `@Volatile` |
  * | `listeners` | host | `CopyOnWriteArraySet` |
  * | `readySignal`, `registryRead` in the engine | [scope] | `CompletableDeferred` |
- * | `status` in `NetworkGovernor` | network callback; before there is one, the first caller | `MutableStateFlow` |
+ * | `last` in `NetworkGovernor` | network callback; whoever asks | `@Volatile`; only for when the system will not say |
  * | what `CoalescingEmitter` holds back | OkHttp's threads, workers, any dispatcher of an event | its own monitor |
  * | `events` | whoever the emitter runs for | `Channel`, read by one coroutine of [scope] |
  * | `untold` | whoever the emitter runs for | the emitter's monitor; what is inside is atomic |
@@ -216,7 +216,13 @@ class AmphoraGraph private constructor(context: Context) {
 
         @VisibleForTesting
         internal fun reset() = synchronized(this) {
-            instance?.run { scope.cancel(); network.stop(); database.close() }
+            instance?.run {
+                scope.cancel()
+                network.stop()
+                // Room deadlocks when it is closed while another thread still opens it, so that has to be over.
+                database.openHelper.writableDatabase
+                database.close()
+            }
             instance = null
         }
     }

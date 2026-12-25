@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**55 of 92 items done** — 6 todo · 13 in-progress · 4 review · 5 decision owed · 7 blocked · 2 parked · 55 done. *Updated 2026-12-25 09:20.*
+**55 of 92 items done** — 6 todo · 11 in-progress · 6 review · 5 decision owed · 7 blocked · 2 parked · 55 done. *Updated 2026-12-25 09:35.*
 
 <img src=".github/roadmap/overall.svg" width="640" alt="55 of 92 items done">
 
@@ -121,7 +121,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | `fix-unused-priority` | UploadRequest.priority is stored and read by nothing, on both ports<br>*Done when: no public setting is stored and read by nothing, on either port or in JavaScript.* · rounds 6 | in-progress | fix | Found writing the React Native binding, by grep |
 | 3 | `fix-swift-release-after-retry` | Swift: a finished job's release may delete the copy a quick retry just made<br>*Done when: neither a finished job's release nor launch cleanup can delete a copy made by a run begun since; read and delete are one step to such a run.* · rounds 7 → 8 → 9 | in-progress | fix | Critic round 23; Kotlin half done, Swift by reading |
 | 3 | `fix-content-type-not-sent` | contentType is required and never sent, on Android and on iOS 15 and 16<br>*Done when: a creation request says what kind of file it is on every path, under the name tusd reads.* | in-progress | fix | Critic round 27 (6144097), item 5 |
-| 3 | `fix-android-tests-hang` | The Android unit tests can hang: CI's step sat for over half an hour<br>*Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes.* | in-progress | fix | CI run 51757995424 |
+| 3 | `fix-android-tests-hang` | The Android unit tests can hang: CI's step sat for over half an hour<br>*Done when: the cause is known and fixed, and a hang in CI prints every thread and ends within 12 minutes. Cause: Room deadlocks if closed while another thread opens it, which only the tests' reset() did. Creating and resetting in a loop hung within 73 rounds; with the database opened first, 9,804 rounds passed.* | review | fix | CI run 51757995424 |
 | 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |
 | 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving | todo | unblock | ROADMAP Phase 3 |
 | 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll | todo | feature | StorageGovernor.kt:97 |
@@ -134,7 +134,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 5 | `device-remaining-cells` | The other 36 environment-matrix cells | parked | feature | ROADMAP Phase 4 |
 | 5 | `storage-pressure-repro` | Reproduce the Caches-reclamation corruption, then show amphora survives it<br>*Needs hardware* | blocked | feature | ROADMAP Phase 5 |
 | 5 | `verify-android-background-successor` | Android 12+: does a successor slice started in the background get its foreground service?<br>*Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware.* | blocked | unblock | found by amphora-main, critic round 1 |
-| 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*Done when: the package has an iOS module with a podspec and an Android module with Gradle, each method and event of the spec reaches the port behind it, a host app built from this repository compiles against both in CI, and an upload started from JS completes there against a real server.* | in-progress | feature | ROADMAP Phase 6 |
+| 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.* | review | feature | ROADMAP Phase 6 |
 | 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* | in-progress | feature | ROADMAP Phase 6 |
 | 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed · rounds 6 → 6 (target 9) | in-progress | feature | owner request 2026-12-23 |
 | 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
