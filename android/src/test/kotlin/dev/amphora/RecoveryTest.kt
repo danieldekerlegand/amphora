@@ -487,6 +487,18 @@ class RecoveryTest {
         assertTrue("nothing is left to ask for", database.uploads().get("job")!!.remoteTerminated)
     }
 
+    /** The failed job will never use its remote again, so it must not keep the canceled one's alive. */
+    @Test
+    fun aCanceledUploadsRemoteIsDeletedThoughAFailedOneNamesIt() = runBlocking {
+        insert("failed", UploadState.FAILED)
+        insert("job", UploadState.PAUSED)
+        reconcile()
+
+        engine.cancel("job")
+
+        assertEquals(listOf("DELETE"), server.requests.toList())
+    }
+
     /** It answered the HEAD, so it exists, and the row is about to forget it. */
     @Test
     fun anUploadTheServerLostBytesOfExpiresAndIsDeleted() = runBlocking {

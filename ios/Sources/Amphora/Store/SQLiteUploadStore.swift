@@ -73,7 +73,7 @@ public actor SQLiteUploadStore: UploadStore {
     }
 
     public func isNamed(_ uploadUrl: String) async throws -> Bool {
-        try load("SELECT payload FROM upload_jobs WHERE state != 'canceled'").contains { $0.uploadUrl == uploadUrl }
+        try load("SELECT payload FROM upload_jobs WHERE state NOT IN ('canceled', 'failed')").contains { $0.uploadUrl == uploadUrl }
     }
 
     public func strayRemotes() async throws -> [String] {

@@ -306,10 +306,10 @@ Test Lab, AWS Device Farm) and whether either can actually apply storage pressur
 cells are re-verified by hand each OS major and stating that openly in the matrix. **Until this is
 answered, phase 4 has no schedule and the roadmap should not imply one.**
 
-**The two ADRs listed in [`docs/README.md`](docs/README.md) are still unwritten** —
-`0001-adopt-rufh-build-clients.md` (the build-vs-adopt analysis that motivated the repository) and
+**One ADR listed in [`docs/README.md`](docs/README.md) is still unwritten** —
 `0002-ios-deployment-target.md` (iOS 17 minimum versus carrying the pre-17 TUSKit remainder-staging
-path). The second is not academic: dropping pre-17 would delete `TUSKitTransport`, which is where
+path). [ADR-0001](docs/decisions/0001-adopt-rufh-build-clients.md) was written on 2026-12-25. This one is
+not academic: dropping pre-17 would delete `TUSKitTransport`, which is where
 one of the two `ios` compile errors in phase 1 lives, and would halve the iOS rows in the matrix.
 
 **~~Who owns `BackgroundSessionManager`'s concurrency model?~~ Answered, 2026-09-12 — the type
@@ -323,8 +323,8 @@ it. Both mutable fields are behind one `NSLock` — `NSLock` and not `OSAllocate
 the package minimum is still iOS 15 — the session is created eagerly in `init`, and the `@unchecked`
 in `@unchecked Sendable` is justified per property by that table rather than asserted. The wrapper,
 `BackgroundUploadStarter`, is deleted: `BackgroundUploadStarting` refines `Sendable` and both
-conformers meet it. Left open elsewhere: the same question for the **Kotlin** port has never been
-asked in writing.
+conformers meet it. The **Kotlin** port's answer is in the KDoc of `AmphoraGraph`,
+written on 2026-12-25.
 
 **Repository visibility is load-bearing on billing.** The repository is public deliberately, because
 this account's private-repository Actions are blocked outright by a payment failure. Making it

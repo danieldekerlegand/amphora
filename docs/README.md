@@ -94,9 +94,11 @@ documentation still greps as current.
 
 ## Decisions
 
-_None recorded yet. Two are outstanding and should land here:_
+- [ADR-0001: adopt the resumable-upload protocol, build the clients](decisions/0001-adopt-rufh-build-clients.md) —
+  what was taken off the shelf, what was not, and why.
 
-- _`0001-adopt-rufh-build-clients.md` — the build-vs-adopt analysis that motivated this repository._
+_One is outstanding and should land here:_
+
 - _`0002-ios-deployment-target.md` — iOS 17 minimum vs. carrying the pre-17 remainder-staging path.
   See [iOS background transfer §4](reference/ios-background-transfer.md)._
 
@@ -108,7 +110,7 @@ Checked on 2026-09-03 against the documentation standard (five root files; seven
 | The standard says | Here |
 | --- | --- |
 | Five root files | `README.md`, `CHANGELOG.md`, `CLAUDE.md`, `ROADMAP.md`, `LICENSE` — all present. |
-| Seven directories under `docs/` | `reference/` and `guides/` exist. The other five hold nothing yet and so are not committed; git does not track empty directories. `decisions/` is the one with named, outstanding content — see above. `archive/` is empty because **nothing has ever been deleted or superseded here**; the evidence and the bar for archiving are in [The documentation sweep §1](reference/documentation-record.md#1-the-archive-decision-nothing-was-archived-and-nothing-was-deleted). |
+| Seven directories under `docs/` | `reference/`, `guides/` and `decisions/` exist. The other four hold nothing yet and so are not committed; git does not track empty directories. `archive/` is empty because **nothing has ever been deleted or superseded here**; the evidence and the bar for archiving are in [The documentation sweep §1](reference/documentation-record.md#1-the-archive-decision-nothing-was-archived-and-nothing-was-deleted). |
 | No directory outside the seven | **No declared exceptions.** There was one violation and it was fixed rather than excepted: `android/BUILD.md` moved to [reference/android-build.md](reference/android-build.md). Nothing cited the old path, so nothing needed repointing. |
 | Every document linked from here | Every `.md` file in the repository outside `.chief/` runtime state is listed above. |
 | Every document banner-stamped | Every file under `docs/` opens with `Status · Updated · Owner`. |

@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T07:02:10+00:00",
+  "updated": "2026-12-25T07:07:16+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -200,10 +200,10 @@
       "wave": 2,
       "id": "fix-resume-data",
       "title": "resume_data is written but never read or pruned: read it or stop writing",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "dead-code-removal §2.1",
-      "note": "Done when: the blob a stopped task leaves is what the next one resumes with, is used once, and does not outlive its upload; a path test on macOS covers a pause and resume that sends no byte twice.",
+      "note": "Done: the blob a stopped task leaves is what the next one resumes with, used once, gone with its upload; a macOS path test and a real tusd cover a pause and a kill. Two consecutive clean rounds (18, 19); CI green on run 51744089348 (2f621cd). Devices stay unverified.",
       "rounds": [
         {
           "at": "2026-12-25T01:52:23+00:00",
@@ -232,8 +232,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 18 (b29b277): clean"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 19 (2f621cd): second clean round"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T07:07:16+00:00"
     },
     {
       "wave": 2,
@@ -298,17 +306,19 @@
       "wave": 2,
       "id": "write-adr-0001",
       "title": "ADR-0001: adopt the resumable-upload protocol, build the clients",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "docs/README.md"
+      "source": "docs/README.md",
+      "note": "Done when: docs/decisions/0001 states context, decision, alternatives and consequences from the written record, is indexed, and invents nothing."
     },
     {
       "wave": 2,
       "id": "kotlin-concurrency-model",
       "title": "Write down the Kotlin port's concurrency model",
-      "status": "todo",
+      "status": "in-progress",
       "category": "fix",
-      "source": "ROADMAP §4"
+      "source": "ROADMAP §4",
+      "note": "Done when: one place in the Kotlin port says who calls at once, what serialises a job, and what protects each piece of shared mutable state, and the code agrees."
     },
     {
       "wave": 2,
@@ -1784,6 +1794,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 18 (b29b277): a launch deletes a finished upload that a canceled row also names"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 19 (2f621cd): canceling sends no DELETE when a FAILED row names the same URL"
         }
       ]
     },
@@ -1895,10 +1912,10 @@
       "wave": 2,
       "id": "fix-android-token-provider",
       "title": "Android hosts cannot supply a token provider, so no request carries credentials",
-      "status": "in-progress",
+      "status": "done",
       "category": "fix",
       "source": "Found while fixing fix-auth-after-transient: AmphoraGraph builds TusTransport with the default",
-      "note": "Done when: a host can supply the Authorization header, every request carries it, and a refusal asks for it again, through the real graph. Code and tests written; awaits its critic rounds.",
+      "note": "Done: a host supplies the Authorization header, every request carries it and a refusal asks again, through the real graph. Two consecutive clean rounds (18, 19); CI green on run 51744089348 (2f621cd).",
       "rounds": [
         {
           "at": "2026-12-25T02:37:41+00:00",
@@ -1920,8 +1937,16 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 18 (b29b277): clean"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 19 (2f621cd): second clean round"
         }
-      ]
+      ],
+      "doneAt": "2026-12-25T07:07:16+00:00"
     },
     {
       "wave": 2,
@@ -2124,8 +2149,23 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 18 (b29b277): its DELETE holds up the launch"
+        },
+        {
+          "at": "2026-12-25T07:07:16+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 19 (2f621cd): the spec's definition of EXPIRED does not cover it"
         }
       ]
+    },
+    {
+      "wave": 3,
+      "id": "fix-events-out-of-order",
+      "title": "Android: two events of one job can reach the host's listener in the wrong order",
+      "status": "todo",
+      "category": "fix",
+      "source": "Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading"
     }
   ],
   "loops": [

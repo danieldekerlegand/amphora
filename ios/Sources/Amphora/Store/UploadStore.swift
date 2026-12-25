@@ -17,7 +17,8 @@ public protocol UploadStore: Sendable {
     /// Cancelations whose DELETE never reached the server. Retried opportunistically.
     func pendingTerminations() async throws -> [UploadJob]
 
-    /// Whether a job that still has a use for this remote names it.
+    /// Whether a job that still has a use for this remote names it. A failed one has none: its retry starts over
+    /// with another.
     func isNamed(_ uploadUrl: String) async throws -> Bool
 
     /// Remotes no row points at any more and whose DELETE has not landed. Nothing else on the device

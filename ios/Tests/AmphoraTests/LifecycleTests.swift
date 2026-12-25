@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Amphora
 
 /// Whole jobs through the real engine, store and state machine: what stops them, what a launch finds
@@ -76,6 +77,7 @@ extension UploadPathTests {
         ("launch: a remote whose DELETE was refused is asked about again", refusedDeleteIsAskedAgain),
         ("a URL the server uses again is not deleted", reusedURLIsNotDeleted),
         ("a canceled upload's URL that another one has is not deleted", canceledUploadsURLUsedAgainIsNotDeleted),
+        ("a transition the disk refuses leaves nothing behind", transitionIsAllOrNothing),
         ("launch: an upload the server lost bytes of is deleted", uploadTheServerLostBytesOfIsDeleted),
         ("launch: what is left of an upload is carried on with", relaunchKeepsWhatIsLeftOfAnUpload),
     ]
@@ -303,6 +305,35 @@ extension UploadPathTests {
         try await f.expect(new, .completed, calls: [])
         let isDone = try await f.job(old).remoteTerminated
         precondition(isDone, "it is asked about for ever")
+
+        // A failed one will never use its remote again, so it does not keep it alive.
+        let g = try Fixture()
+        _ = try await g.insert(.failed)
+        let paused = try await g.insert(.paused)
+        await g.engine.cancel(id: paused)
+        try await g.expect(paused, .canceled, calls: ["terminate"])
+    }
+
+    /// A listed remote whose row still names it would be deleted under a job that is using it.
+    private static func transitionIsAllOrNothing() async throws {
+        let f = try Fixture()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
+        let store = try SQLiteUploadStore(url: file)
+        let id = try await f.insert(.failed)
+        try await store.insert(try await f.job(id))
+        var db: OpaquePointer?
+        sqlite3_open(file.path, &db)
+        defer { sqlite3_close(db); try? FileManager.default.removeItem(at: file) }
+        sqlite3_exec(db, "CREATE TRIGGER full BEFORE UPDATE ON upload_jobs BEGIN SELECT RAISE(ABORT, 'full'); END", nil, nil, nil)
+
+        let refused = try? await store.transition(id: id) { UploadStateMachine.reduce($0, .retry, now: Date()) }
+        let strays = try await store.strayRemotes()
+        precondition(refused == nil && strays.isEmpty, "half of it was written: \(strays)")
+
+        sqlite3_exec(db, "DROP TRIGGER full", nil, nil, nil)
+        _ = try await store.transition(id: id) { UploadStateMachine.reduce($0, .retry, now: Date()) }
+        let after = try await store.strayRemotes()
+        precondition(after == ["https://example.test/uploads/1"], "\(after)")
     }
 
     /// It answered the HEAD, so it exists, and the row is about to forget it.

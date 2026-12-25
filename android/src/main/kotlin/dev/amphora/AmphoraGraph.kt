@@ -26,7 +26,44 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-/** The process-wide object graph shared by the public API and WorkManager workers. */
+/**
+ * The process-wide object graph shared by the public API and WorkManager workers.
+ *
+ * # Concurrency model
+ *
+ * Four kinds of caller run at once: the host, on any thread, the main one included; one worker per job, on
+ * WorkManager's dispatcher; [scope], which recovers jobs at launch, deletes remotes left behind and then
+ * watches the network; and the system, which calls the network callback on a thread of its own.
+ *
+ * What each job's state rests on, in this order:
+ *
+ * 1. **The row in Room is the only state.** Nothing about a job is kept in memory between two events, because
+ *    the process can end between them.
+ * 2. **One mutex in the engine covers reading the row, reducing the event and writing the row**, for all jobs.
+ *    Effects run after it is released, since some take as long as the network does. Those that queue or cancel
+ *    a worker take it again and look at the row first: a later event may have overtaken them. A transition and
+ *    its effects are not cancelable, so a caller that goes away leaves no half of one.
+ * 3. **A lease in the row, taken by one SQL statement, admits one worker per job** (I8). It is renewed until
+ *    the worker is really out, which can be later than when it was canceled. The mutex does not do this: it is
+ *    never held while bytes move.
+ * 4. **Commands that need a worker wait until the reconciler has read which jobs were left over**, so it
+ *    cannot take a new one for an orphan. It reads each row again before recovering it.
+ *
+ * Shared mutable state outside the database:
+ *
+ * | State | Written by | Protected by |
+ * |---|---|---|
+ * | `instance` | first caller | `@Volatile`, and written under the companion's monitor |
+ * | `tokenProvider`, `listener` | host | `@Volatile` |
+ * | `readySignal`, `registryRead` in the engine | [scope] | `CompletableDeferred` |
+ * | `status` in `NetworkGovernor` | network callback | `MutableStateFlow` |
+ * | what `CoalescingEmitter` holds back | workers, any dispatcher of an event | its own monitor, held while the listener runs |
+ * | `bytesWritten` in a request body | OkHttp's thread | `@Volatile`, one writer |
+ * | files in the staging directory | the job's worker; anyone who ends the job | named after the job, so the lease covers the writing |
+ *
+ * A listener is therefore called on whichever thread moved the job, one call at a time for all jobs, and a slow
+ * one holds up every transfer. It must hand its work on.
+ */
 class AmphoraGraph private constructor(context: Context) {
     private val appContext = context.applicationContext
     val clock = Clock()

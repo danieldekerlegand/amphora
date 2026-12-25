@@ -31,7 +31,7 @@ storage before the transition is observable to callers.
 | `COMPLETED` | Terminal, success | no |
 | `FAILED` | Terminal, unrecoverable for this job | no |
 | `CANCELED` | Terminal, caller-initiated; remote resource terminated if reachable | no |
-| `EXPIRED` | Remote upload resource is gone (404/410, or `Upload-Expires` elapsed) | no |
+| `EXPIRED` | Remote upload resource cannot be resumed: gone (404/410, or `Upload-Expires` elapsed), or holding fewer bytes than it had acknowledged | no |
 
 ### Why `PAUSED`, `BLOCKED`, and `RETRY_WAIT` are three states, not one
 
@@ -341,4 +341,5 @@ did not re-read the rest of the document.
 
 **2026-12-25, critic round 17.** §2 gave `OffsetDiverged` in `UPLOADING` only, though §5 sends it in
 `RECOVERING`, where both machines ignored it and the job stayed there. Neither deleted the remote, which the
-row then forgot. Two rows in the fixture now cover both. **Not checked:** the other rows of §2.
+row then forgot. Two rows in the fixture now cover both,
+and §1 defines `EXPIRED` to include it. **Not checked:** the other rows of §2.
