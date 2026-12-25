@@ -551,6 +551,20 @@ class InvariantsTest {
         assertEquals("PAUSED", events.last())
     }
 
+    /** The row can be seen, and the job canceled, before `enqueue` has said that there is one. */
+    @Test
+    fun aJobCanceledWhileItIsEnqueuedIsLastHeardOfAsCanceled() = runBlocking {
+        val real = database.uploads()
+        lateinit var engine: DefaultUploadEngine
+        engine = engineOver(object : UploadDao by real {
+            override suspend fun insert(job: UploadJob) { real.insert(job); engine.cancel(job.id) }
+        })
+
+        engine.enqueue(UploadRequest(sourceFile().toURI().toString(), server.endpoint, "a/b"))
+
+        assertEquals("CANCELED", events.last())
+    }
+
     /** The host's scope ends just as the row lands, before anything has been queued for it. */
     @Test
     fun anEnqueueWhoseCallerGoesAwayStillStarts() = runBlocking {
@@ -646,6 +660,7 @@ class InvariantsTest {
         server.acceptAtMost = 1_000_000
 
         worker().doWork()
+        withTimeoutOrNull(5_000) { while ("flush" !in events) delay(5) }
 
         assertEquals("the last buffer is delivered although no state change follows it",
             listOf("PREPARING", "CREATING", "UPLOADING", "262144", "1500000", "flush"), events.toList())

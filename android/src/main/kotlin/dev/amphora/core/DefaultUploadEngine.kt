@@ -36,6 +36,7 @@ class DefaultUploadEngine(
     private val storage: StorageGovernor,
     private val network: NetworkGovernor,
     private val sources: SourceResolver,
+    /** Called with the lock held, so it must only take note and return. */
     private val emitter: EventEmitter,
     private val now: () -> Long = System::currentTimeMillis,
 ) : UploadEngine {
@@ -87,7 +88,7 @@ class DefaultUploadEngine(
         // All or nothing: a caller whose scope ends between these would leave a row nobody runs.
         withContext(NonCancellable) {
             dao.insert(job)
-            emitter.stateChanged(job)
+            tell(job.id)
             dispatch(job.id, UploadEvent.Schedule)
         }
         return job.id
@@ -182,21 +183,11 @@ class DefaultUploadEngine(
         }
     }
 
-    private var reads = 0L
-    private val told = HashMap<String, Long>()
-
     /**
-     * The host hears where the job stands now. Two events may be here at once, and the one that read the
-     * row first can be the last to get to the host, which would be left with a state that is over.
+     * The host hears where the job stands now. Read and handed over under the lock, or of two events here at
+     * once the one that read the row first could reach the host last, and leave it with a state that is over.
      */
-    private suspend fun tell(jobId: String) {
-        val (job, read) = mutex.withLock { (dao.get(jobId) ?: return) to ++reads }
-        synchronized(told) {
-            if (read < (told[jobId] ?: 0)) return
-            told[jobId] = read
-            emitter.stateChanged(job)
-        }
-    }
+    private suspend fun tell(jobId: String) = mutex.withLock { dao.get(jobId)?.let(emitter::stateChanged) }
 
     // ---- the transfer slice --------------------------------------------------
 

@@ -52,8 +52,10 @@ class AmphoraUploader internal constructor(
         fun get(context: Context): AmphoraUploader = AmphoraGraph.of(context).uploader
 
         /**
-         * Called for every state change, and for progress at most once a second per job. It runs on the
-         * thread that moves the bytes, so it must hand its work on and not wait for anything.
+         * [EventEmitter.stateChanged] tells where a job stands, in order, and the last one heard is where it is.
+         * A state that was over at once may be left out. [EventEmitter.progress] comes at most once a second per
+         * job, and once more before a state change or the end of a slice if there is something new. Both run on
+         * a thread of Amphora's own, one at a time: taking long delays the events after it, not the uploads.
          */
         fun addListener(context: Context, listener: EventEmitter) { AmphoraGraph.of(context).listeners += listener }
 

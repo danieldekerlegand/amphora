@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**52 of 87 items done** — 13 todo · 6 in-progress · 2 review · 5 decision owed · 7 blocked · 2 parked · 52 done. *Updated 2026-12-25 07:35.*
+**53 of 87 items done** — 13 todo · 5 in-progress · 2 review · 5 decision owed · 7 blocked · 2 parked · 53 done. *Updated 2026-12-25 07:44.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="52 of 87 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="53 of 87 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -22,14 +22,14 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing · `decide-short-copy` Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?
 
-**Recently done:** `fix-resume-data` (2026-12-25) · `fix-android-token-provider` (2026-12-25) · `fix-retry-orphans-remote` (2026-12-25) · `fix-ios-native-wire` (2026-12-25) · `fix-gate-before-foreground` (2026-12-25)
+**Recently done:** `fix-stray-remote-delete` (2026-12-25) · `fix-resume-data` (2026-12-25) · `fix-android-token-provider` (2026-12-25) · `fix-retry-orphans-remote` (2026-12-25) · `fix-ios-native-wire` (2026-12-25)
 
 | Wave | Theme | Focus | Progress |
 |---|---|---|---|
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="1 of 5"> 1 / 5 |
 | 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="43 of 46"> 43 / 46 |
-| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="3 of 16"> 3 / 16 |
+| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="4 of 16"> 4 / 16 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 7"> 0 / 7 |
 | 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6.svg" width="220" alt="0 of 3"> 0 / 3 |
@@ -54,8 +54,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 2 | `fix-resume-data` | resume_data is written but never read or pruned: read it or stop writing<br>*Done: the blob a stopped task leaves is what the next one resumes with, used once, gone with its upload; a macOS path test and a real tusd cover a pause and a kill. Two consecutive clean rounds (18, 19); CI green on run 51744089348 (2f621cd). Devices stay unverified.* · rounds 7 → 8 → 7 → 9 → 9 | done | fix | dead-code-removal §2.1 |
 | 2 | `fix-ledger-stale` | Regenerate the tasklist ledger (missing 140 and 150)<br>*Done when: roadmap-ledger.sh exits 0 and names all 17 records.* · rounds 9 → 10 | done | fix | docs/reference/tasklist-ledger.md |
 | 2 | `fix-readme-status` | README Status still says the CI gate is red (2026-08-27)<br>*Done when: every claim in README § Status matches the tree and a named run, and no sentence there states the current CI colour.* · rounds 7 → 9 → 9 | done | fix | README.md |
-| 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients<br>*Done when: docs/decisions/0001 states context, decision, alternatives and consequences from the written record, is indexed, and invents nothing.* · rounds 6 | in-progress | fix | docs/README.md |
-| 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model<br>*Done when: one place in the Kotlin port says who calls at once, what serialises a job, and what protects each piece of shared mutable state, and the code agrees.* · rounds 6 | in-progress | fix | ROADMAP §4 |
+| 2 | `write-adr-0001` | ADR-0001: adopt the resumable-upload protocol, build the clients<br>*Done when: docs/decisions/0001 states context, decision, alternatives and consequences from the written record, is indexed, and invents nothing.* · rounds 6 → 8 | in-progress | fix | docs/README.md |
+| 2 | `kotlin-concurrency-model` | Write down the Kotlin port's concurrency model<br>*Done when: one place in the Kotlin port says who calls at once, what serialises a job, and what protects each piece of shared mutable state, and the code agrees.* · rounds 6 → 7 | in-progress | fix | ROADMAP §4 |
 | 2 | `register-row` | A rosetta COMPETITORS row and watch queries (tus clients, Uppy) | todo | fix | rosetta watchlist.json |
 | 2 | `fix-ios-ci-runner` | ios CI job never starts: GitHub no longer offers the macos-14 runner<br>*Done when: the ios job starts on a supported runner and passes build, 50 path tests and the drift control in a named CI run.* · rounds 8 → 9 → 9 | done | fix | found by amphora-main; run 51552963176 |
 | 2 | `fix-android-schedule-starts-nothing` | Kotlin PENDING+Schedule emits no EnqueueWorker, so a new Android upload never starts (Swift emits startTransfer)<br>*Done when: UploadLifecycleTest is red without the fix and green with it, on the real engine, Room, WorkManager and graph.* · rounds 4 → 9 → 9 | done | fix | found by amphora-main; UploadStateMachine.kt PENDING+Schedule |
@@ -98,7 +98,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | `vectors-expect-keys` | Ten fixture expect keys read by neither port: assert or delete each<br>*Its one clean round since the last major needs a second, in a later session (five-round cap). The ios job is green.* · rounds 9 → 9 → 9 → 5 → 9 | review | unblock | conformance-vectors §3.1 |
 | 3 | `vectors-effects-order` | Assert all eleven effects and their order, not two<br>*Two consecutive clean rounds, and all five CI jobs green on run 51701412650 (86c033f).* · rounds 9 → 9 → 9 → 9 → 9 | done | unblock | conformance-vectors §3.2 |
 | 3 | `vectors-invariants` | Give I2, I3, I5, I8, I9 a vector or a named owning suite<br>*Needs two clean rounds, in a later session (five-round cap). The ios job is green.* · rounds 7 → 8 → 9 → 4 → 8 | review | unblock | conformance-vectors §3.3 |
-| 3 | `fix-stray-remote-delete` | A stray remote is deleted once; if that DELETE fails no row records its URL<br>*Done when: on both ports a remote no row names stays listed until its DELETE lands, tested through the real store and reconciler, and rows from the previous Android schema survive.* · rounds 6 → 7 → 7 → 9 | in-progress | fix | Critic round 5 |
+| 3 | `fix-stray-remote-delete` | A stray remote is deleted once; if that DELETE fails no row records its URL<br>*Done: on both ports a remote no row names stays listed until its DELETE lands, through the real store and reconciler, and rows from the previous Android schema survive. Two consecutive clean rounds (20, 21); CI green on run 51748425670's five jobs (33ccb11).* · rounds 6 → 7 → 7 → 9 → 9 | done | fix | Critic round 5 |
 | 3 | `fix-android-staged-size` | Android trusts a provider's stated size even after copying a different number of bytes<br>*Done when: when a copied source holds a different number of bytes than its provider stated, the remote is created with the copy's size and the upload completes; a retry of such a job is not mistaken for an edited source, with or without a host fingerprint.* · rounds 8 → 8 → 9 → 9 | done | fix | Critic round 6 |
 | 3 | `fix-android-understated-seekable` | Android: a seekable provider that understates its size is uploaded short and reported complete | todo | fix | Critic round 11 |
 | 3 | `decide-short-copy` | Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?<br>*Today the copy wins, as fix-android-staged-size asks, because providers misstate sizes. The cost: a writer that dies halfway looks the same as a provider that overstated. Failing whenever the copy is shorter would be safe but would reject honest overstaters.* | decision | unblock | Critic round 11 |
@@ -107,8 +107,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | `fix-round-14-polish` | Two Android guards have no test, and state-machine.md says a disk filling mid-write blocks at once | todo | fix | Critic round 14, findings 5 and 6 |
 | 3 | `fix-continued-gone-after-relaunch` | iOS 17+: a continued upload that proves gone after a relaunch fails instead of being made again | todo | fix | Critic round 16, finding 7, by reading |
 | 3 | `fix-long-copy-without-service` | Android: a copy that takes over ten minutes without a foreground service starts over each time | todo | fix | Critic round 16, finding 10, by reading |
-| 3 | `fix-diverged-at-launch` | Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged<br>*Done when: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with a shared row.* · rounds 8 → 8 → 8 | in-progress | fix | Critic round 17, finding 7, reproduced on Kotlin |
-| 3 | `fix-events-out-of-order` | Android: two events of one job can reach the host's listener in the wrong order<br>*Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it. Swift's actor could reorder two only across task priorities, by reading; not changed.* | in-progress | fix | Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading |
+| 3 | `fix-diverged-at-launch` | Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged<br>*Done when: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with a shared row.* · rounds 8 → 8 → 8 → 9 | in-progress | fix | Critic round 17, finding 7, reproduced on Kotlin |
+| 3 | `fix-events-out-of-order` | Android: two events of one job can reach the host's listener in the wrong order<br>*Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it. Swift's actor could reorder two only across task priorities, by reading; not changed.* · rounds 7 | in-progress | fix | Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading |
 | 3 | `fix-ios-guide-launch-race` | iOS guide: the two app-delegate calls race, so a completion handler can be dropped, and the database folder may not exist | todo | fix | Found writing the React Native binding, by reading |
 | 3 | `fix-unused-priority` | UploadRequest.priority is stored and read by nothing, on both ports | todo | fix | Found writing the React Native binding, by grep |
 | 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI | todo | unblock | ROADMAP Phase 3 |

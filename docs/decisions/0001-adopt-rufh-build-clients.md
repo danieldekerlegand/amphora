@@ -3,8 +3,8 @@
 > **Status:** Accepted · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
 
 The decision was made on or before the first commit (`bb9f613`, 2026-08-20), whose README already states it.
-This record was written afterwards, from that README, [`ROADMAP.md` §3](../../ROADMAP.md#3-non-goals) and the
-code.
+This record was written afterwards, from that README, [`ROADMAP.md` §3](../../ROADMAP.md#3-non-goals), the
+reference documents linked below and the code.
 
 ## Context
 
@@ -33,7 +33,8 @@ This repository does not fork or extend the protocol, does not vendor a client, 
 ## Alternatives
 
 No record shows these being weighed at the time. The facts are from the sources above; setting them against the
-decision was done for this document. The last one is a stated non-goal.
+decision was done for this document. Only writing a protocol is ruled out by the roadmap's non-goals, and only
+transfer in JavaScript by the first README.
 
 - **Keep an S3 SDK and work around it.** The staging that caused the corruption is part of how it worked, and
   it knows nothing of free storage.

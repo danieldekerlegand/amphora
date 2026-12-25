@@ -274,6 +274,30 @@ class UploadLifecycleTest {
         assertTrue("$outcome", outcome!!.exceptionOrNull() is IllegalStateException)
     }
 
+    /** What a listener does is its own affair: it may wait for a command, and it may be broken. */
+    @Test
+    fun aListenerThatWaitsOrThrowsHoldsUpNothing() = runBlocking {
+        val uploader = AmphoraUploader.get(context)
+        uploader.ready()
+        val heard = CopyOnWriteArrayList<UploadState>()
+        AmphoraUploader.addListener(context, object : EventEmitter {
+            override fun stateChanged(job: UploadJob) {
+                if (job.state == UploadState.PREPARING) runBlocking { uploader.pause(job.id) }
+                error("broken")
+            }
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+        })
+        AmphoraUploader.addListener(context, object : EventEmitter {
+            override fun stateChanged(job: UploadJob) { heard += job.state }
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+        })
+
+        uploader.enqueue(request())
+
+        withTimeoutOrNull(5_000) { while (UploadState.PAUSED !in heard) delay(5) }
+        assertEquals(listOf(UploadState.PENDING, UploadState.PREPARING, UploadState.PAUSED), heard.toList())
+    }
+
     /** Blocking stops the very worker that reports it, and the host has to hear about it all the same. */
     @Test
     fun aBlockRaisedInsideAWorkerReachesTheHost() = runBlocking {
@@ -472,16 +496,16 @@ class UploadLifecycleTest {
         uploader.ready()
         server.failPatchesWith += 400
         var unfinished = 0
-        // Told of FAILED from inside the worker, which cannot return until this does.
-        AmphoraGraph.of(context).listeners += object : EventEmitter {
-            override fun stateChanged(job: UploadJob) {
-                if (job.state != UploadState.FAILED) return
-                runBlocking { uploader.retry(job.id) }
-                unfinished = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(job.id)).get()
+        // Flushed from inside the worker, which cannot return until this does.
+        AmphoraGraph.of(context).tap = object : EventEmitter {
+            override fun stateChanged(job: UploadJob) = Unit
+            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
+            override fun flush(jobId: String) = runBlocking {
+                if (uploader.job(jobId)!!.state != UploadState.FAILED) return@runBlocking
+                uploader.retry(jobId)
+                unfinished = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(jobId)).get()
                     .count { !it.state.isFinished }
             }
-            override fun progress(jobId: String, bytesTransferred: Long, total: Long) = Unit
-            override fun flush(jobId: String) = Unit
         }
         val id = uploader.enqueue(request())
 
