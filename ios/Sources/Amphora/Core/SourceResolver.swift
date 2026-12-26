@@ -33,7 +33,9 @@ public actor SourceResolver {
     }
 
     /// Throws when the source is missing or its size cannot be read: a guess of 0 "uploads" nothing.
-    public func probe(_ uri: String) throws -> Probe {
+    public func probe(_ uri: String) throws -> Probe { try probe(uri, at: UploadJob.fileURL(uri)) }
+
+    private func probe(_ uri: String, at url: URL) throws -> Probe {
         if uri.hasPrefix("ph://") {
             let localId = String(uri.dropFirst("ph://".count))
             let asset = try photos.metadata(forLocalIdentifier: localId)
@@ -46,7 +48,6 @@ public actor SourceResolver {
             )
         }
 
-        let url = UploadJob.fileURL(uri)
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .contentModificationDateKey])
         guard values.isRegularFile == true, let fileSize = values.fileSize else {
             throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: url.path])
@@ -73,7 +74,7 @@ public actor SourceResolver {
         if Self.stagedCopy(job) != nil { return true }
         // A damaged or lost copy can be made again, but not once the server holds bytes from it.
         if job.stagedPath != nil, job.uploadUrl != nil { return false }
-        guard let probe = try? probe(job.sourceUri) else { return false }
+        guard let probe = try? probe(job.sourceUri, at: job.sourceURL) else { return false }
         // A host that supplied its own fingerprint answers for edits; ours still catches a new size. Not
         // for Photos, whose size is an estimate: the job may already hold the measured one.
         if job.fingerprintIsHostSupplied == true {
@@ -84,7 +85,7 @@ public actor SourceResolver {
 
     /// The recorded copy, if it is all there.
     static func stagedCopy(_ job: UploadJob) -> URL? {
-        guard let copy = job.stagedPath.map({ UploadJob.fileURL($0) }),
+        guard let copy = job.stagedURL,
               let size = (try? FileManager.default.attributesOfItem(atPath: copy.path))?[.size] as? NSNumber,
               size.int64Value == job.sizeBytes else { return nil }
         return copy

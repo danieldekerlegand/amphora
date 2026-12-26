@@ -331,12 +331,14 @@ class DefaultUploadEngine(
                 // StorageReservationDenied no longer arrives here: SourcePreparation maps it to
                 // SpaceDenied itself and returns null, which lands on the same DONE below.
                 // It moved so a conformance row can observe the event rather than the exception.
-                releaseIfOver(jobId) // a source that broke off left its half, and the job may have ended meanwhile
+                // A source that broke off left its half, and the job may have ended meanwhile.
+                withContext(NonCancellable) { releaseIfOver(jobId) }
                 dispatch(jobId, UploadEvent.TransportError(transport.classify(error), error.message))
                 return SliceOutcome.DONE
             }
             if (prepared == null) {
-                releaseIfOver(jobId) // a refused reservation puts the half back as well
+                // A refused reservation puts the half back as well. Canceling the job stops its worker too, which is this one.
+                withContext(NonCancellable) { releaseIfOver(jobId) }
                 return SliceOutcome.DONE
             }
             // Paused, blocked or canceled while the server was answering.

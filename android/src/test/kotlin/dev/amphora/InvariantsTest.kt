@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -358,15 +359,17 @@ class InvariantsTest {
     @Test
     fun aFullDiskKeepsNothingOfAJobThatEnded() = runBlocking {
         var full = false
+        var worker: Job? = null
         storage = StorageGovernor(context, SpaceAllocator { _, _ ->
-            if (full) { runBlocking { engine.cancel("job") }; throw IOException("ENOSPC") }
+            if (full) { runBlocking { engine.cancel("job") }; worker!!.cancel(); throw IOException("ENOSPC") }
         })
         engine = engineOver(database.uploads())
         insertStaged()
         sliceStoppedAfter(content, content.size / 2)
         full = true
         openStream = { ByteArrayInputStream(content) }
-        slice()
+        worker = launch(start = CoroutineStart.LAZY) { slice() }
+        worker.join()
         assertEquals(UploadState.CANCELED to 0, state() to staged().size)
     }
 

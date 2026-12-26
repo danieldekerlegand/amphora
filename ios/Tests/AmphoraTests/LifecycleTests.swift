@@ -49,6 +49,7 @@ extension UploadPathTests {
         ("a registry that cannot be read or written deletes no remote", failedWriteDeletesNothing),
         ("a command that cannot be stored throws", commandThatCannotBeStoredThrows),
         ("a command before configure is refused", commandsNeedConfigure),
+        ("a launch that failed unheard is tried again", failedLaunchIsTriedAgain),
         ("files are found after an app update moved them", filesMoveWithTheApp),
         ("a registry that cannot be read is not an empty one", lockedRegistryIsNotEmpty),
         ("a job that stops says how far it got", stoppedJobSaysHowFarItGot),
@@ -299,6 +300,8 @@ extension UploadPathTests {
         for _ in 0..<500 where try await f.store.strayRemotes() != both { try await Task.sleep(nanoseconds: 10_000_000) }
         let strays = try await f.store.strayRemotes()
         precondition(strays == both, "\(strays)")
+        // Listed first, asked after: both have to have been refused.
+        for _ in 0..<500 where await f.transport.log.calls.filter({ $0 == "terminate" }).count < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
 
         await f.transport.refuseDeletes(false)
         try! await f.engine.pause(id: id)
@@ -976,6 +979,56 @@ extension UploadPathTests {
         precondition(moved("/private" + root + "OLD/Documents/a b.mov") == home + "/Documents/a b.mov")
         precondition(moved(home + "/Documents/a.mov") == home + "/Documents/a.mov")
         for elsewhere in ["/var/mobile/Containers/Shared/AppGroup/X/a.mov", "/tmp/a.mov"] { precondition(moved(elsewhere) == elsewhere) }
+
+        // The same for a whole job, whose file is in our folder now and was in another when the job was made.
+        let f = try Fixture(), name = ".amphora-test-\(UUID().uuidString)"
+        let ours = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(name)
+        defer { try? FileManager.default.removeItem(at: ours) }
+        try f.content.write(to: ours)
+        let sources = SourceResolver(storage: f.storage, photos: f.photos)
+        var job = try await f.job(try await f.insert(.uploading))
+        job.home = "/var/gone"
+        job.sourceUri = "file:///private/var/gone/\(name)"
+        job.fingerprintIsHostSupplied = true
+        let found = await sources.isIntact(job)
+        precondition(found, "the source was not found where it is now")
+        (job.sourceUri, job.stagedPath) = ("ph://asset", "/var/gone/\(name)")
+        let copy = await sources.isIntact(job)
+        precondition(copy, "nor the copy")
+
+        // Another app's file, which a document picker can lend: never one of ours that happens to have its name.
+        (job.sourceUri, job.stagedPath) = ("file:///var/another/\(name)", nil)
+        let mistaken = await sources.isIntact(job)
+        precondition(!mistaken, "took a file of ours for another app's")
+        let path = "/var/mobile/Containers/Data/Application/ANOTHER/Documents/\(name)"
+        var asked = ""
+        do { _ = try await sources.probe(path) } catch { asked = "\(error) \((error as NSError).userInfo)" }
+        precondition(asked.contains("ANOTHER"), "looked elsewhere: \(asked)")
+    }
+
+    /// `configure` launches by itself. Whoever asks later must not be told of that failure, but have it tried again.
+    private static func failedLaunchIsTriedAgain() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
+        let store = try SQLiteUploadStore(url: file, patience: 0.01)
+        var db: OpaquePointer?
+        sqlite3_open(file.path, &db)
+        defer { sqlite3_close(db); try? FileManager.default.removeItem(at: file) }
+        sqlite3_exec(db, "BEGIN EXCLUSIVE", nil, nil, nil)
+        let uploader = AmphoraUploader()
+        await uploader.configure(store: store)
+        let early = try? await uploader.ready()
+        precondition(early == nil, "ready, with a registry nobody could read")
+        _ = try? await uploader.jobs()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+        try await uploader.ready()
+
+        sqlite3_exec(db, "BEGIN EXCLUSIVE", nil, nil, nil)
+        let unheard = AmphoraUploader()
+        await unheard.configure(store: store)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+        try await unheard.ready()
     }
 
     /// Whoever is told that there is no such job deletes its files, or says "paused" of one that runs on.

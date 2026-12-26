@@ -32,12 +32,12 @@ Two conventions, both consequences of how this repository treats evidence
 #### Fixed
 
 - **iOS: a registry that cannot be read is no longer taken for an empty one.** Commands reported success and the copy
-  of a running upload could be deleted. The launch fails instead, and `ready()`, which now throws, tries it again. Commands before `configure` throw too. Tested on Linux against a locked
-  SQLite file; not yet run on a Mac.
+  of a running upload could be deleted. The launch fails instead, and `ready()`, which now throws, tries it again. Commands before `configure` throw too. Tested against a locked
+  SQLite file.
 - **A job that stops keeps the progress it had**, on both ports. On iOS a new upload no longer waits for the server.
 - **Android: a full disk, or a pause as the copy ends, keeps what was copied**, and a failed launch is tried again.
-- **iOS: an upload finds its file after an app update**, which gives the app's folder a new name. The path rule is
-  tested; no update of an installed app has been.
+- **iOS: an upload finds its file after an app update**, which gives the app's folder a new name. A file
+  that was not in that folder is left alone. No update of an installed app has been tried.
 
 ### 2026-12-25
 

@@ -58,6 +58,8 @@ public struct UploadJob: Equatable, Codable, Sendable {
     public var policy: UploadPolicy
     /// The fingerprint came from the host, so ours cannot be compared with it.
     public var fingerprintIsHostSupplied: Bool?
+    /// The app's own folder when the job was made. iOS moves it when the app is updated, and the row outlives that.
+    public var home: String?
     public var remoteTerminated: Bool
 
     public var createdAt: Date
@@ -89,15 +91,29 @@ public struct UploadJob: Equatable, Codable, Sendable {
     var remoteLeftBehind: String? { state == .completed || remoteTerminated ? nil : uploadUrl }
 
     /// The file whose bytes are sent: the staged copy if there is one, else the source.
-    var fileURL: URL { stagedPath.map { Self.fileURL($0) } ?? Self.fileURL(sourceUri) }
+    var fileURL: URL { stagedURL ?? sourceURL }
+
+    var sourceURL: URL { moved(Self.fileURL(sourceUri)) }
+    var stagedURL: URL? { stagedPath.map(stagedURL) }
+    /// Copies are made in our own folder, and possibly later than the job, after an update.
+    func stagedURL(_ path: String) -> URL { Self.inThisHome(moved(URL(fileURLWithPath: path))) }
+
+    /// Where a file of ours is now. One that was not in our folder is another app's, and stays where the host said.
+    private func moved(_ url: URL) -> URL {
+        let now = NSHomeDirectory()
+        guard let home, home != now else { return url }
+        let plain = { (path: String) in path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path }
+        let path = plain(url.path), old = plain(home) + "/"
+        return path.hasPrefix(old) ? URL(fileURLWithPath: now + "/" + path.dropFirst(old.count)) : url
+    }
 
     /// A host may pass a plain path or a `file:` URL, and the URL may be percent-encoded.
     static func fileURL(_ uri: String) -> URL {
-        if let url = URL(string: uri), url.isFileURL { return inThisHome(url) }
-        return inThisHome(URL(fileURLWithPath: uri))
+        if let url = URL(string: uri), url.isFileURL { return url }
+        return URL(fileURLWithPath: uri)
     }
 
-    /// iOS moves an app's files to a folder of another name when the app is updated, and a row outlives that.
+    /// Only for a file known to be ours: another app's has a path of the same form.
     public static func inThisHome(_ url: URL, home: String = NSHomeDirectory()) -> URL {
         let homes = "/Data/Application/"
         guard home.contains(homes), let old = url.path.range(of: homes) else { return url }

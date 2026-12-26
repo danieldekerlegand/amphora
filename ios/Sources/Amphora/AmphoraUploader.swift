@@ -82,7 +82,14 @@ public actor AmphoraUploader {
     private func launched() throws -> Task<ReconcileReport, any Error> {
         guard let reconcile else { throw AmphoraError.notConfigured }
         if let launch { return launch }
-        let new = Task { try await reconcile() }
+        let new = Task {
+            do {
+                return try await reconcile()
+            } catch {
+                launch = nil // whether or not anyone waits for it, or the next to ask would hear of an old failure
+                throw error
+            }
+        }
         launch = new
         return new
     }
@@ -91,13 +98,7 @@ public actor AmphoraUploader {
     /// several call sites. Throws if the registry could not be read, and the next call tries again.
     @discardableResult
     public func ready() async throws -> ReconcileReport {
-        let asked = try launched()
-        do {
-            return try await asked.value
-        } catch {
-            if launch == asked { launch = nil }
-            throw error
-        }
+        try await launched().value
     }
 
     /// Bridge for `application(_:handleEventsForBackgroundURLSession:completionHandler:)`.

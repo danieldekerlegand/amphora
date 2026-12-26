@@ -117,6 +117,7 @@ public actor DefaultUploadEngine: UploadEngine {
             schemaVersion: UploadJob.schemaVersion
         )
         job.fingerprintIsHostSupplied = request.fingerprint != nil
+        job.home = NSHomeDirectory()
         // Durable before we return the id, so a crash on the very next line still leaves a job the
         // reconciler can find.
         try await store.insert(job)
@@ -241,7 +242,7 @@ public actor DefaultUploadEngine: UploadEngine {
             await releaseIfOver(job.id)
 
         case let .deleteStagedFile(path):
-            try? FileManager.default.removeItem(at: UploadJob.fileURL(path))
+            try? FileManager.default.removeItem(at: job.stagedURL(path))
 
         case let .terminateRemote(uploadUrl):
             // Offline, or refused, a later launch asks again: for the row's own remote because it keeps

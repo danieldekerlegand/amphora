@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-26T23:35:11+00:00",
+  "updated": "2026-12-26T23:54:51+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2526,6 +2526,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 33 (a6fee37): two minors, fixed"
+        },
+        {
+          "at": "2026-12-26T23:54:50+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 34 (d0e5d53): a half could outlive a job canceled while the disk was full; fixed"
         }
       ]
     },
@@ -2846,6 +2853,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 33 (a6fee37): an iOS launch still took an unreadable registry for an empty one; it fails and can be tried again now"
+        },
+        {
+          "at": "2026-12-26T23:54:51+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 34 (d0e5d53): nothing in the remove path. The major was in new code beside it, which took another app's file for ours after an update; fixed"
         }
       ]
     },
