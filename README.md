@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**69 of 93 items done** — 5 in-progress · 4 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-26 23:54.*
+**69 of 93 items done** — 3 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-26 23:55.*
 
-<img src=".github/roadmap/overall-9f6592fe.svg" width="640" alt="69 of 93 items done">
+<img src=".github/roadmap/overall-22d3294e.svg" width="640" alt="69 of 93 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -29,8 +29,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0-87dac6c2.svg" width="220" alt="5 of 5"> 5 / 5 |
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1-2e9c9b3f.svg" width="220" alt="1 of 5"> 1 / 5 |
 | 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2-b53a4337.svg" width="220" alt="44 of 46"> 44 / 46 |
-| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3-3c5f8b45.svg" width="220" alt="15 of 20"> 15 / 20 |
-| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4-d7b25149.svg" width="220" alt="4 of 5"> 4 / 5 |
+| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3-5c4f3998.svg" width="220" alt="15 of 20"> 15 / 20 |
+| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4-e1ce8dea.svg" width="220" alt="4 of 5"> 4 / 5 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5-35f6d605.svg" width="220" alt="0 of 7"> 0 / 7 |
 | 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6-16cd3caa.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7-70c4921f.svg" width="220" alt="0 of 2"> 0 / 2 |
@@ -120,7 +120,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | `fix-cached-network-status` | A gate is judged by the last network callback, not the network in use, on both ports<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 6 → 8 → 8 → 9 → 10 | done | fix | Critic round 14, finding 1, reproduced on the JVM |
 | 3 | `fix-round-14-polish` | Two Android guards have no test, and state-machine.md says a disk filling mid-write blocks at once<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 8 → 6 → 7 → 9 → 10 | done | fix | Critic round 14, findings 5 and 6 |
 | 3 | `fix-continued-gone-after-relaunch` | iOS 17+: a continued upload that proves gone after a relaunch fails instead of being made again<br>*Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.* · rounds 9 → 9 | done | fix | Critic round 16, finding 7, by reading |
-| 3 | `fix-long-copy-without-service` | Android: a copy that takes over ten minutes without a foreground service starts over each time<br>*Done when: a worker stopped in the middle of a copy leaves what it has for the next, which copies only the rest; a copy cut short by a power loss is never taken for a whole one; tested.* · rounds 4 → 7 → 8 → 9 → 8 | in-progress | fix | Critic round 16, finding 10, by reading |
+| 3 | `fix-long-copy-without-service` | Android: a copy that takes over ten minutes without a foreground service starts over each time<br>*Five rounds this session: 4, 7, 8, 9, 8. Every finding is fixed; what is missing is two clean rounds in a row. A power cut and a real allocateBytes were never tried.* · rounds 4 → 7 → 8 → 9 → 8 | review | fix | Critic round 16, finding 10, by reading |
 | 3 | `fix-diverged-at-launch` | Both ports: a job whose server lost bytes stays in RECOVERING after a launch, because RECOVERING ignores OffsetDiverged<br>*Done: on both ports a job whose server lost bytes expires at launch and its remote is deleted, with shared rows. Two consecutive clean rounds (21, 22); CI green on both ports in run 51748712016 (7904f18).* · rounds 8 → 8 → 8 → 9 → 9 | done | fix | Critic round 17, finding 7, reproduced on Kotlin |
 | 3 | `fix-events-out-of-order` | Android: two events of one job can reach the host's listener in the wrong order<br>*One clean round, 25, and it was the fifth, the cap. Needs a second in another session. Done when: the last state a listener hears of a job is the one it is in, with a test that fails without it.* · rounds 7 → 7 → 7 → 8 → 9 | review | fix | Written while documenting the concurrency model: Emit reads the row and delivers it outside the engine's mutex, by reading |
 | 3 | `fix-ios-guide-launch-race` | iOS guide: the two app-delegate calls race, so a completion handler can be dropped, and the database folder may not exist<br>*Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.* · rounds 6 → 6 → 8 → 8 → 9 → 9 | done | fix | Found writing the React Native binding, by reading |
@@ -133,7 +133,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 9 → 9 | done | unblock | ROADMAP Phase 3 |
 | 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 9 → 9 | done | feature | StorageGovernor.kt:97 |
 | 4 | `change-policy-in-flight` | Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 5 → 6 → 9 → 9 | done | feature | Design judge 1 of the example app |
-| 4 | `remove-finished-job` | A host cannot take a finished, failed or canceled upload off the list<br>*Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch.* · rounds 3 → 4 → 7 → 9 → 6 → 8 → 7 | in-progress | feature | Design judge 2, major 3 |
+| 4 | `remove-finished-job` | A host cannot take a finished, failed or canceled upload off the list<br>*Seven rounds this session, the last 7. Every finding is fixed, and the last found nothing in the remove path itself; what is missing is two clean rounds in a row.* · rounds 3 → 4 → 7 → 9 → 6 → 8 → 7 | review | feature | Design judge 2, major 3 |
 | 5 | `device-android15-datasync` | Device: Android 15 dataSync 6 h budget, local file<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
 | 5 | `device-ios-native` | Device: iOS 17+ native resumable transport<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |
 | 5 | `device-ios-photos` | Device: iOS Photos asset<br>*Needs hardware* | blocked | feature | ROADMAP Phase 4 |

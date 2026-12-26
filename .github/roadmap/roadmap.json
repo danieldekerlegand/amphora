@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-26T23:54:51+00:00",
+  "updated": "2026-12-26T23:55:02+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2494,10 +2494,10 @@
       "wave": 3,
       "id": "fix-long-copy-without-service",
       "title": "Android: a copy that takes over ten minutes without a foreground service starts over each time",
-      "status": "in-progress",
+      "status": "review",
       "category": "fix",
       "source": "Critic round 16, finding 10, by reading",
-      "note": "Done when: a worker stopped in the middle of a copy leaves what it has for the next, which copies only the rest; a copy cut short by a power loss is never taken for a whole one; tested.",
+      "note": "Five rounds this session: 4, 7, 8, 9, 8. Every finding is fixed; what is missing is two clean rounds in a row. A power cut and a real allocateBytes were never tried.",
       "rounds": [
         {
           "at": "2026-12-25T10:48:24+00:00",
@@ -2807,10 +2807,10 @@
       "wave": 4,
       "id": "remove-finished-job",
       "title": "A host cannot take a finished, failed or canceled upload off the list",
-      "status": "in-progress",
+      "status": "review",
       "category": "feature",
       "source": "Design judge 2, major 3",
-      "note": "Done when: a host can remove a job that is over; one that is not stays; a completed file on the server is never deleted by it, and anything else left there is, now or at a later launch.",
+      "note": "Seven rounds this session, the last 7. Every finding is fixed, and the last found nothing in the remove path itself; what is missing is two clean rounds in a row.",
       "rounds": [
         {
           "at": "2026-12-25T09:39:53+00:00",
