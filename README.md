@@ -10,7 +10,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 **69 of 93 items done** — 5 in-progress · 4 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-26 23:35.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="69 of 93 items done">
+<img src=".github/roadmap/overall.svg?v=9f6592fe" width="640" alt="69 of 93 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -26,14 +26,14 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Wave | Theme | Focus | Progress |
 |---|---|---|---|
-| 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg" width="220" alt="5 of 5"> 5 / 5 |
-| 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="1 of 5"> 1 / 5 |
-| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="44 of 46"> 44 / 46 |
-| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="15 of 20"> 15 / 20 |
-| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="4 of 5"> 4 / 5 |
-| 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 7"> 0 / 7 |
-| 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6.svg" width="220" alt="0 of 3"> 0 / 3 |
-| 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7.svg" width="220" alt="0 of 2"> 0 / 2 |
+| 0 | Shipped | Phase 1, closed 2026-09-12 | <img src=".github/roadmap/wave-0.svg?v=87dac6c2" width="220" alt="5 of 5"> 5 / 5 |
+| 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg?v=2e9c9b3f" width="220" alt="1 of 5"> 1 / 5 |
+| 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg?v=b53a4337" width="220" alt="44 of 46"> 44 / 46 |
+| 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg?v=3c5f8b45" width="220" alt="15 of 20"> 15 / 20 |
+| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg?v=d7b25149" width="220" alt="4 of 5"> 4 / 5 |
+| 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg?v=35f6d605" width="220" alt="0 of 7"> 0 / 7 |
+| 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6.svg?v=16cd3caa" width="220" alt="0 of 3"> 0 / 3 |
+| 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7.svg?v=70c4921f" width="220" alt="0 of 2"> 0 / 2 |
 
 ### Before / after
 
