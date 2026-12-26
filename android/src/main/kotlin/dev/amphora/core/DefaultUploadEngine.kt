@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Applies [UploadStateMachine] transitions and performs the effects they declare.
@@ -43,13 +44,23 @@ class DefaultUploadEngine(
     private val now: () -> Long = System::currentTimeMillis,
 ) : UploadEngine {
 
-    private val readySignal = CompletableDeferred<ReconcileReport>()
+    /** Both are read and written under [launch]'s own monitor. */
+    private var readySignal = CompletableDeferred<ReconcileReport>()
+    private var launchAgain: (() -> Unit)? = null
+    private val launch = Any()
+
+    /** How far each job's bytes got since its row last changed. */
+    private val sent = ConcurrentHashMap<String, Long>()
 
     /** Serialises reduce→persist. Without it two concurrent events read the same row and the
      *  second write silently discards the first transition. */
     private val mutex = Mutex()
 
-    override suspend fun awaitReady(): ReconcileReport = readySignal.await()
+    override suspend fun awaitReady(): ReconcileReport {
+        val (again, signal) = synchronized(launch) { (launchAgain to readySignal).also { launchAgain = null } }
+        again?.invoke()
+        return signal.await()
+    }
 
     private val registryRead = CompletableDeferred<Unit>()
 
@@ -60,12 +71,23 @@ class DefaultUploadEngine(
      */
     fun openForCommands() { registryRead.complete(Unit) }
 
-    fun completeReady(report: ReconcileReport) {
-        if (!readySignal.isCompleted) readySignal.complete(report)
+    fun completeReady(report: ReconcileReport) { synchronized(launch) { readySignal }.complete(report) }
+
+    /** Whoever waits hears what went wrong. The next to ask has it tried again: a disk may have been full. */
+    fun failReady(error: Throwable, again: () -> Unit) {
+        val failed = synchronized(launch) {
+            readySignal.also { readySignal = CompletableDeferred(); launchAgain = again }
+        }
+        failed.completeExceptionally(error)
     }
 
-    /** `ready()` reports what went wrong. Never completing would leave the host waiting forever. */
-    fun failReady(error: Throwable) { readySignal.completeExceptionally(error) }
+    private val isLaunching get() = synchronized(launch) { !readySignal.isCompleted && launchAgain == null }
+
+    /** The row learns of the bytes only when they stop. */
+    override fun withProgress(job: UploadJob): UploadJob {
+        val at = sent[job.id]
+        return if (at == null || job.state != UploadState.UPLOADING) job else job.copy(bytesTransferred = minOf(at, job.sizeBytes))
+    }
 
     // ---- commands ------------------------------------------------------------
 
@@ -151,7 +173,9 @@ class DefaultUploadEngine(
                 if (event is UploadEvent.RemoteCreated) dao.addStrays(listOf(StrayRemote(event.uploadUrl)))
                 return@withContext
             }
-            val transition = UploadStateMachine.reduce(current, event, now())
+            // With where the bytes got to, for the row to say when they stop. A hint, as the row's own number is (I1).
+            val transition = UploadStateMachine.reduce(withProgress(current), event, now())
+            sent.remove(jobId)
             next = transition.job
             effects = transition.effects
 
@@ -213,7 +237,7 @@ class DefaultUploadEngine(
                 // Offline, or refused, a later launch asks again: for the row's own remote because it keeps
                 // remoteTerminated=false, for any other because the transition listed it as a stray.
                 // Nothing follows an expired job's, so the launch does not wait for it either.
-                if (job.state == UploadState.EXPIRED && !readySignal.isCompleted) return
+                if (job.state == UploadState.EXPIRED && isLaunching) return
                 val ok = transport.deleteUnlessNamed(dao, effect.uploadUrl)
                 if (ok) mutex.withLock {
                     dao.forgetStray(effect.uploadUrl)
@@ -307,6 +331,7 @@ class DefaultUploadEngine(
                 // StorageReservationDenied no longer arrives here: SourcePreparation maps it to
                 // SpaceDenied itself and returns null, which lands on the same DONE below.
                 // It moved so a conformance row can observe the event rather than the exception.
+                releaseIfOver(jobId) // a source that broke off left its half, and the job may have ended meanwhile
                 dispatch(jobId, UploadEvent.TransportError(transport.classify(error), error.message))
                 return SliceOutcome.DONE
             } ?: return SliceOutcome.DONE
@@ -351,7 +376,7 @@ class DefaultUploadEngine(
                     totalSize = job.sizeBytes,
                     maxBytes = byteCeiling,
                     deadlineMillis = deadline,
-                    onProgress = { emitter.progress(jobId, it, job.sizeBytes) },
+                    onProgress = { sent[jobId] = it; emitter.progress(jobId, it, job.sizeBytes) },
                 )
                 dispatch(jobId, UploadEvent.OffsetAdvanced(result.ackedOffset))
                 when {
@@ -409,7 +434,7 @@ class DefaultUploadEngine(
             stillWanted = {
                 val row = dao.get(job.id)
                 // Nobody recorded a copy the row does not name, so nobody else would delete it.
-                if (row?.state != UploadState.CREATING && (row?.stagedPath == null || row.isTerminal)) storage.releaseFor(job.id)
+                if (!releaseIfOver(job.id) && row?.state != UploadState.CREATING && row?.stagedPath == null) storage.setAside(job.id)
                 row?.state == UploadState.CREATING
             },
             create = { 

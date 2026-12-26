@@ -36,6 +36,22 @@ export function nameOf(job: UploadJob): string {
   try { return decodeURIComponent(last); } catch { return last; }
 }
 
+/**
+ * A long name, cut between words, with its end: that is what tells take 3 from take 4. The last two words stay on one
+ * line where they are short, so that ".mov" is never alone on it.
+ */
+export function shortName(name: string, most = 42): string {
+  let shown = name;
+  if (name.length > most) {
+    const words = name.split(' ');
+    let end = words.pop()!, start = '';
+    while (words.length > 1 && end.length + words[words.length - 1].length < most * 0.65) end = `${words.pop()} ${end}`;
+    while (words.length > 0 && start.length + words[0].length + end.length + 3 <= most) start += `${words.shift()} `;
+    shown = start ? `${start}… ${end}` : `${name.slice(0, most / 2)}…${name.slice(1 - most / 2)}`; // one long word
+  }
+  return shown.replace(/ (\S+) (\S+)$/, (all, a: string, b: string) => (a.length + b.length < 16 ? ` ${a}\u00a0${b}` : all));
+}
+
 /** Who a server is, for a person. */
 export function serverName(address: string): string {
   const host = /^https?:\/\/([^\s/:]+)/.exec(address)?.[1] ?? address;
@@ -63,6 +79,8 @@ export interface Telling {
   way?: 'mobile' | 'space';
   /** Nothing worth doing with one tap: it goes on by itself, or would end the same way again. The row leads to the whole story. */
   opens?: boolean;
+  /** For the button that leads there. */
+  open?: string;
   /** The library is done with it. `again` is the same file once more, `choose` a file that has to be found first. */
   renew?: 'again' | 'choose';
   canCancel: boolean;
@@ -96,21 +114,19 @@ export function tell(job: UploadJob, now: number, conditions?: Conditions | null
         'The connection was lost. It continues from where it stopped, by itself.',
       );
     }
-    case 'BLOCKED': return {
-      ...waiting(...blocked(job, conditions)),
-      way: job.blockReason === 'NETWORK_DISALLOWED' && conditions?.network !== 'LOW_DATA' ? 'mobile'
-        : ['STORAGE_LOW', 'REMAINDER_STAGING_DENIED'].includes(job.blockReason ?? '') ? 'space' : undefined,
-    };
+    case 'BLOCKED': return ['STORAGE_LOW', 'REMAINDER_STAGING_DENIED'].includes(job.blockReason ?? '')
+      ? { ...waiting(...blocked(job, conditions)), group: 'attention', way: 'space', open: 'Fix' }
+      : { ...waiting(...blocked(job, conditions)), way: job.blockReason === 'NETWORK_DISALLOWED' && conditions?.network !== 'LOW_DATA' ? 'mobile' : undefined };
     case 'COMPLETED': return {
       group: 'finished', tone: 'good', short: `Uploaded ${when(job.completedAt ?? job.updatedAt, now)}`,
       long: `${size(job.sizeBytes)}${job.completedAt ? ` in ${took(job.completedAt - job.createdAt)}` : ''}`, canCancel: false, canRemove: true,
     };
     case 'CANCELED': return {
-      group: 'finished', tone: 'quiet', short: 'Canceled', long: 'You canceled it. Nothing of it is kept on the server.', renew: 'again', canCancel: false, canRemove: true,
+      group: 'finished', tone: 'quiet', short: `Canceled ${when(job.updatedAt, now)}`, long: 'You canceled it. Nothing of it is kept on the server.', renew: 'again', canCancel: false, canRemove: true,
     };
     case 'EXPIRED': return stuck('The server let go of it', 'It took too long, and the server deleted what it had. Try again to send it from the start.');
     case 'FAILED': return job.errorClass === 'SOURCE_GONE'
-      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : { ...stuck(...failed(job)), opens: job.errorClass !== 'TRANSIENT' };
+      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : { ...stuck(...failed(job)), ...(job.errorClass !== 'TRANSIENT' && { opens: true, open: 'Fix' }) };
   }
 }
 

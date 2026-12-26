@@ -7,7 +7,7 @@ import { fileIcon, Icon, type IconName } from '../ui/Icon';
 import { Button, Card, Label, Line, Ring, RoundButton, SmallButton } from '../ui/parts';
 import { space, useTheme } from '../ui/theme';
 import { Vessel } from '../ui/Vessel';
-import { fraction, isRenewed, nameOf, networkWords, overview, percent, size, tell, timeLeft, type Group } from '../ui/words';
+import { fraction, isRenewed, nameOf, networkWords, overview, percent, shortName, size, tell, timeLeft, type Group } from '../ui/words';
 
 const groups: [string, ...Group[]][] = [['Needs you', 'attention'], ['Uploading', 'moving'], ['On hold', 'waiting', 'paused'], ['Recent', 'finished']];
 const mainLabel = { pause: 'Pause', resume: 'Resume', retry: 'Try again' };
@@ -25,7 +25,7 @@ export function Queue({ uploads, onOpen, onAdd, onRenew }: {
   };
   return (
     <View style={[styles.fill, { backgroundColor: theme.page }]}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: edge.top + space.l, paddingBottom: edge.bottom + 108 }]}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: edge.top + space.l, paddingBottom: edge.bottom + 108 }, jobs?.length === 0 && styles.whole]}>
         <Label kind="title" accessibilityRole="header">Uploads</Label>
         {uploads.problem && <Label color="bad">{uploads.problem}</Label>}
         {jobs === null && !uploads.problem && <Loading />}
@@ -104,32 +104,33 @@ function Fact({ icon, text, inTheWay }: { icon: IconName; text: string; inTheWay
 
 function Row({ job, uploads, onOpen, onRenew }: { job: UploadJob; uploads: Uploads; onOpen: () => void; onRenew: (job: UploadJob) => void }) {
   const theme = useTheme();
-  const { short, group, tone, main, renew, opens } = tell(job, uploads.now, uploads.conditions);
+  const { short, group, tone, main, renew, opens, open } = tell(job, uploads.now, uploads.conditions);
   const speed = uploads.speeds[job.id];
   const uploading = job.state === 'UPLOADING';
   const started = `${percent(job)}% of ${size(job.sizeBytes)}`;
   const reason = uploading ? null : short;
   const detail = uploading ? `${started}${speed ? ` · ${timeLeft((job.sizeBytes - job.bytesTransferred) / speed)}` : ''}`
-    : group === 'finished' ? size(job.sizeBytes) : group === 'waiting' || group === 'paused' ? `${percent(job)}%` : null;
+    : group === 'finished' ? size(job.sizeBytes) : tone === 'bad' ? null : `${percent(job)}%`;
   const name = nameOf(job);
-  const icon = group === 'attention' ? 'alert' : job.state === 'COMPLETED' ? 'check' : job.state === 'CANCELED' ? 'canceled' : fileIcon(job.contentType);
+  const icon = tone === 'bad' ? 'alert' : job.state === 'COMPLETED' ? 'check' : job.state === 'CANCELED' ? 'canceled' : fileIcon(job.contentType);
   return (
     <View style={styles.row}>
       <Pressable style={({ pressed }) => [styles.open, { opacity: pressed ? 0.6 : 1 }]} onPress={onOpen}
         accessibilityRole="button" accessibilityLabel={[name, uploading && 'uploading', reason, detail].filter(Boolean).join(', ')}>
-        <Ring share={group === 'finished' || group === 'attention' ? null : fraction(job)} tone={tone} icon={icon} />
+        <Ring share={group === 'finished' || tone === 'bad' ? null : fraction(job)} tone={tone} icon={icon} />
         <View style={styles.words}>
-          <Label kind="strong" numberOfLines={1} ellipsizeMode="middle">{name}</Label>
+          <Label kind="strong">{shortName(name)}</Label>
           <Label kind="small" color="quiet">
             {reason && <Label kind="small" color={group === 'attention' || group === 'waiting' ? tone : 'quiet'}>{reason}</Label>}
             {reason && detail && ' · '}{detail}
           </Label>
         </View>
       </Pressable>
-      {main && !opens ? <RoundButton icon={mainIcon[main]} label={`${mainLabel[main]} ${name}`} onPress={() => uploads.run(main, job.id)} />
+      {open ? <SmallButton label={open} name={`Fix ${name}`} onPress={onOpen} />
+        : main && !opens ? <RoundButton icon={mainIcon[main]} label={`${mainLabel[main]} ${name}`} onPress={() => uploads.run(main, job.id)} />
         : renew && !isRenewed(job, uploads.jobs ?? [])
           ? renew === 'choose' ? <SmallButton label="Choose" name={`Choose ${name} again`} onPress={() => onRenew(job)} />
-            : <SmallButton label="Retry" name={`Upload ${name} again`} onPress={() => onRenew(job)} />
+            : <SmallButton label="Again" name={`Upload ${name} again`} onPress={() => onRenew(job)} />
           : <Pressable style={styles.more} onPress={onOpen} accessibilityElementsHidden importantForAccessibility="no"><Icon name="more" color={theme.quiet} size={18} /></Pressable>}
     </View>
   );
@@ -174,7 +175,7 @@ function Empty() {
   return (
     <View style={styles.empty}>
       <Vessel share={0} tone="accent" theme={useTheme()} height={190} />
-      <Label kind="heading">Send your first file</Label>
+      <Label kind="heading">Add your first file</Label>
       <Label color="quiet" style={styles.centered}>Close the app or lose the signal. It picks up where it stopped.</Label>
     </View>
   );
@@ -183,6 +184,7 @@ function Empty() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingHorizontal: space.l, gap: space.l },
+  whole: { flexGrow: 1 },
   group: { gap: space.s },
   groupTitle: { marginLeft: space.l },
   summary: { flexDirection: 'row', alignItems: 'center', gap: space.l, paddingHorizontal: space.l + space.xs, paddingVertical: space.m },
@@ -193,7 +195,7 @@ const styles = StyleSheet.create({
   open: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingVertical: 10 },
   more: { height: 48, justifyContent: 'center', paddingLeft: space.s },
   words: { flex: 1, gap: 2 },
-  empty: { alignItems: 'center', gap: space.m, paddingVertical: space.xxl, paddingHorizontal: space.xl },
+  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.m, paddingVertical: space.xxl, paddingHorizontal: space.xl },
   centered: { textAlign: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: space.m, paddingHorizontal: space.l, borderTopWidth: StyleSheet.hairlineWidth },
 });

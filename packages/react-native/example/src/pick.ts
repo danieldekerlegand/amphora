@@ -33,3 +33,17 @@ export async function giveBack(uri: string): Promise<void> {
     console.warn(error); // The upload is over either way.
   }
 }
+
+const launchedAt = Date.now();
+let gaveBack = false;
+
+/** What an earlier run picked and never uploaded, because it ended in between. Once, before anything new is picked. */
+export async function giveBackTheRest(): Promise<void> {
+  if (Platform.OS !== 'ios' || gaveBack) return;
+  gaveBack = true;
+  try {
+    await NativeModules.KeptFiles.keepOnly((await getJobs()).map((job) => job.sourceUri), launchedAt);
+  } catch (error) {
+    console.warn(error);
+  }
+}

@@ -27,11 +27,12 @@ Nothing is published yet, so a host takes the package and both native libraries 
 repository. [`example/`](example) is such a host. React Native 0.76 or later; iOS 15.1, Android 8 (API 26).
 
 ```sh
-npm install --install-links path/to/amphora/packages/react-native
+echo 'install-links=true' >> .npmrc
+npm install path/to/amphora/packages/react-native
 ```
 
-`--install-links` makes npm copy the package. Without it npm makes a link, which Metro does not follow; the example
-lives with that, and its [`metro.config.js`](example/metro.config.js) shows how.
+The first line makes npm copy the package, now and at every later install. Without it npm makes a link, which Metro
+does not follow; the example lives with that, and its [`metro.config.js`](example/metro.config.js) shows how.
 
 **Android.** Autolinking finds the module. Amphora itself goes in `settings.gradle`:
 

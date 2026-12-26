@@ -55,7 +55,7 @@ public final class BackgroundSessionManager: NSObject, @unchecked Sendable {
 
     private let log = Logger(subsystem: "dev.amphora", category: "session")
     private let events: any UploadEventSink
-    private let progress: ProgressCoalescer
+    let progress: ProgressCoalescer
 
     /// Guards the mutable properties in the table above, and nothing else. Held for single field
     /// reads and writes only: no network call, no delegate dispatch and no `await` happens under

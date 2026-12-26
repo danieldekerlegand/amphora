@@ -77,11 +77,7 @@ public actor SQLiteUploadStore: UploadStore {
         let kept = try prepare("SELECT 1 FROM kept_remotes WHERE upload_url = ?")
         defer { sqlite3_finalize(kept) }
         try bind(uploadUrl, at: 1, in: kept)
-        switch sqlite3_step(kept) {
-        case SQLITE_ROW: return true
-        case SQLITE_DONE: break
-        default: throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
-        }
+        if try nextRow(kept) { return true }
         return try load("SELECT payload FROM upload_jobs WHERE state NOT IN ('canceled', 'failed')").contains { $0.uploadUrl == uploadUrl }
     }
 
@@ -89,7 +85,7 @@ public actor SQLiteUploadStore: UploadStore {
         let statement = try prepare("SELECT upload_url FROM stray_remotes ORDER BY rowid")
         defer { sqlite3_finalize(statement) }
         var urls: [String] = []
-        while sqlite3_step(statement) == SQLITE_ROW { urls.append(String(cString: sqlite3_column_text(statement, 0))) }
+        while try nextRow(statement) { urls.append(String(cString: sqlite3_column_text(statement, 0))) }
         return urls
     }
 
@@ -238,7 +234,7 @@ public actor SQLiteUploadStore: UploadStore {
         let statement = try prepare("SELECT data FROM resume_data WHERE id = ?")
         defer { sqlite3_finalize(statement) }
         try bind(id, at: 1, in: statement)
-        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+        guard try nextRow(statement) else { return nil }
         let bytes = sqlite3_column_blob(statement, 0)
         return Data(bytes: bytes!, count: Int(sqlite3_column_bytes(statement, 0)))
     }
@@ -268,7 +264,7 @@ public actor SQLiteUploadStore: UploadStore {
         defer { sqlite3_finalize(statement) }
         try bindAll(bindings, to: statement)
         var jobs: [UploadJob] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        while try nextRow(statement) {
             let bytes = sqlite3_column_blob(statement, 0)
             jobs.append(try decoder.decode(UploadJob.self, from: Data(bytes: bytes!, count: Int(sqlite3_column_bytes(statement, 0)))))
         }
@@ -288,6 +284,15 @@ public actor SQLiteUploadStore: UploadStore {
             throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
         }
         return statement
+    }
+
+    /// False at the end. A registry that cannot be read is not an empty one: whoever is told "no such job" deletes its files.
+    private func nextRow(_ statement: OpaquePointer) throws -> Bool {
+        switch sqlite3_step(statement) {
+        case SQLITE_ROW: return true
+        case SQLITE_DONE: return false
+        default: throw StoreError.sqlite(String(cString: sqlite3_errmsg(connection.handle)))
+        }
     }
 
     private func step(_ statement: OpaquePointer) throws {

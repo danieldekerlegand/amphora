@@ -59,10 +59,11 @@ class StorageGovernor(
 
     /**
      * Reserve space for a staged copy. Allocation failure is typed so the caller cannot
-     * accidentally continue with an unreserved copy.
+     * accidentally continue with an unreserved copy. The first [earlier] bytes, which [takeUnfinished] found, are kept
+     * then for when there is room.
      */
     @RequiresApi(Build.VERSION_CODES.O)
-    fun reserve(jobId: String, bytes: Long): Reservation {
+    fun reserve(jobId: String, bytes: Long, earlier: Long = 0): Reservation {
         // Application-private storage, not the cache dir: cache is exactly what gets reclaimed.
         partFile(jobId).delete() // it is being made again, and would take the space twice
         val target = copyingFile(jobId)
@@ -74,6 +75,10 @@ class StorageGovernor(
             }
             Reservation(jobId, target, bytes, System.currentTimeMillis())
         } catch (error: Exception) {
+            if (earlier > 0) runCatching {
+                RandomAccessFile(target, "rw").use { it.setLength(earlier) }
+                target.renameTo(halfFile(jobId))
+            }
             target.delete()
             throw StorageReservationDenied(jobId, bytes, error)
         }
@@ -104,6 +109,9 @@ class StorageGovernor(
     fun keepUnfinished(reservation: Reservation) {
         if (!reservation.file.renameTo(halfFile(reservation.jobId))) reservation.file.delete()
     }
+
+    /** A whole copy that no row names yet, and whose job was stopped just then. The next worker starts from it. */
+    fun setAside(jobId: String) { partFile(jobId).renameTo(halfFile(jobId)) }
 
     /** Make what [keepUnfinished] kept the start of the next copy. Returns its length, 0 if there is none. */
     fun takeUnfinished(jobId: String): Long {

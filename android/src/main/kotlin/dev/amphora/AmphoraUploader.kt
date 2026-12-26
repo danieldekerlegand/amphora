@@ -13,6 +13,7 @@ import dev.amphora.model.UploadJob
 import dev.amphora.store.UploadDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -36,9 +37,9 @@ class AmphoraUploader internal constructor(
 
     // --- discovery ------------------------------------------------------------
 
-    fun jobs(): Flow<List<UploadJob>> = dao.observeAll()
+    fun jobs(): Flow<List<UploadJob>> = dao.observeAll().map { jobs -> jobs.map(engine::withProgress) }
 
-    suspend fun job(id: String): UploadJob? = dao.get(id)
+    suspend fun job(id: String): UploadJob? = dao.get(id)?.let(engine::withProgress)
 
     /** What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
      *  Offline can also mean that Data Saver or Doze keeps this app alone from the network.

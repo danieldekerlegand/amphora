@@ -60,7 +60,8 @@ import java.util.concurrent.atomic.AtomicReference
  *    the worker is really out, which can be later than when it was canceled. The mutex does not do this: it is
  *    never held while bytes move.
  * 4. **Commands that need a worker wait until the reconciler has read which jobs were left over**, so it
- *    cannot take a new one for an orphan. It reads each row again before recovering it.
+ *    cannot take a new one for an orphan. It reads each row again before recovering it. When it runs again because
+ *    a launch failed, commands are open, and that second look and the lease are what keeps the two apart.
  *
  * Shared mutable state outside the database:
  *
@@ -69,7 +70,9 @@ import java.util.concurrent.atomic.AtomicReference
  * | `instance` | first caller | `@Volatile`, and written under the companion's monitor |
  * | `tokenProvider` | host | `@Volatile` |
  * | `listeners` | host | `CopyOnWriteArraySet` |
- * | `readySignal`, `registryRead` in the engine | [scope] | `CompletableDeferred` |
+ * | `registryRead` in the engine | [scope] | `CompletableDeferred` |
+ * | `readySignal`, `launchAgain` in the engine | [scope]; whoever asks after a failed launch | a monitor of their own |
+ * | `sent` in the engine | OkHttp's threads; whoever moves the job | `ConcurrentHashMap`; only a hint, so the last one wins |
  * | `last` in `NetworkGovernor` | network callback; whoever asks | `@Volatile`; only for when the system will not say |
  * | what `CoalescingEmitter` holds back | OkHttp's threads, workers, any dispatcher of an event | its own monitor |
  * | `events` | whoever the emitter runs for | `Channel`, read by one coroutine of [scope] |
@@ -172,11 +175,7 @@ class AmphoraGraph private constructor(context: Context) {
         // The one place listeners are called from. They hold nothing up but each other, whatever they do.
         scope.launch { for (event in events) event() }
         scope.launch {
-            try {
-                engine.completeReady(reconciler.reconcile())
-            } catch (error: Exception) {
-                engine.failReady(error)
-            }
+            reconcile()
             launch {
                 try {
                     reconciler.deleteRemotes()
@@ -195,6 +194,14 @@ class AmphoraGraph private constructor(context: Context) {
                     Log.w("Amphora", "could not resume jobs waiting for a network or for space", error)
                 }
             }
+        }
+    }
+
+    private suspend fun reconcile() {
+        try {
+            engine.completeReady(reconciler.reconcile())
+        } catch (error: Exception) {
+            engine.failReady(error) { scope.launch { reconcile() } }
         }
     }
 

@@ -121,7 +121,7 @@ class SourceResolver(
 
     private suspend fun stage(job: UploadJob, source: InputStream, storage: StorageGovernor): File {
         val earlier = storage.takeUnfinished(job.id)
-        val reservation = storage.reserve(job.id, maxOf(job.sizeBytes, earlier))
+        val reservation = storage.reserve(job.id, maxOf(job.sizeBytes, earlier), earlier)
         try {
             RandomAccessFile(reservation.file, "rw").use { target ->
                 val copied = copy(source, target, earlier, reservation, storage)

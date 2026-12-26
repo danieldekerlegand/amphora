@@ -13,6 +13,7 @@ public actor AmphoraUploader {
     private var store: (any UploadStore)?
     private var network: NetworkGovernor?
     private var storage: StorageGovernor?
+    private var progress: ProgressCoalescer?
     private let completions: SystemCompletions
 
     public init(completions: SystemCompletions = SystemCompletions()) { self.completions = completions }
@@ -65,6 +66,7 @@ public actor AmphoraUploader {
         self.store = store
         self.network = network
         self.storage = storage
+        self.progress = progress
         self.engine = engine
         Task {
             let report = await reconciler.reconcile()
@@ -99,11 +101,19 @@ public actor AmphoraUploader {
 
     /// The newest first.
     public func jobs() async throws -> [UploadJob] {
-        try await store?.all().reversed() ?? []
+        try await store?.all().reversed().map(withProgress) ?? []
     }
 
     public func job(id: String) async throws -> UploadJob? {
-        try await store?.get(id: id)
+        try await store?.get(id: id).map(withProgress)
+    }
+
+    /// The row learns of the bytes only when they stop.
+    private func withProgress(_ job: UploadJob) -> UploadJob {
+        guard job.state == .uploading, let sent = progress?.peek(jobId: job.id) else { return job }
+        var job = job
+        job.bytesTransferred = min(sent, job.sizeBytes)
+        return job
     }
 
     /// What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
@@ -115,31 +125,39 @@ public actor AmphoraUploader {
 
     // MARK: - Commands
 
+    private func started() throws -> any UploadEngine {
+        guard let engine else { throw AmphoraError.notConfigured }
+        return engine
+    }
+
     /// Returns the client-generated job id immediately; the row is durable before this returns.
     public func enqueue(_ request: UploadRequest) async throws -> String {
-        guard let engine else { throw AmphoraError.notConfigured }
-        return try await engine.enqueue(request)
+        let engine = try started()
+        let id = try await engine.insert(request)
+        // Not waited for: the server can take as long as it likes to answer.
+        Task { await engine.dispatch(jobId: id, event: .schedule) }
+        return id
     }
 
     /// This and the commands below throw when the registry cannot be read or written, as on a full disk. The job is
-    /// then as it was.
-    public func pause(id: String) async throws { try await engine?.pause(id: id) }
-    public func resume(id: String) async throws { try await engine?.resume(id: id) }
+    /// then as it was. So does a call before `configure`.
+    public func pause(id: String) async throws { try await started().pause(id: id) }
+    public func resume(id: String) async throws { try await started().resume(id: id) }
 
     /// Works on a job this process has never seen running — the upload URL was persisted before
     /// the first byte, so the remote resource is always reclaimable.
-    public func cancel(id: String) async throws { try await engine?.cancel(id: id) }
-    public func retry(id: String) async throws { try await engine?.retry(id: id) }
+    public func cancel(id: String) async throws { try await started().cancel(id: id) }
+    public func retry(id: String) async throws { try await started().retry(id: id) }
 
     /// From now on this upload may use mobile data too, though not in Low Data Mode. One that waits for Wi-Fi goes
     /// on at once. One that iOS was already sending is taken from it and started again when the network is mobile,
     /// which takes the app: if Wi-Fi goes while the app is suspended, that waits until the app is next opened. One that
     /// was started again goes on only while the app runs: leave the app, and it waits until the app is next opened.
-    public func allowMobileData(id: String) async throws { try await engine?.allowMobileData(id: id) }
+    public func allowMobileData(id: String) async throws { try await started().allowMobileData(id: id) }
 
     /// Take an upload that is over off `jobs()`: completed, failed, expired or canceled. Any other stays. What a
     /// completed one left on the server stays too; what the others left is deleted. No event follows.
-    public func remove(id: String) async throws { try await engine?.remove(id: id) }
+    public func remove(id: String) async throws { try await started().remove(id: id) }
 }
 
 public struct Conditions: Sendable {

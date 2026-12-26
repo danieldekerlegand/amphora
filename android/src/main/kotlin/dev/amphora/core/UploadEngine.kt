@@ -17,6 +17,9 @@ interface UploadEngine {
 
     suspend fun awaitReady(): ReconcileReport
 
+    /** The job with how far its bytes got by now, to show. */
+    fun withProgress(job: UploadJob): UploadJob = job
+
     suspend fun enqueue(request: UploadRequest): String
     suspend fun pause(id: String)
     suspend fun resume(id: String)

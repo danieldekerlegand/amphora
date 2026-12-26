@@ -7,7 +7,10 @@ import Foundation
 public protocol UploadEngine: Actor {
     func awaitReady() async -> ReconcileReport
 
+    /// `insert`, and then the start of the job, which below iOS 17 waits for the server's answer.
     func enqueue(_ request: UploadRequest) async throws -> String
+    /// The durable row. `.schedule` starts it, and so does the next launch.
+    func insert(_ request: UploadRequest) async throws -> String
     // These throw when the registry cannot be read or written, as on a full disk. The job is then as it was.
     func pause(id: String) async throws
     func resume(id: String) async throws

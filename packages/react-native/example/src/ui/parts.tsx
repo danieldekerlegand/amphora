@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type TextProps } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from './Icon';
 import { maxScale, radius, space, tintOf, type, useTheme, type Tone } from './theme';
 
@@ -18,6 +18,23 @@ export function Card({ children }: { children: ReactNode }) {
 
 export function Line({ inset = 0 }: { inset?: number }) {
   return <View style={{ height: StyleSheet.hairlineWidth, marginLeft: inset, backgroundColor: useTheme().line }} />;
+}
+
+/** Where a page goes on below the edge of the screen. */
+export function Fade({ height }: { height: number }) {
+  const { page } = useTheme();
+  return (
+    <View style={[styles.fade, { height }]} pointerEvents="none">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={page} stopOpacity={0} /><Stop offset="0.7" stopColor={page} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#fade)" />
+      </Svg>
+    </View>
+  );
 }
 
 /** The file's kind, inside how much of it has arrived. */
@@ -91,6 +108,7 @@ export function Button({ label, icon, onPress, look = 'main', disabled = false }
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.l, overflow: 'hidden' },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   ring: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   disc: { borderRadius: radius.full },
   round: { width: 48, height: 48, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },

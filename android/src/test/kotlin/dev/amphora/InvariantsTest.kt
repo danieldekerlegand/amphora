@@ -320,6 +320,41 @@ class InvariantsTest {
         assertEquals("three times on the way, and at the end", 4, flushes)
     }
 
+    @Test
+    fun aFullDiskCostsNoCopiedBytes() = runBlocking {
+        var full = false
+        storage = StorageGovernor(context, SpaceAllocator { fd, bytes ->
+            if (full) { FileOutputStream(fd).channel.write(ByteBuffer.allocate(1), bytes); throw IOException("ENOSPC") }
+        })
+        engine = engineOver(database.uploads())
+        insertStaged()
+        val half = content.size / 2
+        sliceStoppedAfter(content, half)
+        full = true
+        openStream = { ByteArrayInputStream(content) }
+        slice()
+        assertEquals(UploadState.BLOCKED, state())
+        assertArrayEquals(content.copyOf(half), staged().single { it.name == "job.half" }.readBytes())
+        full = false
+        slice()
+        assertEquals(UploadState.COMPLETED to 0, state() to staged().size)
+        assertArrayEquals(content, server.bytes)
+    }
+
+    @Test
+    fun aSourceThatBreaksOffAfterItsJobEndedLeavesNothing() = runBlocking {
+        insertStaged()
+        openStream = {
+            object : ByteArrayInputStream(content.copyOf(1_000)) {
+                override fun read(into: ByteArray, at: Int, length: Int): Int = super.read(into, at, length).also {
+                    if (it < 0) { runBlocking { engine.cancel("job") }; throw IOException("offline") }
+                }
+            }
+        }
+        slice()
+        assertEquals(UploadState.CANCELED to 0, state() to staged().size)
+    }
+
     /** The row of a copy that got lost names it already. Killed while making it again, a full-length file must not be it. */
     @Test
     fun aCopyBeingMadeAgainIsNotTakenForTheWholeOne() = runBlocking {
@@ -466,6 +501,27 @@ class InvariantsTest {
         assertEquals(UploadState.PAUSED, state())
     }
 
+    /** The row hears of the bytes when they stop. Before that a host is told, too. */
+    @Test
+    fun aPausedUploadSaysHowFarItGot() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        var shown = 0L
+        server.onRequest = {
+            if (it == "PATCH") runBlocking {
+                shown = engine.withProgress(database.uploads().get("job")!!).bytesTransferred
+                engine.pause("job")
+            }
+        }
+
+        slice()
+
+        val job = database.uploads().get("job")!!
+        assertEquals(UploadState.PAUSED, job.state)
+        assertTrue("$shown", shown > 0)
+        assertEquals(shown, job.bytesTransferred)
+        assertEquals("the server has not said so", 0L, job.serverOffset)
+    }
+
     /** A stopped worker is out of the way in milliseconds; its successor should not sit out a recheck. */
     @Test
     fun i8AWorkerWaitsForAHolderThatIsJustLeaving() = runBlocking {
@@ -551,7 +607,7 @@ class InvariantsTest {
         slice()
         assertEquals(UploadState.PAUSED, state())
         assertEquals("no remote for a paused job", emptyList<String>(), server.requests.toList())
-        assertEquals("and no copy left behind", emptyList<File>(), staged())
+        assertArrayEquals("what was copied is kept", content, staged().single { it.name == "job.half" }.readBytes())
 
         openStream = { ByteArrayInputStream(content) }
         engine.resume("job")

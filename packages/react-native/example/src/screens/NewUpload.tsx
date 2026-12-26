@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { enqueue, type Conditions } from '@amphora/react-native';
 import type { Picked } from '../pick';
 import { fileIcon } from '../ui/Icon';
 import { Button, Card, Label, Line, Ring, SmallButton, Toggle } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { space, type, useTheme } from '../ui/theme';
-import { serverName, size } from '../ui/words';
+import { serverName, shortName, size } from '../ui/words';
 
 export function NewUpload({ file, server, network, onServer, onClose }: {
-  file: Picked; server: string; network?: Conditions['network']; onServer: (address: string) => void; onClose: () => void;
+  file: Picked; server: string; network?: Conditions['network']; onServer: (address: string) => void; onClose: (left: boolean) => void;
 }) {
   const theme = useTheme();
+  const { bottom } = useSafeAreaInsets();
   const [wifiOnly, setWifiOnly] = useState(true);
   const [charging, setCharging] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -23,19 +25,20 @@ export function NewUpload({ file, server, network, onServer, onClose }: {
   const valid = /^https?:\/\/[^\s/]+/.test(server);
   const start = () => {
     setBusy(true);
+    // The sheet stays until this is answered. Closed before, it would give the file back that the upload is to read.
     enqueue({
       sourceUri: file.uri, endpoint: server, contentType: file.contentType, metadata: { filename: file.name },
       networkPolicy: wifiOnly ? 'UNMETERED_ONLY' : 'ANY', requiresCharging: charging,
-    }).then(onClose, () => { setBusy(false); setProblem('This file cannot be read any more. Choose it again.'); });
+    }).then(() => onClose(false), () => { setBusy(false); setProblem('This file cannot be read any more. Choose it again.'); });
   };
   return (
-    <Sheet title="New upload" onClose={onClose}>
+    <Sheet title="New upload" onClose={() => { if (!busy) onClose(true); }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <Card>
           <View style={styles.file}>
             <Ring share={null} tone="accent" icon={fileIcon(file.contentType)} />
             <View style={styles.words}>
-              <Label kind="strong" numberOfLines={2} ellipsizeMode="middle">{file.name}</Label>
+              <Label kind="strong">{shortName(file.name, 80)}</Label>
               {file.size !== null && <Label kind="small" color="quiet">{size(file.size)}</Label>}
             </View>
           </View>
@@ -69,7 +72,7 @@ export function NewUpload({ file, server, network, onServer, onClose }: {
         </View>
         {problem && <Label color="bad" style={styles.indent}>{problem}</Label>}
       </ScrollView>
-      <View style={styles.bottom}><Button label={waits && network !== 'UNAVAILABLE' ? 'Upload on Wi-Fi' : 'Upload'} onPress={start} disabled={!valid || busy} /></View>
+      <View style={[styles.bottom, { paddingBottom: space.l + bottom }]}><Button label={waits && network !== 'UNAVAILABLE' ? 'Upload on Wi-Fi' : 'Upload'} onPress={start} disabled={!valid || busy} /></View>
     </Sheet>
   );
 }

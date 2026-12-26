@@ -15,14 +15,50 @@
 
 RCT_EXPORT_MODULE()
 
-RCT_EXPORT_METHOD(remove : (NSString *)uri resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+static NSURL *documents(void)
+{
+  return [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+}
+
+/// The name of the file's folder, or nil if `pickFile` did not make it.
+static NSString *folderOf(NSString *uri)
 {
   NSString *folder = [NSURL URLWithString:uri].URLByDeletingLastPathComponent.lastPathComponent;
-  if ([[NSUUID alloc] initWithUUIDString:folder ?: @""] == nil) return resolve(nil); // not one of those
-  NSURL *documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+  return [[NSUUID alloc] initWithUUIDString:folder ?: @""] == nil ? nil : folder;
+}
+
+RCT_EXPORT_METHOD(remove : (NSString *)uri resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+{
+  NSString *folder = folderOf(uri);
   NSError *error;
-  if ([NSFileManager.defaultManager removeItemAtURL:[documents URLByAppendingPathComponent:folder] error:&error]) return resolve(nil);
+  if (folder == nil || [NSFileManager.defaultManager removeItemAtURL:[documents() URLByAppendingPathComponent:folder] error:&error]) {
+    return resolve(nil);
+  }
   reject(@"E_FILE", error.localizedDescription, error);
+}
+
+/// Deletes the others, of those made before `launchedAt`, which is in milliseconds.
+RCT_EXPORT_METHOD(keepOnly : (NSArray<NSString *> *)uris launchedAt : (double)launchedAt resolve
+                  : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+{
+  NSMutableSet<NSString *> *wanted = [NSMutableSet new];
+  for (NSString *uri in uris) {
+    NSString *folder = folderOf(uri);
+    if (folder != nil) [wanted addObject:folder];
+  }
+  NSArray<NSURL *> *found = [NSFileManager.defaultManager contentsOfDirectoryAtURL:documents()
+                                                        includingPropertiesForKeys:@[ NSURLCreationDateKey ]
+                                                                           options:0
+                                                                             error:nil];
+  for (NSURL *folder in found) {
+    NSString *name = folder.lastPathComponent;
+    NSDate *made;
+    [folder getResourceValue:&made forKey:NSURLCreationDateKey error:nil];
+    if ([wanted containsObject:name] || [[NSUUID alloc] initWithUUIDString:name] == nil) continue;
+    if (made == nil || made.timeIntervalSince1970 * 1000 >= launchedAt) continue;
+    [NSFileManager.defaultManager removeItemAtURL:folder error:nil];
+  }
+  resolve(nil);
 }
 
 @end
@@ -54,8 +90,8 @@ static NSDictionary *device(void)
   NSMutableDictionary *props = [[arguments dictionaryWithValuesForKeys:@[ @"source", @"endpoint", @"demo" ]] mutableCopy];
   props[@"device"] = device();
   self.initialProps = props;
-  // It lies across the status bar in every picture otherwise.
-  if (self.initialProps[@"demo"] != NSNull.null) RCTDevLoadingViewSetEnabled(NO);
+  // "Connect to Metro" lies across the status bar in every picture otherwise.
+  RCTDevLoadingViewSetEnabled(NO);
 
   return [super application:application didFinishLaunchingWithOptions:launchOptions];
 }

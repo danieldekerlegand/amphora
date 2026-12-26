@@ -183,12 +183,13 @@ struct UploadPathTests {
         now: @escaping @Sendable () -> Date = { Date() },
         flush: (@Sendable (URL) async throws -> Void)? = nil,
         network: NetworkGovernor = NetworkGovernor(initialStatus: .unrestricted),
-        gateRecheck: TimeInterval = 60
+        gateRecheck: TimeInterval = 60,
+        progress: ProgressCoalescer = ProgressCoalescer { _, _, _ in }
     ) -> DefaultUploadEngine {
         let sources = flush.map { SourceResolver(storage: storage, photos: photos, flush: $0) }
             ?? SourceResolver(storage: storage, photos: photos)
         let session = BackgroundSessionManager(
-            events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral
+            events: SilentSink(), progress: progress, configuration: .ephemeral
         )
         return DefaultUploadEngine(
             store: store,

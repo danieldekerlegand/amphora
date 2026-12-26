@@ -42,8 +42,10 @@ function Demo({ screen }: { screen: string }) {
 function Screens({ uploads, open, file }: { uploads: Uploads; open?: string; file?: Picked }) {
   const [openId, setOpenId] = useState<string | null>(open ?? null);
   const [picked, setPicked] = useState<Picked | null>(file ?? null);
-  const [server, setServer] = useState(localServer);
+  const [server, setServer] = useState(file ? 'https://uploads.example.com/files/' : localServer);
   const job = uploads.jobs?.find(({ id }) => id === openId);
+  const dark = useColorScheme() === 'dark';
+  const sheet = Boolean(job || picked); // on iOS it leaves a strip of black under the clock
   const add = () => pickFile().then(setPicked, () => Alert.alert('That file cannot be opened', 'Choose another one, or try again.'));
   const renew = (old: UploadJob) => {
     if (tell(old, uploads.now).renew === 'choose') return add();
@@ -51,10 +53,10 @@ function Screens({ uploads, open, file }: { uploads: Uploads; open?: string; fil
   };
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={useColorScheme() === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      <StatusBar barStyle={dark || (sheet && Platform.OS === 'ios') ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
       <Queue uploads={uploads} onOpen={setOpenId} onAdd={add} onRenew={renew} />
       {job && <Details job={job} uploads={uploads} onRenew={renew} onAdd={add} onClose={() => setOpenId(null)} />}
-      {picked && <NewUpload file={picked} server={server} network={uploads.conditions?.network} onServer={setServer} onClose={() => { setPicked(null); if (!file) giveBack(picked.uri); }} />}
+      {picked && <NewUpload file={picked} server={server} network={uploads.conditions?.network} onServer={setServer} onClose={(left) => { setPicked(null); if (left && !file) giveBack(picked.uri); }} />}
     </SafeAreaProvider>
   );
 }

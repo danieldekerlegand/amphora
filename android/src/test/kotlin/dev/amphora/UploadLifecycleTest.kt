@@ -107,6 +107,26 @@ class UploadLifecycleTest {
         uploader.cancel(uploader.enqueue(request()))
     }
 
+    /** A disk that was full at launch may have room by now, and the process can live for days. */
+    @Test
+    fun aLaunchThatFailedIsTriedAgainByTheNextToAsk() = runBlocking {
+        val rename = { from: String, to: String ->
+            AmphoraGraph.of(context).database.openHelper.writableDatabase.execSQL("ALTER TABLE $from RENAME TO $to")
+        }
+        AmphoraUploader.get(context).ready()
+        val id = AmphoraUploader.get(context).enqueue(request())
+        rename("upload_job", "hidden")
+        AmphoraGraph.reset()
+
+        val uploader = AmphoraUploader.get(context)
+        assertTrue(withTimeout(5_000) { runCatching { uploader.ready() } }.isFailure)
+        rename("hidden", "upload_job")
+        withTimeout(5_000) { uploader.ready() }
+
+        assertNotNull(uploader.job(id))
+        uploader.cancel(id)
+    }
+
     /** Nobody waits for them, so a server that takes its time over each must not hold up the launch. */
     @Test
     fun remotesLeftBehindAreDeletedOnceTheLaunchIsDone() = runBlocking {
@@ -895,6 +915,10 @@ class UploadLifecycleTest {
         dao.update(dao.get(id)!!.copy(nextAttemptAt = now + 60_000))
         fun queued() = WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get()
             .count { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+        // The row says RETRY_WAIT a moment before the retry is queued.
+        withTimeoutOrNull(5_000) {
+            while (WorkManager.getInstance(context).getWorkInfosByTag(UploadWorker.tag(id)).get().any { it.state == WorkInfo.State.RUNNING } || queued() == 0) delay(5)
+        }
         engine.runSlice(id, "early", Long.MAX_VALUE, Long.MAX_VALUE)
         assertEquals("the retry already queued is enough", 1, queued())
 

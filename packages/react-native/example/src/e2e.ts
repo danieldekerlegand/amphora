@@ -33,7 +33,9 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
 
     const other = await enqueue(request);
     await pause(other);
-    await until(async () => (await getJob(other))?.state === 'PAUSED');
+    const paused = await until(async () => { const job = await getJob(other); return job?.state === 'PAUSED' && job; });
+    const heardOf = events.filter((event) => event.type === 'progress' && event.id === other).pop();
+    check(!heardOf || !('bytesTransferred' in heardOf) || paused.bytesTransferred > 0, 'a paused upload forgot how far it got');
     await resume(other);
     await until(async () => (await getJob(other))?.state !== 'PAUSED');
     await cancel(other);

@@ -29,6 +29,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 class Busy(BaseHTTPRequestHandler):
     def answer(self):
+        # Hung up on half way, a client may hear of a broken connection instead.
+        left = int(self.headers.get("Content-Length") or 0)
+        while left > 0 and (read := len(self.rfile.read(min(left, 1 << 20)))) > 0:
+            left -= read
         self.send_response(503)
         self.send_header("Content-Length", "0")
         self.send_header("Connection", "close")

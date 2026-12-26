@@ -82,6 +82,12 @@ public actor DefaultUploadEngine: UploadEngine {
     // MARK: - Commands
 
     public func enqueue(_ request: UploadRequest) async throws -> String {
+        let id = try await insert(request)
+        await dispatch(jobId: id, event: .schedule)
+        return id
+    }
+
+    public func insert(_ request: UploadRequest) async throws -> String {
         for key in request.metadata.keys where key.isEmpty || key.contains(" ") || key.contains(",") {
             throw InvalidMetadataKey(key: key)
         }
@@ -115,7 +121,6 @@ public actor DefaultUploadEngine: UploadEngine {
         // reconciler can find.
         try await store.insert(job)
         emitter.stateChanged(job)
-        await dispatch(jobId: job.id, event: .schedule)
         return job.id
     }
 
@@ -168,7 +173,14 @@ public actor DefaultUploadEngine: UploadEngine {
     /// that is gone, whose remote is deleted below: this one is still wanted.
     private func apply(_ event: UploadEvent, to jobId: String) async throws {
         let now = self.now(), log = self.log
-        let transition = try await store.transition(id: jobId) { current in
+        let progress = sessionManager.progress
+        let transition = try await store.transition(id: jobId) { stored in
+            var current = stored
+            // Where the bytes got to, for the row to say when they stop. A hint, as the row's own number is (I1).
+            // On iOS 17 they move before the URL is here, and are not forgotten when it comes.
+            if current.state != .creating, let sent = progress.take(jobId: jobId), current.state == .uploading {
+                current.bytesTransferred = min(sent, current.sizeBytes)
+            }
             let transition = UploadStateMachine.reduce(current, event, now: now)
             if transition.job == current, transition.effects.isEmpty {
                 // Logged, never thrown. A machine that crashes on a surprising event is a machine that

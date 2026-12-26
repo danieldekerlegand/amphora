@@ -4,7 +4,7 @@ import {
   addListener, allowMobileData, cancel, getConditions, getJobs, pause, ready, remove, resume, retry,
   type AmphoraEvent, type Conditions, type ReadyReport, type UploadJob,
 } from '@amphora/react-native';
-import { giveBack } from './pick';
+import { giveBack, giveBackTheRest } from './pick';
 import type { Command } from './ui/words';
 
 export interface Moment { at: number; event: AmphoraEvent }
@@ -75,7 +75,7 @@ export function useUploads(): Uploads {
       }
       setJobs((all) => all && [event.job, ...all.filter((job) => job.id !== event.job.id)].sort((a, b) => b.createdAt - a.createdAt));
     });
-    ready().then((found) => { setReport(found); return read(); }).catch(failed);
+    ready().then((found) => { setReport(found); giveBackTheRest(); return read(); }).catch(failed);
     look();
     const timer = setInterval(look, 1000);
     const state = AppState.addEventListener('change', (next) => { if (next === 'active') refresh(); });
@@ -87,6 +87,7 @@ export function useUploads(): Uploads {
     commands[command](id).then(() => {
       setProblem(null);
       if (command !== 'remove') return;
+      changes.current += 1; // a list on its way may still have it
       setJobs((all) => all && all.filter((job) => job.id !== id)); // no event says so
       if (source) giveBack(source);
     }, failed);

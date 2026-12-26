@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-25T11:14:28+00:00",
+  "updated": "2026-12-26T23:07:18+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -558,6 +558,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 31 (fdb2c50): the I6 sampler died where the staging folder does not exist; fixed"
+        },
+        {
+          "at": "2026-12-25T11:35:09+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 32 (4645905): nothing found"
         }
       ]
     },
@@ -681,6 +688,13 @@
           "blockers": 0,
           "majors": 4,
           "note": "Critic round 31 (fdb2c50): iOS commands that fail resolve; error codes differ; the README leaves out what a host needs; iOS mapping untested"
+        },
+        {
+          "at": "2026-12-25T11:23:26+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 32 (4645905): a plain npm install undoes the documented install; a failed launch on Android cannot be asked again"
         }
       ]
     },
@@ -700,6 +714,13 @@
           "blockers": 0,
           "majors": 2,
           "note": "Critic round 31: shared evidence lacks matrix fields; picked files stay in the app on iOS"
+        },
+        {
+          "at": "2026-12-25T11:23:26+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 2,
+          "note": "Critic round 32: progress falls back on a pause; closing the sheet while enqueueing can take the file"
         }
       ]
     },
@@ -732,6 +753,13 @@
           "blockers": 0,
           "majors": 4,
           "note": "Blind judge 3, first with iPhone screens: redesign preferred on 4 of 4. Lowest iOS 'long'. Open: names wrap, storage figure, 'See why', Done lacks a destination"
+        },
+        {
+          "at": "2026-12-26T23:07:18+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 3,
+          "note": "Blind judge 4 (screens of d429025): the redesign preferred in all pairs but android-long; iOS status bar invisible over light sheets, names cut mid-word, storage not under Needs you; all three changed since, not judged yet"
         }
       ],
       "shots": [
@@ -2462,6 +2490,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 31 (fdb2c50): a copy made again was taken for whole if the process died; fixed with a name of its own until it is whole"
+        },
+        {
+          "at": "2026-12-25T11:35:09+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 32 (4645905): a full disk, or a pause at the very end, threw the copy away; fixed"
         }
       ]
     },
@@ -2768,6 +2803,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 31 (fdb2c50): no test removed an expired job; added"
+        },
+        {
+          "at": "2026-12-25T11:35:09+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 32 (4645905): a registry that could not be read passed for an empty one on iOS; fixed"
         }
       ]
     },

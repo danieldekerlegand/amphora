@@ -48,6 +48,8 @@ extension UploadPathTests {
         ("a remote taken over while its DELETE waits for a token is left", remoteTakenOverIsLeft),
         ("a registry that cannot be read or written deletes no remote", failedWriteDeletesNothing),
         ("a command that cannot be stored throws", commandThatCannotBeStoredThrows),
+        ("a registry that cannot be read is not an empty one", lockedRegistryIsNotEmpty),
+        ("a job that stops says how far it got", stoppedJobSaysHowFarItGot),
         ("a completed upload outlives its row", completedUploadOutlivesItsRow),
         ("no task runs on without its job", noTaskRunsOnWithoutItsJob),
         ("a gate that opens as the job is blocked is noticed", gateThatOpensAtOnceIsNoticed),
@@ -124,8 +126,13 @@ extension UploadPathTests {
         wire.server.stallNextBody(after: 100_000)
         let id = try await wire.engine.enqueue(wire.request)
         try await wire.untilHeld(1)
+        #if canImport(Darwin)
+        for _ in 0..<200 where wire.progress.seen.isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+        #endif
         try! await wire.engine.pause(id: id)
         #if canImport(Darwin)
+        let paused = try await wire.store.get(id: id)!
+        precondition(paused.bytesTransferred > 0, "paused, and says that nothing was sent")
         let kept = try await wire.store.takeResumeData(id: id)
         precondition(kept != nil, "the pause left nothing to resume with")
         try await wire.store.storeResumeData(id: id, data: kept!)
@@ -944,6 +951,60 @@ extension UploadPathTests {
         precondition(rows.count == 2, "nobody asked for a token")
         precondition(!wire.server.requests.contains { $0.hasPrefix("DELETE") }, "\(wire.server.requests)")
         precondition(job?.remoteTerminated == true)
+    }
+
+    /// Whoever is told that there is no such job deletes its files, or says "paused" of one that runs on.
+    private static func lockedRegistryIsNotEmpty() async throws {
+        let f = try Fixture()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
+        let store = try SQLiteUploadStore(url: file)
+        let engine = UploadPathTests.makeEngine(store: store, transport: f.transport, storage: f.storage, photos: f.photos)
+        let id = try await f.insert(.uploading)
+        try await store.insert(try await f.job(id))
+        let copy = try await f.storage.stagingDirectory().appendingPathComponent("\(id).part")
+        try f.content.write(to: copy)
+        var db: OpaquePointer?
+        sqlite3_open(file.path, &db)
+        defer { sqlite3_close(db); try? FileManager.default.removeItem(at: file) }
+        sqlite3_exec(db, "BEGIN EXCLUSIVE", nil, nil, nil)
+
+        let reads: [(String, () async throws -> Void)] = [
+            ("get", { _ = try await store.get(id: id) }), ("all", { _ = try await store.all() }),
+            ("strayRemotes", { _ = try await store.strayRemotes() }), ("takeResumeData", { _ = try await store.takeResumeData(id: id) }),
+            ("pause", { try await engine.pause(id: id) }), ("remove", { try await engine.remove(id: id) }),
+        ]
+        for (name, read) in reads {
+            var refused = false
+            do { try await read() } catch { refused = true }
+            precondition(refused, "\(name) took a locked registry for an empty one")
+        }
+        await engine.releaseIfOver(id)
+        precondition(FileManager.default.fileExists(atPath: copy.path), "the copy of a live job was deleted")
+
+        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+        let state = try await store.get(id: id)?.state
+        precondition(state == .uploading, "\(String(describing: state))")
+    }
+
+    private static func stoppedJobSaysHowFarItGot() async throws {
+        let f = try Fixture(), progress = ProgressCoalescer { _, _, _ in }
+        let engine = UploadPathTests.makeEngine(
+            store: f.store, transport: f.transport, storage: f.storage, photos: f.photos, progress: progress)
+        let id = try await f.insert(.creating, uploadUrl: nil)
+        // On iOS 17 bytes can move before the URL is here.
+        progress.record(jobId: id, bytesSent: 4, total: 10)
+        await engine.dispatch(jobId: id, event: .remoteCreated(uploadUrl: "https://example.test/uploads/1", expiresAt: nil))
+        try await engine.pause(id: id)
+        let paused = try await f.job(id)
+        precondition(paused.state == .paused && paused.bytesTransferred == 4 && paused.serverOffset == 0, "\(paused.bytesTransferred)")
+
+        // Heard too late to count: the server lost the upload meanwhile, and the next one starts from nothing.
+        progress.record(jobId: id, bytesSent: 9, total: 10)
+        try await f.store.update(id: id) { ($0.state, $0.bytesTransferred) = (.expired, 0) }
+        try await engine.retry(id: id)
+        try await engine.pause(id: id)
+        let again = try await f.job(id)
+        precondition(again.bytesTransferred == 0, "\(again.state) at \(again.bytesTransferred)")
     }
 
     /// A host that was told "paused" would let the upload use its user's data plan.

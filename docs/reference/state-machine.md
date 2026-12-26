@@ -197,7 +197,8 @@ single most common way a technically-correct uploader fails a real user.
 
 These are the assertions the test suite exists to defend.
 
-- **I1 — The server's offset is the only authority.** `bytesTransferred` is a display hint.
+- **I1 — The server's offset is the only authority.** `bytesTransferred` is a display hint. It is written
+  to the row when a job stops moving, so that a paused job still says how far it got.
   Every entry into `UPLOADING` from a non-`UPLOADING` state is preceded by a `HEAD` (or by a
   cached `serverOffset` written from an acked response within the last few seconds).
 

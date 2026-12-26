@@ -27,6 +27,16 @@ Two conventions, both consequences of how this repository treats evidence
 
 ## [Unreleased]
 
+### 2026-12-26
+
+#### Fixed
+
+- **iOS: a registry that cannot be read is no longer taken for an empty one.** Commands reported success and the copy
+  of a running upload could be deleted. Commands before `configure` now throw too. Tested on Linux against a locked
+  SQLite file; not yet run on a Mac.
+- **A job that stops keeps the progress it had**, on both ports. On iOS a new upload no longer waits for the server.
+- **Android: a full disk, or a pause as the copy ends, keeps what was copied**, and a failed launch is tried again.
+
 ### 2026-12-25
 
 #### Added
