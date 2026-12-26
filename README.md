@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**68 of 93 items done** — 6 in-progress · 4 review · 5 decision owed · 8 blocked · 2 parked · 68 done. *Updated 2026-12-26 23:34.*
+**69 of 93 items done** — 5 in-progress · 4 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-26 23:35.*
 
-<img src=".github/roadmap/overall.svg" width="640" alt="68 of 93 items done">
+<img src=".github/roadmap/overall.svg" width="640" alt="69 of 93 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -22,7 +22,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing · `decide-short-copy` Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?
 
-**Recently done:** `digest-pin-watch` (2026-12-25) · `storage-low-fastpath` (2026-12-25) · `fix-cached-network-status` (2026-12-25) · `fix-round-14-polish` (2026-12-25) · `change-policy-in-flight` (2026-12-25)
+**Recently done:** `swift-wire-in-ci` (2026-12-26) · `digest-pin-watch` (2026-12-25) · `storage-low-fastpath` (2026-12-25) · `fix-cached-network-status` (2026-12-25) · `fix-round-14-polish` (2026-12-25)
 
 | Wave | Theme | Focus | Progress |
 |---|---|---|---|
@@ -30,7 +30,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 1 | Decisions owed | Name, iOS floor, device evidence, CI billing | <img src=".github/roadmap/wave-1.svg" width="220" alt="1 of 5"> 1 / 5 |
 | 2 | Truth and green | Android CI drift and the bugs the dead-code pass found | <img src=".github/roadmap/wave-2.svg" width="220" alt="44 of 46"> 44 / 46 |
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3.svg" width="220" alt="15 of 20"> 15 / 20 |
-| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="3 of 5"> 3 / 5 |
+| 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4.svg" width="220" alt="4 of 5"> 4 / 5 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5.svg" width="220" alt="0 of 7"> 0 / 7 |
 | 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7.svg" width="220" alt="0 of 2"> 0 / 2 |
@@ -129,7 +129,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | `fix-content-type-not-sent` | contentType is required and never sent, on Android and on iOS 15 and 16<br>*Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.* · rounds 8 → 9 → 9 | done | fix | Critic round 27 (6144097), item 5 |
 | 3 | `fix-android-tests-hang` | The Android unit tests can hang: CI's step sat for over half an hour<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 8 → 9 → 9 | done | fix | CI run 51757995424 |
 | 3 | `fix-resume-during-launch` | iOS: a job resumed during the launch after a crash in mid-pause is stranded<br>*Two clean rounds (29, 30). Gate green, and CI's ios and android jobs at 666e129.* · rounds 9 → 9 | done | fix | Found by noTaskRunsOnWithoutItsJob's timing, round 28 fixes |
-| 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI<br>*Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared.* · rounds 7 → 8 → 9 → 9 | in-progress | unblock | ROADMAP Phase 3 |
+| 4 | `swift-wire-in-ci` | Run the Swift real-wire SIGKILL-resume test in CI<br>*Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared.* · rounds 7 → 8 → 9 → 9 | done | unblock | ROADMAP Phase 3 |
 | 4 | `digest-pin-watch` | A scheduled check that fails loudly when a pinned image digest stops resolving<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 9 → 9 | done | unblock | ROADMAP Phase 3 |
 | 4 | `storage-low-fastpath` | Android storage-low/ok broadcast fast path beside the poll<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 9 → 9 | done | feature | StorageGovernor.kt:97 |
 | 4 | `change-policy-in-flight` | Let a host change an upload's network policy after it was added, so a person can say: use mobile data for this one<br>*Two clean rounds (30, 31). CI's ios and android jobs green at 083bee3.* · rounds 5 → 6 → 9 → 9 | done | feature | Design judge 1 of the example app |

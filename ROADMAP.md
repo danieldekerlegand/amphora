@@ -22,7 +22,7 @@ the cell) · **MANUAL-ON-DEVICE** (reproduced on physical hardware, recording na
 
 | Claim | Verdict | Evidence, or the reason there is none |
 |---|---|---|
-| The Swift port moves bytes across a real wire, across a real interruption | **AUTOMATED — local only** | `integration/tusd/swift-wire.sh` exit `0` against Docker server 29.3.1: 8 MiB split by `kill(getpid(), SIGKILL)` (observed exit status 137), a second OS process handed only the upload URL resuming from server offset `5505024` and completing at `8388608`, object read back out of MinIO matching the source at sha256 `bdf23837…`. **Not in CI** — see phase 3. |
+| The Swift port moves bytes across a real wire, across a real interruption | **AUTOMATED — in CI** | Run [`52023290628`](https://github.com/danieldekerlegand/amphora/actions/runs/52023290628) on `main` (`94fb489`), job `ios`, by `integration/tusd/native-wire.sh` against tusd with its file store. A process was killed by `SIGKILL` and a new one completed the same upload: from byte `108795352` by the system's own resumable upload (iOS 17+), and from `318272672` by tus 1.0 (below 17). The bytes at rest were identical to the source each time. It ran on macOS, not on an iPhone. |
 | The Kotlin port moves bytes across a real wire, across a real interruption | **AUTOMATED — in CI** | Run `33044191974`, job `android`: `TusdIntegrationTest > completesAcrossAnAbortedRequestAndStagesNothingOnDisk PASSED`. 8 MiB across an aborted `PATCH` on the production `SliceDeadlineReached` path with `Content-Length` outstanding; a brand-new client re-established offset `6553600` by `HEAD`; checksum verified. |
 | **I6 — no chunk temp files** holds in practice, not just in the source | **AUTOMATED (measured)** | Peak extra disk during an 8 MiB transfer: **4 KiB** Swift (sampled `du -sk` every 50 ms with `TMPDIR` redirected into the sampled tree; baseline 8192 KiB, peak 8196 KiB) and **0 KiB** Kotlin (per-run `java.io.tmpdir`, 25 ms sampling). A remainder-staging transport would have needed ≈2816 KiB. |
 | The two state machines do not drift | **AUTOMATED — partial** | One fixture, `Tests/Conformance/vectors.json`, `schemaVersion 2`, 40 transition rows + 3 transport rows, read by both ports in CI, with `check-single-fixture.sh` gating the one-file invariant. Drift is *proven caught*, not assumed: `Tests/Conformance/drift-control.sh` drove both ports red naming the vector (Kotlin in CI run `33042568129`; Swift locally). **Partial** because of what the vectors do not assert — phase 2. |
@@ -145,7 +145,7 @@ What remains is that it is only half a gate:
   still answered `200`), which a digest pin cannot protect against because it is access, not content.
   MinIO then came from `quay.io` **at the identical digest**, until quay.io began answering `401` too
   (run `51554040103`, 2026-12-24); the harness now uses versitygw from Docker Hub. Nothing currently *detects* either kind
-  of withdrawal except a red run.
+  of withdrawal except a red run. (Since 2026-12-26 on `main`, `.github/workflows/pins.yml` asks every week.)
 - **The integration targets are opt-in.** `AmphoraTusdIntegration` and `TusdIntegrationTest` SKIP
   unless `TUSD_ENDPOINT` is set. Under the repository's own policy a skip is not a pass; in CI it
   is a failure. The android job sets it. Nothing else does.
@@ -153,6 +153,11 @@ What remains is that it is only half a gate:
 **Closes when:** a single run id shows both ports crossing a real wire in CI, with the Swift
 process-death run among them, and a scheduled or pre-flight check that fails loudly when a pinned
 digest stops resolving.
+
+**Closed 2026-12-26.** Run [`52023290628`](https://github.com/danieldekerlegand/amphora/actions/runs/52023290628) on
+`main` (`94fb489`): job `android` ran `TusdIntegrationTest` against tusd and S3, and job `ios` killed and relaunched
+both Swift paths. `pins.yml` looks up every pin weekly, and its own run proves that a missing digest fails it. The
+bullets above are left as they were written.
 
 ### Phase 4 — Close the 40 device cells
 
@@ -365,6 +370,13 @@ evidence chain.
 ---
 
 ## Corrections
+
+**2026-12-26, lane `amphora-main`.** §1 said that the Swift real-wire run was local only, and phase 3 was open. Both were
+overtaken on 2026-12-25. What was read to tell them apart: the `ios` log of run `52023290628` on `main`, which prints
+`killed and relaunched: the bytes at rest are identical to the source` for each path, and its `android` log, which prints
+`TusdIntegrationTest > completesAcrossAnAbortedRequestAndStagesNothingOnDisk PASSED`. **What this pass did not check:**
+the other rows of §1, whose run ids are older. The weekly run of `pins.yml` has not come round yet; its runs so far were
+for pull requests.
 
 **2026-12-25, lane `amphora-main`.** §1 and phase 6 said that nothing implements `AmphoraSpec` on either side. Both sides
 do. What was read to tell them apart: the logs of run `51763372201` at `ab66d82`, where both jobs print

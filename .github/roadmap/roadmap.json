@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-26T23:34:48+00:00",
+  "updated": "2026-12-26T23:35:11+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -540,7 +540,7 @@
       "wave": 4,
       "id": "swift-wire-in-ci",
       "title": "Run the Swift real-wire SIGKILL-resume test in CI",
-      "status": "in-progress",
+      "status": "done",
       "category": "unblock",
       "source": "ROADMAP Phase 3",
       "note": "Done when: both Swift paths, the system's from iOS 17 and tus 1.0 below it, are killed by SIGKILL in CI's ios job, resumed by a new process, and the bytes at rest compared.",
@@ -573,7 +573,8 @@
           "majors": 0,
           "note": "Critic round 33 (a6fee37): nothing found; done once the ios job is green on this code"
         }
-      ]
+      ],
+      "doneAt": "2026-12-26T23:35:11+00:00"
     },
     {
       "wave": 4,
