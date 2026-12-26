@@ -16,15 +16,23 @@ data class JobPolicy(
     val network: NetworkPolicy = NetworkPolicy.ANY,
     val requiresCharging: Boolean = false,
     val maxAttempts: Int = 12,
-    val priority: Int = 0,
+    /** The fingerprint came from the host, so ours cannot be compared with it. */
+    val hostFingerprint: Boolean = false,
+    /** What the source said its size was. The row's own size becomes what will really be sent. */
+    val statedSize: Long? = null,
 )
 
-fun encodePolicy(request: UploadRequest): String = JSONObject().apply {
+fun encodePolicy(request: UploadRequest, statedSize: Long): String = JSONObject().apply {
     put("network", request.networkPolicy.name)
     put("requiresCharging", request.requiresCharging)
     put("maxAttempts", request.maxAttempts)
-    put("priority", request.priority)
+    put("hostFingerprint", request.fingerprint != null)
+    put("statedSize", statedSize)
 }.toString()
+
+/** The same policy, on any network. The rest of it stays, fields this version does not know included. */
+fun onAnyNetwork(policyJson: String): String =
+    runCatching { JSONObject(policyJson) }.getOrDefault(JSONObject()).put("network", NetworkPolicy.ANY.name).toString()
 
 fun decodePolicy(job: UploadJob): JobPolicy = runCatching {
     val o = JSONObject(job.policyJson)
@@ -32,7 +40,8 @@ fun decodePolicy(job: UploadJob): JobPolicy = runCatching {
         network = NetworkPolicy.valueOf(o.optString("network", NetworkPolicy.ANY.name)),
         requiresCharging = o.optBoolean("requiresCharging", false),
         maxAttempts = o.optInt("maxAttempts", 12),
-        priority = o.optInt("priority", 0),
+        hostFingerprint = o.optBoolean("hostFingerprint", false),
+        statedSize = if (o.has("statedSize")) o.getLong("statedSize") else null,
     )
 }.getOrDefault(JobPolicy())   // a malformed blob must not strand a job; defaults are safe
 

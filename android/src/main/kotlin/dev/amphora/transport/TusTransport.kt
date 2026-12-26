@@ -3,6 +3,8 @@ package dev.amphora.transport
 import dev.amphora.core.SeekableSource
 import dev.amphora.model.ErrorClass
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -140,13 +142,14 @@ class TusTransport(
 
     /**
      * tus Termination extension. Always issuable, because the URL was persisted before the first
-     * byte — that is what makes an orphaned job cancelable.
+     * byte — that is what makes an orphaned job cancelable. [unless] is asked last, right before the request goes out.
      */
-    suspend fun terminate(uploadUrl: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun terminate(uploadUrl: String, unless: suspend () -> Boolean = { false }): Boolean = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url(uploadUrl).delete()
             .header("Content-Length", "0")
         dialect.decorate(builder)
         authorize(builder)
+        if (unless()) return@withContext true
 
         client.newCall(builder.build()).await().use { response ->
             // Already gone is success, not failure — the resource is reclaimed either way.
@@ -155,7 +158,14 @@ class TusTransport(
     }
 
     private suspend fun authorize(builder: Request.Builder) {
-        tokenProvider()?.let { builder.header("Authorization", it) }
+        val token = try {
+            tokenProvider()
+        } catch (error: Exception) {
+            // A provider's own timeout is a CancellationException too. Only ours means the worker is stopping.
+            currentCoroutineContext().ensureActive()
+            throw IOException("the token provider failed: ${error.message}", error)
+        }
+        token?.let { builder.header("Authorization", it) }
     }
 
     /**
@@ -171,7 +181,8 @@ class TusTransport(
             401, 403 -> ErrorClass.AUTH
             412 -> ErrorClass.PROTOCOL_VERSION     // interop version mismatch
             400, 413 -> ErrorClass.FATAL
-            429, in 500..599 -> ErrorClass.TRANSIENT
+            // 423: tusd's lock on an upload whose last PATCH was just cut off has not lapsed yet.
+            423, 429, in 500..599 -> ErrorClass.TRANSIENT
             else -> ErrorClass.FATAL
         }
         else -> ErrorClass.FATAL

@@ -1,5 +1,7 @@
 # Build output
 .build/
+.gradle/
+.kotlin/
 build/
 lib/
 DerivedData/

@@ -12,6 +12,7 @@ public final class ProgressCoalescer: @unchecked Sendable {
     private let lock = NSLock()
     private var lastEmitted: [String: Date] = [:]
     private var pending: [String: (sent: Int64, total: Int64)] = [:]
+    private var newest: [String: Int64] = [:]
 
     public init(interval: TimeInterval = 1.0, emit: @escaping @Sendable (String, Int64, Int64) -> Void) {
         self.interval = interval
@@ -21,6 +22,7 @@ public final class ProgressCoalescer: @unchecked Sendable {
     public func record(jobId: String, bytesSent: Int64, total: Int64) {
         lock.lock()
         pending[jobId] = (bytesSent, total)
+        newest[jobId] = bytesSent
         let last = lastEmitted[jobId] ?? .distantPast
         let due = Date().timeIntervalSince(last) >= interval
         if due { lastEmitted[jobId] = Date() }
@@ -28,6 +30,10 @@ public final class ProgressCoalescer: @unchecked Sendable {
 
         if due { emit(jobId, bytesSent, total) }
     }
+
+    /// How far the job got since this was last taken.
+    func take(jobId: String) -> Int64? { lock.withLock { newest.removeValue(forKey: jobId) } }
+    func peek(jobId: String) -> Int64? { lock.withLock { newest[jobId] } }
 
     /// Always emit the final value, regardless of the throttle — a progress bar stuck at 97%
     /// because the last tick was swallowed is a bug report every single time.

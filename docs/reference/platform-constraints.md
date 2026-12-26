@@ -30,7 +30,8 @@ manual-offset transport, not the TUSKit library, which is not a dependency here 
 - `isDiscretionary = true` lets the system pick a good moment — but uploads may be deferred for
   hours. Ship it `true`; force `false` in debug builds or nothing is testable.
 - `waitsForConnectivity` is ignored on background sessions (they always wait).
-- `allowsConstrainedNetworkAccess = false` respects Low Data Mode.
+- `allowsConstrainedNetworkAccess` is `true` on both sessions, and each request states what its job
+  allows. A session that refuses Low Data Mode overrules a request that permits it.
 - `countOfBytesClientExpectsToSend` improves scheduling for large uploads.
 
 **Storage:** stage into **Application Support**, never `Caches` or `tmp`. Apple's "the Caches
@@ -61,10 +62,14 @@ foreground service until the 40 GB upload finishes." The response:
 
 - Each `UploadWorker` execution is **bounded** — it uploads until a byte ceiling or a time
   ceiling, persists the acked offset, and re-enqueues its successor.
-- Track cumulative FGS seconds; approaching the cap, stop cleanly and move the job to
-  `BLOCKED(FGS_QUOTA_EXHAUSTED)`.
-- `onTimeout()` is a first-class event, not a crash path: persist offset, stop, block the job.
-- Resume when the budget refreshes or the user next foregrounds the app.
+- **A refused foreground service does not stop an upload.** The slice (8 minutes at most) runs as an ordinary
+  worker, which may run for about 10. The same covers Android 12 and later, where an app in the background
+  may not start one at all. What is lost is the notification and some priority: the system may defer or
+  stop ordinary work, and the next worker carries on from the server's offset. Not verified on a device.
+- **A copy of a source that cannot be seeked is not bounded by the slice**, so without a foreground service a long one is
+  stopped. What it has is flushed and kept as `<job id>.half`, also when the provider breaks off, and the next worker compares that much of the source
+  with it and copies the rest, from the first difference on if there is one. That helps when the provider is quick the second time, as one is that has downloaded the file.
+- WorkManager answers `onTimeout()` by stopping the worker, which releases its lease on the way out.
 
 Bounded workers happen to solve WorkManager's own ~10-minute execution expectation too, so the
 same mechanism covers both limits.
@@ -102,7 +107,8 @@ TurboModule. The state machine lives in Swift and Kotlin.
 
 - tusd v2 speaks tus 1.0 and the IETF draft, with an S3 backend. The version this repository
   actually runs against is pinned by **digest** in `integration/tusd/docker-compose.yml` —
-  **v2.4.0** as of 2026-09-03. The Compose file is the authority; anything that names the version
+  **v2.10.4** as of 2026-12-25, with `-enable-experimental-protocol`, without which it does not speak
+  the draft and iOS 17+ cannot resume. The Compose file is the authority; anything that names the version
   is quoting it.
 - **No Expiration extension** — abandoned uploads need `tusd-cleaner` on a schedule or an S3
   `AbortIncompleteMultipartUpload` lifecycle rule.
@@ -128,6 +134,15 @@ failure.
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-ios-native-wire`.** §1 said the session refuses constrained networks. That overruled hosts
+that allow Low Data Mode, so the choice moved to each request. **Not checked:** the other settings.
+
+**2026-12-25, `fix-gate-before-foreground`.** §2 said a spent budget moves the job to
+`BLOCKED(FGS_QUOTA_EXHAUSTED)`, that seconds are tracked, and that opening the app resumes it. No seconds were
+ever tracked and opening the app resumed nothing. Refused jobs now run without the service, so nothing writes
+that reason any more; a row from an earlier version is resumed at its next look. Read from `UploadWorker`; the
+rest of §2, including Android's own limits, was not re-checked.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §1's iOS configuration list, §2's Android 15
 `dataSync` budget and the bounded-worker response, §3, and §5's interop-version pin were read

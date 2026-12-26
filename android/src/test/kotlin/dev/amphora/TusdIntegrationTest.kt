@@ -68,7 +68,7 @@ class TusdIntegrationTest {
             try {
                 // Window one completes normally and is deliberately larger than the 5 MiB S3
                 // multipart minimum (docs/reference/platform-constraints.md), so tusd has flushed a
-                // real part into MinIO before anything is interrupted. Without that, the "resume"
+                // real part to S3 before anything is interrupted. Without that, the "resume"
                 // could read back a number tusd was still holding in memory.
                 val first = transport.patch(
                     uploadUrl = created.uploadUrl,
@@ -139,7 +139,7 @@ class TusdIntegrationTest {
             // The server's own answer, not the byte count this process sent, is the completion proof.
             assertEquals(sourceFile.length(), relaunched.head(created.uploadUrl).offset)
 
-            // Bytes at rest: tusd serves the stored object back out of MinIO, so this compares the
+            // Bytes at rest: tusd serves the stored object back out of S3, so this compares the
             // S3 content with the source rather than trusting tusd's offset bookkeeping.
             relaunchedClient.newCall(Request.Builder().url(created.uploadUrl).get().build()).execute()
                 .use { download ->

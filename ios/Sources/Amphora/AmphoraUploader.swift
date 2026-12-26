@@ -10,10 +10,13 @@ public actor AmphoraUploader {
     public static let shared = AmphoraUploader()
 
     private var engine: (any UploadEngine)?
-    private var sessionManager: BackgroundSessionManager?
     private var store: (any UploadStore)?
+    private var network: NetworkGovernor?
+    private var storage: StorageGovernor?
+    private var progress: ProgressCoalescer?
+    private let completions: SystemCompletions
 
-    public init() {}
+    public init(completions: SystemCompletions = SystemCompletions()) { self.completions = completions }
 
     // MARK: - Lifecycle
 
@@ -37,7 +40,7 @@ public actor AmphoraUploader {
         let progress = ProgressCoalescer { [emitter] jobId, sent, total in
             emitter.progress(jobId: jobId, bytesTransferred: sent, total: total)
         }
-        let session = BackgroundSessionManager(events: sink, progress: progress)
+        let session = BackgroundSessionManager(events: sink, progress: progress, completions: completions)
         let transport = TransportSelector.select(
             session: session, storage: storage, tokenProvider: tokenProvider
         )
@@ -56,15 +59,19 @@ public actor AmphoraUploader {
             sessionManager: session,
             transport: transport,
             engine: engine,
-            storage: storage
+            storage: storage,
+            isOnline: { await network.status() != .unavailable }
         )
 
         self.store = store
-        self.sessionManager = session
+        self.network = network
+        self.storage = storage
+        self.progress = progress
         self.engine = engine
         Task {
             let report = await reconciler.reconcile()
             await engine.completeReady(report)
+            await reconciler.deleteRemotes()
         }
     }
 
@@ -81,39 +88,82 @@ public actor AmphoraUploader {
     /// Not optional. If the stored handler is never invoked, iOS first deprioritises and then
     /// stops relaunching the app for background events — the uploads do not fail loudly, they
     /// simply stop making progress, which is far harder to diagnose.
-    public func handleBackgroundEvents(identifier: String, completionHandler: @escaping () -> Void) {
+    /// It may be called before `configure` has finished, and at once: there is nothing to await.
+    public nonisolated func handleBackgroundEvents(identifier: String, completionHandler: @escaping () -> Void) {
         guard identifier == BackgroundSessionManager.sessionIdentifier else {
             completionHandler()
             return
         }
-        sessionManager?.setSystemCompletionHandler(completionHandler)
+        completions.add(completionHandler)
     }
 
     // MARK: - Discovery
 
+    /// The newest first.
     public func jobs() async throws -> [UploadJob] {
-        try await store?.all() ?? []
+        try await store?.all().reversed().map(withProgress) ?? []
     }
 
     public func job(id: String) async throws -> UploadJob? {
-        try await store?.get(id: id)
+        try await store?.get(id: id).map(withProgress)
+    }
+
+    /// The row learns of the bytes only when they stop.
+    private func withProgress(_ job: UploadJob) -> UploadJob {
+        guard job.state == .uploading, let sent = progress?.peek(jobId: job.id) else { return job }
+        var job = job
+        job.bytesTransferred = min(sent, job.sizeBytes)
+        return job
+    }
+
+    /// What the network and the disk allow right now, to show and not to act on: the engine looks for itself.
+    /// `freeBytes` is 0 when iOS cannot say. Throws `notConfigured` before `configure`.
+    public func conditions() async throws -> Conditions {
+        guard let network, let storage else { throw AmphoraError.notConfigured }
+        return Conditions(network: await network.status(), freeBytes: await storage.availableForImportantUsage())
     }
 
     // MARK: - Commands
 
-    /// Returns the client-generated job id immediately; the row is durable before this returns.
-    public func enqueue(_ request: UploadRequest) async throws -> String {
+    private func started() throws -> any UploadEngine {
         guard let engine else { throw AmphoraError.notConfigured }
-        return try await engine.enqueue(request)
+        return engine
     }
 
-    public func pause(id: String) async { await engine?.pause(id: id) }
-    public func resume(id: String) async { await engine?.resume(id: id) }
+    /// Returns the client-generated job id immediately; the row is durable before this returns.
+    public func enqueue(_ request: UploadRequest) async throws -> String {
+        let engine = try started()
+        let id = try await engine.insert(request)
+        // Not waited for: the server can take as long as it likes to answer.
+        Task { await engine.dispatch(jobId: id, event: .schedule) }
+        return id
+    }
+
+    /// This and the commands below throw when the registry cannot be read or written, as on a full disk. The job is
+    /// then as it was. So does a call before `configure`.
+    public func pause(id: String) async throws { try await started().pause(id: id) }
+    public func resume(id: String) async throws { try await started().resume(id: id) }
 
     /// Works on a job this process has never seen running — the upload URL was persisted before
     /// the first byte, so the remote resource is always reclaimable.
-    public func cancel(id: String) async { await engine?.cancel(id: id) }
-    public func retry(id: String) async { await engine?.retry(id: id) }
+    public func cancel(id: String) async throws { try await started().cancel(id: id) }
+    public func retry(id: String) async throws { try await started().retry(id: id) }
+
+    /// From now on this upload may use mobile data too, though not in Low Data Mode. One that waits for Wi-Fi goes
+    /// on at once. One that iOS was already sending is taken from it and started again when the network is mobile,
+    /// which takes the app: if Wi-Fi goes while the app is suspended, that waits until the app is next opened. One that
+    /// was started again goes on only while the app runs: leave the app, and it waits until the app is next opened.
+    public func allowMobileData(id: String) async throws { try await started().allowMobileData(id: id) }
+
+    /// Take an upload that is over off `jobs()`: completed, failed, expired or canceled. Any other stays. What a
+    /// completed one left on the server stays too; what the others left is deleted. No event follows.
+    public func remove(id: String) async throws { try await started().remove(id: id) }
+}
+
+public struct Conditions: Sendable {
+    public let network: NetworkStatus
+    /// What iOS would make room for if the user asked, not only what is empty now.
+    public let freeBytes: Int64
 }
 
 public enum AmphoraError: Error {
@@ -132,31 +182,30 @@ public struct NoopEventEmitter: EventEmitter {
 private final class EventSinkProxy: UploadEventSink, @unchecked Sendable {
     private let lock = NSLock()
     private var target: (any UploadEventSink)?
+    /// A relaunched app is told at once what became of its tasks, possibly before there is an engine.
+    private var waiting: [@Sendable (any UploadEventSink) -> Void] = []
 
     func install(_ target: any UploadEventSink) {
         lock.lock()
+        defer { lock.unlock() }
         self.target = target
-        lock.unlock()
+        waiting.forEach { $0(target) }
+        waiting.removeAll()
     }
 
-    func send(jobId: String, event: UploadEvent) {
-        lock.lock()
-        let target = self.target
-        lock.unlock()
-        target?.send(jobId: jobId, event: event)
+    func send(jobId: String, task: Int?, event: UploadEvent) {
+        pass { $0.send(jobId: jobId, task: task, event: event) }
     }
 
-    func storeResumeData(jobId: String, data: Data) {
-        lock.lock()
-        let target = self.target
-        lock.unlock()
-        target?.storeResumeData(jobId: jobId, data: data)
+    func storeResumeData(jobId: String, task: Int?, data: Data) {
+        pass { $0.storeResumeData(jobId: jobId, task: task, data: data) }
     }
 
-    func noteNativeResumeSupported(jobId: String) {
+    func afterReports(_ then: @escaping @Sendable () -> Void) { pass { $0.afterReports(then) } }
+
+    private func pass(_ report: @escaping @Sendable (any UploadEventSink) -> Void) {
         lock.lock()
-        let target = self.target
-        lock.unlock()
-        target?.noteNativeResumeSupported(jobId: jobId)
+        defer { lock.unlock() }
+        if let target { report(target) } else { waiting.append(report) }
     }
 }

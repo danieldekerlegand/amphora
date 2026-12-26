@@ -18,10 +18,20 @@ on:
       - 'chief/**'
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos-runner:
+        description: Runner for the ios job. GitHub drops queued arm64 jobs when it is short of machines.
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
+      shots-in-log:
+        description: Also print the example app's screenshots, in base64, in the job logs.
+        type: boolean
+        default: false
 
 jobs:
   ios:
-    runs-on: macos-14
+    runs-on: ${{ inputs.macos-runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       # Name the compiler that produced whatever follows. This job has been red on concurrency
@@ -36,6 +46,8 @@ jobs:
         run: swift build --package-path ios -Xswiftc -warnings-as-errors
       - name: Run Swift path tests
         run: swift run --package-path ios AmphoraPathTests
+      - name: iOS 17+ upload against a real tusd
+        run: integration/tusd/native-wire.sh
       # Green vectors prove the two ports AGREE. They do not prove the suite would NOTICE if they
       # stopped agreeing. This introduces a divergence into the Swift port on purpose and requires
       # the vectors to go red — see Tests/Conformance/drift-control.sh.
@@ -50,18 +62,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      # v4, not v3: v3's default package list asks sdkmanager for `tools`, which Google stopped
+      # serving ("Failed to find package 'tools'"), so the job died here before compiling anything.
+      # `packages` is empty because the next step is the one list of SDK packages this job installs.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
       - name: Install Android SDK platform
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       # gradle-wrapper.jar is a committed binary. This checks it against Gradle's published
       # list of known-good wrapper jars, so the blob cannot be quietly swapped.
       - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # By default only the default branch saves its downloads. Others then fetch all of them on
+          # every run, and Maven Central has answered 429 to that twice.
+          cache-read-only: false
       # ./gradlew, not `gradle`: the runner image's own Gradle is whatever it happens to ship
       # (9.7.0 on 2026-08-27) and can change under us without a commit here.
       - name: Build Android library
         # --stacktrace: the kapt worker failures this job has hit print nothing else.
         run: ./gradlew --no-daemon --stacktrace :android:assemble
+      # Lint is the only check that reads the manifest against the code. Missing permissions and an
+      # undeclared foreground-service type compile, pass every JVM test, and crash on a device.
+      - name: Android lint
+        run: ./gradlew --no-daemon :android:lintDebug
       # Room's exported schema belongs in version control — it is the only record of what the
       # table looked like at each version, and a migration that moves rows in place is
       # unreviewable without it. This step is BOTH the gate and the retrieval mechanism: an
@@ -87,13 +112,18 @@ jobs:
           echo 'android/schemas is clean: the exported schema equals the committed one.'
           find android/schemas -type f -print
       - name: Run Android conformance vectors
-        run: ./gradlew --no-daemon :android:testDebugUnitTest
+        # It takes about a minute. One that hangs says where, rather than sit here until the job's limit.
+        timeout-minutes: 12
+        run: |
+          ( sleep 480 >/dev/null 2>&1; for p in $(pgrep -f 'Gradle Test Executor'); do jstack "$p"; done ) &
+          trap "kill $! || true" EXIT
+          ./gradlew --no-daemon :android:testDebugUnitTest
       # THE REAL WIRE. Tasklist 80 recorded "both platforms complete an upload against a real tusd
       # instance" as passing while its own notes said Android Gradle was unavailable and Docker was
       # unreachable. No JDK exists on the machines these stories are written on, so this runner is
       # the only place the Kotlin port can be put on a socket — and ubuntu-latest ships Docker, so
       # there was never a reason it could not be.
-      - name: Start tusd + MinIO
+      - name: Start tusd + S3
         run: |
           docker compose -f integration/tusd/docker-compose.yml up -d
           # No `-f`: GET on the collection answers 405, which is the server being up, not an error.
@@ -105,7 +135,11 @@ jobs:
           # Turns "no endpoint, skipping" into a failure. This step exists to produce evidence, and
           # a step that can pass without producing any is how the false record got written.
           AMPHORA_REQUIRE_DOCKER: '1'
-        run: ./gradlew --no-daemon :android:testDebugUnitTest --tests 'dev.amphora.TusdIntegrationTest'
+        timeout-minutes: 12
+        run: |
+          ( sleep 480 >/dev/null 2>&1; for p in $(pgrep -f 'Gradle Test Executor'); do jstack "$p"; done ) &
+          trap "kill $! || true" EXIT
+          ./gradlew --no-daemon :android:testDebugUnitTest --tests 'dev.amphora.TusdIntegrationTest'
       # The observation itself, in the log. The step above going green says an upload finished;
       # this says how many bytes, from which resumed offset, and how much disk it took — which is
       # what a later reader needs in order to believe it without rerunning it.
@@ -114,7 +148,7 @@ jobs:
         run: |
           cat android/build/reports/tusd-real-wire.txt \
             || echo 'NO EVIDENCE LINE — the upload did not reach the end of the test.'
-      - name: Stop tusd + MinIO
+      - name: Stop tusd + S3
         if: always()
         run: docker compose -f integration/tusd/docker-compose.yml down -v --remove-orphans
       # The Kotlin half of the same counterfactual, and the half that matters most here: no JDK
@@ -160,5 +194,109 @@ jobs:
           cache-dependency-path: packages/react-native/package-lock.json
       - run: npm ci
       - run: npm run check:control-surface
+      - run: npm run check:types
       - run: npm run typecheck
       - run: npm run build
+
+  # The React Native module in a real app, on an emulator and a simulator, against a real tusd. Compiling is
+  # not enough: a module that autolinking misses, or a promise nobody settles, only shows when JavaScript runs.
+  react-native-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/react-native/example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/react-native/example/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Module tests
+        working-directory: packages/react-native/example/android
+        run: ./gradlew --no-daemon :amphora_react-native:testDebugUnitTest
+      - name: Build the app
+        working-directory: packages/react-native/example/android
+        run: ./gradlew --no-daemon :app:assembleDebug -PbundleInDebug -PreactNativeArchitectures=x86_64
+      - name: Let the emulator use the processor's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: An upload from JavaScript, on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: packages/react-native/example/e2e/android.sh
+        env:
+          SHOTS: ${{ github.workspace }}/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-android
+          path: shots
+          if-no-files-found: ignore
+      # For whoever can read a log but not GitHub's artifact storage.
+      - if: ${{ inputs.shots-in-log }}
+        working-directory: shots
+        run: for shot in *.png; do echo "SHOT $shot $(base64 <"$shot" | tr -d '\n')"; done
+
+  react-native-ios:
+    runs-on: ${{ inputs.macos-runner || 'macos-15' }}
+    defaults:
+      run:
+        working-directory: packages/react-native/example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/react-native/example/package-lock.json
+      - run: npm ci
+      - run: pod install
+        working-directory: packages/react-native/example/ios
+      - name: Build the app
+        working-directory: packages/react-native/example/ios
+        env:
+          FORCE_BUNDLING: '1'
+        run: |
+          set -o pipefail
+          xcodebuild -workspace AmphoraExample.xcworkspace -scheme AmphoraExample -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS="$(uname -m)" \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS="$PWD/../e2e/simulator.entitlements" \
+            ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO build | tee build.log | grep -E 'error:|warning: .*[Aa]mphora|BUILD' \
+            || { tail -60 build.log; exit 1; }
+          # Without this no background upload leaves the simulator. See e2e/simulator.entitlements.
+          app=build/Build/Products/Debug-iphonesimulator/AmphoraExample.app/AmphoraExample
+          segedit "$app" -extract __TEXT __entitlements /dev/stdout | grep -A1 application-identifier
+      - name: An upload from JavaScript, on a simulator
+        env:
+          SHOTS: ${{ github.workspace }}/shots
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone 16 \([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device"
+          e2e/ios.sh ios/build/Build/Products/Debug-iphonesimulator/AmphoraExample.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-ios
+          path: shots
+          if-no-files-found: ignore
+      # For whoever can read a log but not GitHub's artifact storage.
+      - if: ${{ always() && inputs.shots-in-log }}
+        working-directory: shots
+        run: for shot in *.png; do echo "SHOT $shot $(base64 <"$shot" | tr -d '\n')"; done

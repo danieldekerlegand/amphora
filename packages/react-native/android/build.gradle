@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+// Generates NativeAmphoraSpec from src/NativeAmphora.ts.
+apply plugin: 'com.facebook.react'
+
+def hostValue = { name, fallback -> rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
+
+android {
+    namespace 'dev.amphora.reactnative'
+    compileSdk hostValue('compileSdkVersion', 35)
+
+    defaultConfig {
+        // Amphora's own minimum: StorageManager.allocateBytes is what keeps a staged copy from being reclaimed.
+        minSdk 26
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    testOptions { unitTests { returnDefaultValues = true } }
+}
+
+dependencies {
+    // The version comes from the host's React Native Gradle plugin.
+    implementation 'com.facebook.react:react-android'
+    // From source where the host includes it, as the example does. Nothing is published yet.
+    def source = rootProject.findProject(':amphora')
+    // `api`, because the host's Application calls AmphoraUploader.setTokenProvider.
+    api source ?: "dev.amphora:android:${new groovy.json.JsonSlurper().parse(file('../package.json')).version}"
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+
+    testImplementation 'junit:junit:4.13.2'
+    // Android's own is only a stub outside a device.
+    testImplementation 'org.json:json:20240303'
+}

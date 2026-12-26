@@ -1,0 +1,27 @@
+# A pinned image that its registry has dropped breaks nothing until a machine without it in cache needs it.
+# This asks every week, so that the news is not a red build in the middle of something else.
+name: Pinned images
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths: ['integration/tusd/**', '.github/workflows/pins.yml']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every pinned image still resolves
+        run: integration/tusd/check-pins.sh
+      # A check that cannot fail would be worth nothing.
+      - name: One that does not is noticed
+        run: |
+          sed -E 's/(tusd@sha256:).{4}/\1dead/' integration/tusd/docker-compose.yml > "$RUNNER_TEMP/gone.yml"
+          sed -E 's/(tusd)@sha256:.*/\1:latest/' integration/tusd/docker-compose.yml > "$RUNNER_TEMP/loose.yml"
+          for file in gone loose; do
+            if integration/tusd/check-pins.sh "$RUNNER_TEMP/$file.yml"; then echo "$file.yml passed" >&2; exit 1; fi
+          done

@@ -105,8 +105,32 @@ class ConformanceVectorsTest {
          * by a generator cannot rewrite its own expectations along with it. Adding a vector is
          * meant to require touching both ports; that friction is the point.
          */
+        const val NOW = 10L
+
+        /** Every effect the machine can emit. `ReserveSpace` is declared but no transition produces it. */
+        val EMITTED_EFFECTS = setOf(
+            "ACQUIRE_LEASE", "RELEASE_LEASE", "RELEASE_RESERVATION", "DELETE_STAGED_FILE", "HEAD_BEFORE_RESUME",
+            "TERMINATE_REMOTE", "START_TRANSFER", "CANCEL_TRANSFER", "SCHEDULE_RETRY", "EMIT",
+        )
+
+        val GIVEN_KEYS = setOf(
+            "state", "sizeBytes", "uploadUrl", "stagedPath", "blockReason", "pauseReason", "serverOffset",
+            "attemptCount", "maxAttempts", "nextAttemptAt", "remoteTerminated", "errorClass",
+        )
+
+        val EVENT_KEYS = mapOf(
+            "SourceResolved" to setOf("sizeBytes", "fingerprint", "stagedPath"),
+            "SpaceDenied" to setOf("needed"),
+            "RemoteCreated" to setOf("uploadUrl", "expiresAt"),
+            "OffsetAdvanced" to setOf("serverOffset"),
+            "OffsetDiverged" to setOf("serverOffset"),
+            "TransportError" to setOf("errorClass", "detail"),
+            "Blocked" to setOf("blockReason"),
+            "Gone" to setOf("status"),
+        )
+
         const val EXPECTED_SCHEMA_VERSION = 3
-        const val EXPECTED_VECTOR_COUNT = 40
+        const val EXPECTED_VECTOR_COUNT = 76
 
         /**
          * `Enqueue` is the one event that creates a job rather than reducing one, so it has no
@@ -148,6 +172,7 @@ class ConformanceVectorsTest {
 
         var reduced = 0
         var unreduced = 0
+        val seen = mutableSetOf<String>()
         for (index in 0 until entries.length()) {
             val vector = entries.getJSONObject(index)
             val eventJson = vector.getJSONObject("event")
@@ -156,15 +181,13 @@ class ConformanceVectorsTest {
                 continue
             }
             reduced++
-            val transition = UploadStateMachine.reduce(job(vector.getJSONObject("given")), event(eventJson), 10L)
-            val expect = vector.getJSONObject("expect")
             val id = vector.getString("id")
-            assertEquals(UploadState.valueOf(expect.getString("state")), transition.job.state, id)
-            if (expect.has("serverOffset")) assertEquals(expect.getLong("serverOffset"), transition.job.serverOffset, id)
-            if (expect.has("bytesTransferred")) assertEquals(expect.getLong("bytesTransferred"), transition.job.bytesTransferred, id)
-            if (expect.has("attemptCount")) assertEquals(expect.getInt("attemptCount"), transition.job.attemptCount, id)
-            if (expect.optBoolean("terminateRemote")) assertTrue(transition.effects.any { it is Effect.TerminateRemote }, id)
-            if (expect.optJSONArray("requiredEffects")?.toString()?.contains("HEAD_BEFORE_RESUME") == true) assertTrue(transition.effects.contains(Effect.HeadBeforeResume), id)
+            val given = job(id, vector.getJSONObject("given"))
+            val transition = UploadStateMachine.reduce(given, event(eventJson), NOW)
+            val expect = vector.getJSONObject("expect")
+            assertTrue(expect.has("state") && expect.has("effects"), "$id must state both `state` and `effects`")
+            for (key in expect.keys()) assertExpectation(id, key, expect, given, transition)
+            seen += expect.getJSONArray("effects").map { it.substringBefore(':') }
         }
 
         assertEquals(
@@ -177,7 +200,61 @@ class ConformanceVectorsTest {
             reduced,
             "vectors actually put through UploadStateMachine.reduce — 'ran 0 vectors' is a failure, not a pass",
         )
+        assertEquals(EMITTED_EFFECTS, seen, "effects covered by at least one row")
     }
+
+    /** An unknown key fails: a fixture may not state something this port quietly ignores. */
+    private fun assertExpectation(id: String, key: String, expect: JSONObject, given: UploadJob, transition: Transition) {
+        val job = transition.job
+        val nullableString = if (expect.isNull(key)) null else expect.get(key).toString()
+        val message = "$id: $key"
+        when (key) {
+            "state" -> assertEquals(nullableString, job.state.name, message)
+            "effects" -> assertEquals(expect.getJSONArray(key).map { it }, transition.effects.map { describe(it, job) }, message)
+            "serverOffset" -> assertEquals(expect.getLong(key), job.serverOffset, message)
+            "bytesTransferred" -> assertEquals(expect.getLong(key), job.bytesTransferred, message)
+            "attemptCount" -> assertEquals(expect.getInt(key), job.attemptCount, message)
+            "sizeBytes" -> assertEquals(expect.getLong(key), job.sizeBytes, message)
+            "fingerprint" -> assertEquals(nullableString, job.fingerprint, message)
+            "uploadUrl" -> assertEquals(nullableString, job.uploadUrl, message)
+            "stagedPath" -> assertEquals(nullableString, job.stagedPath, message)
+            "uploadExpiresAt" -> assertEquals(expect.getLong(key), job.uploadExpiresAt, message)
+            "blockReason" -> assertEquals(nullableString, job.blockReason?.name, message)
+            "pauseReason" -> assertEquals(nullableString, job.pauseReason?.name, message)
+            "errorClass" -> assertEquals(nullableString, job.errorClass?.name, message)
+            "remoteTerminated" -> assertEquals(expect.getBoolean(key), job.remoteTerminated, message)
+            "noOp" -> assertEquals(expect.getBoolean(key), job == given && transition.effects.isEmpty(), message)
+            "terminateRemote" ->
+                assertEquals(expect.getBoolean(key), transition.effects.any { it is Effect.TerminateRemote }, message)
+            "requiredEffects" -> {
+                val effects = transition.effects.map { describe(it, job) }
+                expect.getJSONArray(key).map { it }.forEach { assertTrue(it in effects, "$message $it") }
+            }
+            else -> throw AssertionError("$id: expect key `$key` is not asserted by this port")
+        }
+    }
+
+    /** The fixture's name for an effect. A job id that is not the vector's own is part of the name, so it fails. */
+    private fun describe(effect: Effect, job: UploadJob): String = when (effect) {
+        is Effect.AcquireLease -> "ACQUIRE_LEASE"
+        is Effect.ReleaseLease -> "RELEASE_LEASE"
+        is Effect.ReserveSpace -> "RESERVE_SPACE:${effect.bytes}"
+        is Effect.ReleaseReservation -> "RELEASE_RESERVATION"
+        is Effect.DeleteStagedFile -> "DELETE_STAGED_FILE:${effect.path}"
+        is Effect.HeadBeforeResume -> "HEAD_BEFORE_RESUME"
+        is Effect.TerminateRemote -> "TERMINATE_REMOTE:${effect.uploadUrl}"
+        is Effect.EnqueueWorker -> "START_TRANSFER" + foreign(effect.jobId, job)
+        is Effect.CancelWorker -> "CANCEL_TRANSFER" + foreign(effect.jobId, job)
+        is Effect.ScheduleRetry -> {
+            assertEquals(job.nextAttemptAt, effect.atEpochMillis, "the scheduled retry and the stored deadline")
+            "SCHEDULE_RETRY:+${effect.atEpochMillis - NOW}"
+        }
+        is Effect.Emit -> "EMIT:${effect.state}" + foreign(effect.jobId, job)
+    }
+
+    private fun foreign(jobId: String, job: UploadJob) = if (jobId == job.id) "" else "@$jobId"
+
+    private fun <T> JSONArray.map(transform: (String) -> T): List<T> = (0 until length()).map { transform(getString(it)) }
 
     /**
      * I6 is the design claim with the largest consequence and, until these rows, no check at all.
@@ -223,6 +300,7 @@ class ConformanceVectorsTest {
         val sizeBytes = row.getLong("sizeBytes")
         val resumeFrom = row.getLong("resumeFrom")
         val expect = row.getJSONObject("expect")
+        requireOnly(id, expect, setOf("filesCreatedInWorkDir", "bytesFromSource", "stagesRemainder"))
 
         val scratch = Files.createTempDirectory("amphora-i6").toFile()
         // Point the JVM's temp directory at the scratch directory for the duration of the attempt.
@@ -276,6 +354,10 @@ class ConformanceVectorsTest {
             System.setProperty("java.io.tmpdir", previousTmp)
             scratch.deleteRecursively()
         }
+    }
+
+    private fun requireOnly(id: String, expect: JSONObject, known: Set<String>) {
+        for (key in expect.keys()) assertTrue(key in known, "$id: expect key `$key` is not asserted by this port")
     }
 
     /** Every path under [directory], relative to it, so the diff names what appeared. */
@@ -340,6 +422,13 @@ class ConformanceVectorsTest {
         val seekable = row.getBoolean("sourceSeekable")
         val reservationGranted = row.getString("reservation") == "granted"
         val expect = row.getJSONObject("expect")
+        requireOnly(
+            id, expect,
+            setOf(
+                "remoteCreated", "event", "neededEqualsSizeBytes", "staged", "stagedBytesEqualSource",
+                "stagedInReservationDirectory", "stagedBeforeRemoteCreated", "filesCreatedInStagingDirectory",
+            ),
+        )
 
         val files = Files.createTempDirectory("amphora-staging").toFile()
         try {
@@ -406,7 +495,8 @@ class ConformanceVectorsTest {
                 val stagedPath = resolved?.stagedPath
                     ?: throw AssertionError("$id: SourceResolved carried no stagedPath — the source was not staged")
                 val staged = File(stagedPath)
-                assertTrue(
+                assertEquals(
+                    expect.getBoolean("stagedInReservationDirectory"),
                     staged.parentFile?.absolutePath == storage.stagingDir().absolutePath,
                     "$id: staged outside the reservation directory: $stagedPath",
                 )
@@ -457,6 +547,8 @@ class ConformanceVectorsTest {
         }
 
         override fun openStream(uri: String): InputStream = ByteArrayInputStream(bytes)
+
+        override fun describe(uri: String) = ContentSource.Description(bytes.size.toLong(), uri)
     }
 
     /** The same shape [StorageGovernorTest] uses: a real ContextWrapper with a real files dir. */
@@ -464,16 +556,33 @@ class ConformanceVectorsTest {
         override fun getFilesDir(): File = files
     }
 
-    private fun job(given: JSONObject): UploadJob = UploadJob(
-        id = "vector", sourceKind = SourceKind.FILE, sourceUri = "vector", sizeBytes = given.optLong("sizeBytes", 1000),
-        contentType = "application/octet-stream", fingerprint = "vector", endpoint = "https://example.test",
-        uploadUrl = given.optString("uploadUrl", null), state = UploadState.valueOf(given.optString("state", "PENDING")),
-        blockReason = given.optString("blockReason", "").takeIf { it.isNotEmpty() }?.let { BlockReason.valueOf(it) },
-        serverOffset = given.optLong("serverOffset", 0), attemptCount = given.optInt("attemptCount", 0),
-        remoteTerminated = given.optBoolean("remoteTerminated", true), createdAt = 1, updatedAt = 1,
-    )
+    private fun job(id: String, given: JSONObject): UploadJob {
+        for (key in given.keys()) assertTrue(key in GIVEN_KEYS, "$id: given key `$key` is not read by this port")
+        return UploadJob(
+            id = "vector", sourceKind = SourceKind.FILE, sourceUri = "vector", sizeBytes = given.optLong("sizeBytes", 1000),
+            contentType = "application/octet-stream", fingerprint = "vector", endpoint = "https://example.test",
+            uploadUrl = given.optString("uploadUrl", null), stagedPath = given.optString("stagedPath", null),
+            state = UploadState.valueOf(given.optString("state", "PENDING")),
+            blockReason = given.optString("blockReason", null)?.let { BlockReason.valueOf(it) },
+            pauseReason = given.optString("pauseReason", null)?.let { PauseReason.valueOf(it) },
+            errorClass = given.optString("errorClass", null)?.let { ErrorClass.valueOf(it) },
+            nextAttemptAt = if (given.has("nextAttemptAt")) given.getLong("nextAttemptAt") else null,
+            serverOffset = given.optLong("serverOffset", 0), attemptCount = given.optInt("attemptCount", 0),
+            policyJson = if (given.has("maxAttempts")) """{"maxAttempts":${given.getInt("maxAttempts")}}""" else "{}",
+            remoteTerminated = given.optBoolean("remoteTerminated", true), createdAt = 1, updatedAt = 1,
+        )
+    }
 
-    private fun event(value: JSONObject): UploadEvent = when (value.getString("type")) {
+    private fun event(value: JSONObject): UploadEvent {
+        val type = value.getString("type")
+        val known = setOf("type") + EVENT_KEYS[type].orEmpty()
+        for (key in value.keys()) assertTrue(key in known, "event $type: key `$key` is not read by this port")
+        // Both statuses mean the same event, so the number is checked rather than passed on.
+        if (type == "Gone") assertTrue(value.getInt("status") in setOf(404, 410), "Gone is a 404 or a 410")
+        return parse(type, value)
+    }
+
+    private fun parse(type: String, value: JSONObject): UploadEvent = when (type) {
         "Schedule" -> UploadEvent.Schedule
         "SourceResolved" -> UploadEvent.SourceResolved(value.getLong("sizeBytes"), value.getString("fingerprint"), value.optString("stagedPath", null))
         "SourceMissing" -> UploadEvent.SourceMissing

@@ -91,10 +91,10 @@ Everything in this class reports zero callers and is invoked by code this reposi
 
 One of these deserves singling out. `urlSession(_:task:didReceiveInformationalResponse:)` is
 `@available(iOS 17.0, *)` and fires only when a real server sends a real `104 Upload Resumption
-Supported` to a real device. It is not merely uncalled in this tree — it is uncallable by anything
-this repository can run, including its own test suite. It is also the sole insert point that
+Supported`. **Since 2026-12-25 the macOS suite and `native-wire.sh` both do that**, and it is how an iOS 17+
+upload learns its URL; this entry used to call it uncallable by anything this repository can run. It was also the sole insert point that
 [inventory §2.4](dead-code-inventory.md#24-nativeresumeunavailable--plumbing-that-computes-nothing-guarding-a-documented-contract)'s
-`nativeResumeUnavailable` chain is waiting on.
+`nativeResumeUnavailable` chain was waiting on, which is gone.
 
 **What would decide it.** A device or simulator run with a real tusd behind it, i.e. exactly the
 evidence [`ROADMAP.md` §1](../../ROADMAP.md) records as absent for all 40 device-matrix cells.
@@ -185,7 +185,14 @@ hygiene sweep reports, it does not repair — but recorded because it is what th
 | **Consequence** | The Android launch reconciler can never adopt a running job. Every still-live upload looks orphaned and is driven down the recover path instead. This is the Kotlin half of what [`persistence-and-recovery.md`](persistence-and-recovery.md) specifies as the adopt/recover split. |
 | **Coverage** | None. `grep -rn "liveWorkJobIds\|getWorkInfos" android/src/test` returns nothing, and the behaviour needs an instrumented device regardless. |
 
-**Unverified locally, and doubly so:** there is no JDK on this machine (§3.5), and even with one this
+**Fixed 2026-12-24.** The reconciler now asks for `UploadWorker.tag(job.id)`, once per unfinished job.
+The reading above was right and is now an observation: `ReconcilerAdoptTest` enqueues through
+`UploadWorker`'s own entry points into a real WorkManager database under Robolectric, and against the
+old query both adopt cases fail with `expected:<1> but was:<0>`. The paragraph below was wrong that a
+unit test cannot reach this. It does not show adoption after an OS-initiated relaunch on a device.
+
+**Superseded 2026-12-24:** `ReconcilerAdoptTest` now reproduces this on the JVM; what follows is the
+original note. **Unverified locally, and doubly so:** there is no JDK on this machine (§3.5), and even with one this
 is WorkManager runtime behaviour that a unit test does not reach. It is filed as a strong reading of
 the code, not as an observed failure. The Swift port is unaffected — its adopt path matches on
 `taskDescription` through `session.allTasks`, not on a tag.
@@ -200,7 +207,7 @@ process lifetimes**, so a search sees two unrelated statements and the local sui
   survives as a plain string … this pair is what makes the adopt path in `Reconciler` possible."*
 - The whole adopt path in `Reconciler.reconcile()` is reachable only on a launch that follows a
   termination-with-live-tasks.
-- `systemCompletionHandler` is stored by `handleBackgroundEvents` (§1.1: zero in-repo callers) and
+- The system's completion handler is kept in `SystemCompletions` by `handleBackgroundEvents` (§1.1) and
   invoked from `urlSessionDidFinishEvents` (§1.3: framework dispatch). **Both ends of this edge are
   already undecidable**, and the edge only exists after an OS-initiated relaunch.
 - `resume_data`: written at `DefaultUploadEngine.swift:298`, and the read half is specified but

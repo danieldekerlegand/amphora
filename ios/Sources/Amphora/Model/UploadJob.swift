@@ -56,6 +56,8 @@ public struct UploadJob: Equatable, Codable, Sendable {
     public var sessionIdentifier: String?
 
     public var policy: UploadPolicy
+    /// The fingerprint came from the host, so ours cannot be compared with it.
+    public var fingerprintIsHostSupplied: Bool?
     public var remoteTerminated: Bool
 
     public var createdAt: Date
@@ -82,6 +84,19 @@ public struct UploadJob: Equatable, Codable, Sendable {
     }
 
     public var isTerminal: Bool { state.isTerminal }
+
+    /// What a job that is over, but did not complete, still has on the server. Nobody wants it.
+    var remoteLeftBehind: String? { state == .completed || remoteTerminated ? nil : uploadUrl }
+
+    /// The file whose bytes are sent: the staged copy if there is one, else the source.
+    var fileURL: URL { stagedPath.map { URL(fileURLWithPath: $0) } ?? Self.fileURL(sourceUri) }
+
+    /// A host may pass a plain path or a `file:` URL, and the URL may be percent-encoded.
+    static func fileURL(_ uri: String) -> URL {
+        if let url = URL(string: uri), url.isFileURL { return url }
+        return URL(fileURLWithPath: uri)
+    }
+
     public var remaining: Int64 { max(0, sizeBytes - serverOffset) }
 
     public static let schemaVersion = 1
@@ -103,7 +118,7 @@ public enum UploadState: String, Codable, Sendable {
     case finalizing
     case recovering  // the launch reconciler is joining this row against getAllTasks()
     case completed, failed, canceled
-    case expired     // remote resource gone; restartable from zero if the source survives
+    case expired     // remote gone, or it lost bytes; restartable from zero if the source survives
 
     public var isTerminal: Bool { self == .completed || self == .failed || self == .canceled }
     public var isActive: Bool {
@@ -130,18 +145,12 @@ public enum ErrorClass: String, Codable, Sendable {
 }
 
 public struct UploadPolicy: Equatable, Codable, Sendable {
-    public init(allowsExpensiveNetwork: Bool = true, allowsConstrainedNetwork: Bool = false, requiresCharging: Bool = false,
-                maxAttempts: Int = 12, priority: Int = 0, isDiscretionary: Bool = true) {
+    public init(allowsExpensiveNetwork: Bool = true, allowsConstrainedNetwork: Bool = false, maxAttempts: Int = 12) {
         self.allowsExpensiveNetwork = allowsExpensiveNetwork; self.allowsConstrainedNetwork = allowsConstrainedNetwork
-        self.requiresCharging = requiresCharging; self.maxAttempts = maxAttempts; self.priority = priority; self.isDiscretionary = isDiscretionary
+        self.maxAttempts = maxAttempts
     }
 
     public var allowsExpensiveNetwork: Bool = true
     public var allowsConstrainedNetwork: Bool = false   // respect Low Data Mode by default
-    public var requiresCharging: Bool = false
     public var maxAttempts: Int = 12
-    public var priority: Int = 0
-    /// Maps to `URLSessionConfiguration.isDiscretionary`. Ship `true`; force `false` in debug or
-    /// the system may defer uploads for hours and nothing is testable.
-    public var isDiscretionary: Bool = true
 }

@@ -46,10 +46,10 @@ insofar as an obligation might travel inward, and none does.
 | Component | Licence | Read from | Why nothing travels inward |
 | --- | --- | --- | --- |
 | `draft-ietf-httpbis-resumable-upload` | IETF Trust Legal Provisions | The draft | A specification is implemented, not copied. No spec text is vendored here. |
-| tusd v2.4.0 (server) | MIT | `tus/tusd` `LICENSE.txt` | A separate server process reached over HTTP. Pinned by digest in `integration/tusd/docker-compose.yml`. |
+| tusd v2.10.4 (server) | MIT | `tus/tusd` `LICENSE.txt` | A separate server process reached over HTTP. Pinned by digest in `integration/tusd/docker-compose.yml`. |
 | `tus-js-client` | MIT | `tus/tus-js-client` `LICENSE` | **Not a dependency of this repository at all** — it appears only in prose. This repo ships no web transfer code. |
 | TUSKit | MIT | — | **Not a dependency.** `ios/Package.swift` declares no external packages, and `TUSKitTransport` does not import TUSKit; the name records the role, not a linkage. |
-| MinIO (test harness) | **AGPL-3.0** | `minio/minio` `LICENSE` | The one copyleft component anywhere near this tree. It is an unmodified upstream container in the integration harness, run as a separate process and never distributed with or linked into Amphora, so AGPL-3.0 §13 is not engaged. Worth stating explicitly precisely *because* a reader who greps for copyleft will find it. |
+| versitygw v1.12.0 (test harness) | Apache-2.0 | `versity/versitygw` `LICENSE` | An unmodified upstream container in the integration harness, run as a separate process and never distributed with or linked into Amphora. It replaced MinIO (AGPL-3.0) on 2026-12-24, which was the only copyleft component near this tree. |
 
 ### Actually depended on
 

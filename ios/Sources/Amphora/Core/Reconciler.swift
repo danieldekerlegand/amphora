@@ -17,6 +17,8 @@ public actor Reconciler {
     private let transport: any UploadTransport
     private let engine: any UploadEngine
     private let storage: StorageGovernor
+    /// Whether the device has a network at all, which is what tells "offline" from "server down".
+    private let isOnline: @Sendable () async -> Bool
     private let now: @Sendable () -> Date
 
     public init(
@@ -25,6 +27,7 @@ public actor Reconciler {
         transport: any UploadTransport,
         engine: any UploadEngine,
         storage: StorageGovernor,
+        isOnline: @escaping @Sendable () async -> Bool,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
@@ -32,6 +35,7 @@ public actor Reconciler {
         self.transport = transport
         self.engine = engine
         self.storage = storage
+        self.isOnline = isOnline
         self.now = now
     }
 
@@ -44,27 +48,63 @@ public actor Reconciler {
 
         // 3. What is genuinely still running? On iOS this is the strong case: tasks survive
         //    termination, so a job we left mid-transfer is very often still going.
-        let live = await sessionManager.liveTasks()
-        let liveByJob = Dictionary(uniqueKeysWithValues: live.map { ($0.jobId, $0) })
+        var liveByJob: [String: BackgroundSessionManager.LiveTask] = [:]
+        for task in await sessionManager.liveTasks() where task.state == .running || task.state == .suspended {
+            liveByJob[task.jobId] = task
+        }
+        // Its job ended, or was removed as well, and the process died before the task was stopped. Nothing else could.
+        for id in liveByJob.keys where await isOver(id) { await sessionManager.cancel(jobId: id) }
 
+        // Once for all of them, or a batch the user force-quit would hold up the launch job by job.
+        let replayed = DispatchTime.now() + 2
         for job in unfinished {
-            if let task = liveByJob[job.id], task.state == .running || task.state == .suspended {
-                // ADOPT. Do not restart: a live task plus a fresh one is two writers on one upload
-                // URL, which corrupts silently. The lease (I8) would catch it, but not racing in
-                // the first place is cheaper and avoids a wasted round trip.
-                adopted += 1
-                try? await store.update(id: job.id) { $0.taskIdentifier = task.taskIdentifier }
-                log.debug("adopted live task for job \(job.id)")
+            if job.state == .creating, job.taskIdentifier != nil, liveByJob[job.id] == nil { await hearOut(job, until: replayed) }
+            // Read again: recovery is slow, and commands are open. A job this process has moved or
+            // started since is not a leftover of the dead one, and recovering it would start a second
+            // writer on its upload URL.
+            guard let current = try? await store.get(id: job.id), current.state == job.state,
+                  await !engine.isStarting(id: job.id)
+            else { continue }
+
+            if let task = liveByJob[job.id] {
+                switch current.state {
+                case .creating, .uploading, .finalizing, .retryWait:
+                    // ADOPT. Do not restart: a live task plus a fresh one is two writers on one upload
+                    // URL, which corrupts silently.
+                    adopted += 1
+                    try? await store.update(id: job.id) { $0.taskIdentifier = task.taskIdentifier }
+                    log.debug("adopted live task for job \(job.id)")
+                    // The backoff's timer died with the process, and RETRY_WAIT would ignore the task's
+                    // completion. Its deadline puts the job where the task is; no second one starts.
+                    if current.state == .retryWait {
+                        await engine.dispatch(jobId: job.id, event: .deadlineReached)
+                    }
+                    continue
+                default:
+                    // The process died between recording a stop and stopping the task, or halfway
+                    // through recovery. Nothing in these states hears a task finish.
+                    await engine.stopTransfer(id: job.id, keepingPlace: true)
+                    // A resume that landed since the read above found that task and started none.
+                    if let now = (try? await store.get(id: job.id))?.state, now != current.state,
+                       [.preparing, .creating, .uploading].contains(now), await !engine.isStarting(id: job.id),
+                       await !sessionManager.isTransferring(jobId: job.id) {
+                        await engine.dispatch(jobId: job.id, event: .transportError(.transient, detail: "its old task was stopped"))
+                    }
+                }
+            } else if await sessionManager.isTransferring(jobId: job.id) {
                 continue
             }
 
-            switch job.state {
-            case .paused:
-                continue                                   // sticky by design
+            // Nothing is sending, so a remainder here belonged to the dead process.
+            if await !engine.isStarting(id: job.id) { await storage.releaseRemainder(jobId: job.id) }
+
+            switch current.state {
+            case .paused, .expired:
+                continue                                   // both wait for the user: resume(), retry()
             case .blocked:
-                await engine.reevaluateGates(job)
+                await engine.reevaluateGates(current)
             default:
-                switch await recover(job) {
+                switch await recover(current) {
                 case .expired: expired += 1
                 case .failed: failed += 1
                 case .resumable: recovered += 1
@@ -74,9 +114,12 @@ public actor Reconciler {
         }
 
         // 5. Crash-path cleanup (state machine I5).
-        let livePaths = Set((try? await store.liveStagedPaths()) ?? [])
-        let orphans = (try? await storage.collectOrphans(liveStagedPaths: livePaths)) ?? 0
-        await retryPendingTerminations()
+        // Judged by name, `<jobId>.*`, and not by the path a row records: a copy still being made is
+        // recorded only once it is whole.
+        var orphans = 0
+        for id in Set(((try? await storage.stagedFiles()) ?? []).map { $0.deletingPathExtension().lastPathComponent }) {
+            orphans += await engine.releaseIfOver(id)
+        }
 
         return ReconcileReport(
             adopted: adopted, recovered: recovered, expired: expired,
@@ -84,48 +127,84 @@ public actor Reconciler {
         )
     }
 
+    /// The system was creating this upload and has no task for it now, so the task ended while the app was
+    /// away. How it ended is still being replayed, and is the only record of the upload's URL: recovering
+    /// first would send the whole file again. Nothing comes if the user force-quit the app.
+    private func hearOut(_ job: UploadJob, until deadline: DispatchTime) async {
+        while DispatchTime.now() < deadline {
+            guard (try? await store.get(id: job.id))?.state == .creating else { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    /// False when the registry cannot be read: that is not to know, rather than to know of none.
+    private func isOver(_ id: String) async -> Bool {
+        do { return try await store.get(id: id)?.state.isTerminal ?? true } catch { return false }
+    }
+
     private func recover(_ job: UploadJob) async -> Recovery {
         await engine.dispatch(jobId: job.id, event: .processStart)      // → .recovering
+        // The host got in first, between the read above and this event. Its command stands.
+        guard (try? await store.get(id: job.id))?.state == .recovering else { return .deferred }
 
-        // a. Is the source still there and unchanged?
-        guard await engine.sourceIsIntact(job) else {
-            await engine.dispatch(jobId: job.id, event: .sourceMissing)
-            return .failed
-        }
-        // b. Never created remotely — nothing to resume, start clean.
+        // a. Never created remotely — nothing to resume, start clean if the source is still there.
         guard let uploadUrl = job.uploadUrl else {
+            guard await engine.sourceIsIntact(job) else { return await sourceMissing(job) }
             await engine.dispatch(jobId: job.id, event: .retry)
             return .resumable
         }
-        // c. Server-side lifetime elapsed.
+        // b. Server-side lifetime elapsed.
         if let expiresAt = job.uploadExpiresAt, expiresAt < now() {
             await engine.dispatch(jobId: job.id, event: .gone)
             return .expired
         }
-        // d. Ask the only authority there is.
+        // c. Ask the only authority there is.
         do {
             let head = try await transport.head(uploadUrl: uploadUrl)
+            if head.offset > job.sizeBytes { throw TransportError.unexpectedOffset(actual: head.offset) }
             if head.offset < job.serverOffset {              // I7: never resume downward
                 await engine.dispatch(jobId: job.id, event: .offsetDiverged(serverOffset: head.offset))
                 return .expired
             }
+            // d. Asked only while bytes are owed: a source deleted after its last byte landed has done
+            // its work, and failing the upload then would lose a complete file.
+            if head.offset < job.sizeBytes, await !engine.sourceIsIntact(job) { return await sourceMissing(job) }
             await engine.dispatch(jobId: job.id, event: .offsetAdvanced(serverOffset: head.offset))
+            // The offset is the acknowledgement. Nothing else would repeat it.
+            if head.offset >= job.sizeBytes { await engine.dispatch(jobId: job.id, event: .serverAck) }
             return .resumable
+        } catch TransportError.gone {
+            await engine.dispatch(jobId: job.id, event: .gone)
+            return .expired
         } catch {
-            // An offline launch must still list and cancel jobs; only *resuming* needs network.
-            await engine.dispatch(jobId: job.id, event: .blocked(.networkUnavailable))
+            // An offline launch must still list and cancel jobs; only *resuming* needs network. But
+            // with a network, blaming it would wait for a change that is not coming.
+            if error is URLError, await !isOnline() {
+                await engine.dispatch(jobId: job.id, event: .blocked(.networkUnavailable))
+            } else {
+                await engine.dispatch(jobId: job.id, event: .transportError(ErrorClass(of: error), detail: "\(error)"))
+            }
             return .deferred
         }
     }
 
-    /// Cancelations whose DELETE never landed, because the device was offline at the time.
-    private func retryPendingTerminations() async {
+    private func sourceMissing(_ job: UploadJob) async -> Recovery {
+        await engine.dispatch(jobId: job.id, event: .sourceMissing)
+        return .failed
+    }
+
+    /// Remotes whose DELETE never landed, because the device was offline at the time. Not part of
+    /// `reconcile`: no job waits for these, and a server that refuses them would hold up every launch.
+    public func deleteRemotes() async {
         let pending = (try? await store.pendingTerminations()) ?? []
         for job in pending {
             guard let url = job.uploadUrl else { continue }
-            if (try? await transport.terminate(uploadUrl: url)) != nil {
+            if await transport.deleteUnlessNamed(in: store, url) {
                 try? await store.update(id: job.id) { $0.remoteTerminated = true }
             }
+        }
+        for url in (try? await store.strayRemotes()) ?? [] {
+            if await transport.deleteUnlessNamed(in: store, url) { try? await store.forgetStray(url) }
         }
     }
 

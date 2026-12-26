@@ -32,8 +32,95 @@ struct AmphoraTusdIntegration {
         case "resume":         try await resume(uploadUrl: arg(args, 1), path: arg(args, 2))
         case "reject-version": try await rejectVersion(endpoint: arg(args, 1))
         case "terminate":      try await terminate(uploadUrl: arg(args, 1))
+        case "native-pause", "native-die", "native-relaunch", "tus10-die", "tus10-relaunch":
+            try await native(args[0], endpoint: arg(args, 1), path: arg(args, 2), registry: arg(args, 3))
         case nil:              try await singleProcess()
         case let other?:       fatal("unknown phase '\(other)'")
+        }
+    }
+
+    // MARK: - both iOS paths, whole
+
+    /// The production engine, registry, session layer and transport, interrupted. Driven by
+    /// integration/tusd/native-wire.sh, which compares the bytes tusd ends up with. `native` is the path from
+    /// iOS 17 on, `tus10` the one below it.
+    ///
+    /// One thing is not production: the session is an ordinary one, because a command-line process
+    /// cannot own a background session. So this says nothing about suspension or relaunch by the system.
+    private static func native(_ phase: String, endpoint: String, path: String, registry: String) async throws {
+        let store = try SQLiteUploadStore(url: URL(fileURLWithPath: registry))
+        let sink = Sink()
+        let session = BackgroundSessionManager(
+            events: sink, progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral)
+        // What the governor asks by default, a virtual machine may answer with nothing.
+        let storage = StorageGovernor(capacityProvider: {
+            let disk = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
+            return (disk?[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
+        })
+        let below17 = phase.hasPrefix("tus10")
+        let dialect: any WireDialect = below17 ? Tus10Dialect() : RufhDialect()
+        let control = ControlPlaneClient(dialect: dialect)
+        let transport: any UploadTransport = below17
+            ? TUSKitTransport(session: session, storage: storage, dialect: dialect, control: control)
+            : NativeResumableTransport(session: session, dialect: dialect, control: control)
+        let engine = DefaultUploadEngine(
+            store: store, sessionManager: session, transport: transport, storage: storage,
+            network: NetworkGovernor(initialStatus: .unrestricted), sources: SourceResolver(storage: storage),
+            emitter: NoopEventEmitter())
+        sink.target = engine
+
+        func job() async throws -> UploadJob { try await store.all()[0] }
+        func wait(_ what: String, _ done: (UploadJob) -> Bool) async throws -> UploadJob {
+            for _ in 0..<4_000 {
+                let now = try await job()
+                if done(now) { return now }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            let last = try await job()
+            fatal("no \(what) after 40 s: \(last.state) \(last.blockReason?.rawValue ?? "") \(last.errorDetail ?? "")")
+        }
+
+        if phase.hasSuffix("relaunch") {
+            let left = try await job()
+            expect(left.state == .uploading, "the killed process left \(left.state)")
+            let offset = try await control.head(uploadUrl: left.uploadUrl!).offset
+            expect(offset > 0 && offset < left.sizeBytes, "nothing was interrupted: \(offset) of \(left.sizeBytes)")
+            _ = await Reconciler(
+                store: store, sessionManager: session, transport: transport, engine: engine,
+                storage: storage, isOnline: { true }).reconcile()
+            let done = try await wait("end") { $0.isTerminal }
+            expect(done.state == .completed && done.uploadUrl == left.uploadUrl,
+                   "\(done.state) \(done.errorDetail ?? "") at \(done.uploadUrl ?? "no URL")")
+            return emit("relaunched at \(offset) and completed the same upload")
+        }
+
+        var request = UploadRequest(sourceUri: path, endpoint: endpoint, contentType: "application/octet-stream")
+        request.metadata = ["filename": "Ünïcode name.bin"]
+        _ = try await engine.enqueue(request)
+        let started = try await wait("upload URL") { $0.uploadUrl != nil }
+        // Below iOS 17 the URL is there before the first byte is sent.
+        try await Task.sleep(nanoseconds: below17 ? 200_000_000 : 50_000_000)
+        if phase.hasSuffix("die") {
+            kill(getpid(), SIGKILL)
+        }
+        try await engine.pause(id: started.id)
+        let offset = try await control.head(uploadUrl: started.uploadUrl!).offset
+        expect(offset > 0 && offset < started.sizeBytes, "nothing was interrupted: \(offset) of \(started.sizeBytes)")
+        try await engine.resume(id: started.id)
+        let done = try await wait("end") { $0.isTerminal }
+        expect(done.state == .completed && done.uploadUrl == started.uploadUrl,
+               "\(done.state) \(done.errorDetail ?? "") at \(done.uploadUrl ?? "no URL")")
+        // The streamed fallback would also complete, but it is not what this is here to show.
+        expect((done.taskIdentifier ?? 0) > 0, "resumed by streaming, not with the system's resume data")
+        emit("paused at \(offset), resumed with its resume data, and completed the same upload")
+    }
+
+    private final class Sink: UploadEventSink, @unchecked Sendable {
+        var target: DefaultUploadEngine!
+        func afterReports(_ then: @escaping @Sendable () -> Void) { target.afterReports(then) }
+        func send(jobId: String, task: Int?, event: UploadEvent) { target.send(jobId: jobId, task: task, event: event) }
+        func storeResumeData(jobId: String, task: Int?, data: Data) {
+            target.storeResumeData(jobId: jobId, task: task, data: data)
         }
     }
 

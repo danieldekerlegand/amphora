@@ -1,0 +1,10 @@
+pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+rootProject.name = 'AmphoraExample'
+include ':app'
+includeBuild('../node_modules/@react-native/gradle-plugin')
+
+// Amphora itself, from source: nothing is published yet.
+include ':amphora'
+project(':amphora').projectDir = file('../../../../android')

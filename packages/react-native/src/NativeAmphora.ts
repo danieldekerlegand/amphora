@@ -25,9 +25,12 @@ export interface Spec extends TurboModule {
   /** Valid for a job this process has never seen running. */
   cancel(id: string): Promise<void>;
   retry(id: string): Promise<void>;
+  allowMobileData(id: string): Promise<void>;
+  remove(id: string): Promise<void>;
 
   getJob(id: string): Promise<Object | null>;
   getJobs(): Promise<Object[]>;
+  getConditions(): Promise<Object>;
 
   // Progress is coalesced natively to ≤1 Hz per job. Emitting per flush for a multi-GB upload
   // saturates the bridge and stalls the UI thread. See state-machine.md I9.

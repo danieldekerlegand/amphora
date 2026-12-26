@@ -1,0 +1,5 @@
+<resources>
+    <!-- `page` in src/ui/theme.ts. -->
+    <color name="page">#F6F2EE</color>
+    <bool name="light_bars">true</bool>
+</resources>

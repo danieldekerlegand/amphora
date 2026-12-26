@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The simulator's nsurlsessiond learns from this whose background uploads they are, and refuses an app without it.
+	     A team in Xcode adds it by itself. CI has none. -->
+	<key>application-identifier</key>
+	<string>FAKETEAMID.dev.amphora.example</string>
+</dict>
+</plist>

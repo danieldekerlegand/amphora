@@ -2,8 +2,10 @@ package dev.amphora.core
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
+import java.io.IOException
 import java.io.InputStream
 
 /**
@@ -30,6 +32,11 @@ interface ContentSource {
 
     /** Forward-only bytes: the input side of a staging copy, used only after [openSeekable] threw. */
     fun openStream(uri: String): InputStream
+
+    /** Size and display name. Throws when the provider will not say how large the source is. */
+    fun describe(uri: String): Description
+
+    data class Description(val sizeBytes: Long, val name: String)
 }
 
 /** The default — the `ContentResolver` code, moved rather than rewritten. */
@@ -55,4 +62,21 @@ class AndroidContentSource(private val context: Context) : ContentSource {
 
     override fun openStream(uri: String): InputStream =
         context.contentResolver.openInputStream(Uri.parse(uri)) ?: error("cannot open $uri")
+
+    override fun describe(uri: String): ContentSource.Description {
+        val parsed = Uri.parse(uri)
+        var size: Long? = null
+        var name: String? = null
+        context.contentResolver.query(parsed, null, null, null, null)?.use { row ->
+            if (row.moveToFirst()) {
+                size = row.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !row.isNull(it) }?.let(row::getLong)
+                name = row.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let(row::getString)
+            }
+        }
+        // SIZE is optional, and some providers write 0 for "unknown". The descriptor knows for a real file.
+        val known = size?.takeIf { it > 0 }
+            ?: context.contentResolver.openFileDescriptor(parsed, "r")?.use { it.statSize }?.takeIf { it >= 0 }
+            ?: throw IOException("provider does not report a size: $uri")
+        return ContentSource.Description(known, name ?: uri)
+    }
 }

@@ -1,6 +1,6 @@
 # Persistence and recovery
 
-> **Status:** Draft · **Updated:** 2026-09-03 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
 
 How a job survives the app being closed, killed, crashed, updated, or the device rebooted —
 and how it is found again on the next launch.
@@ -58,14 +58,28 @@ every field below.
 | `attemptCount`, `nextAttemptAt` | |
 | `reservedBytes` | storage reservation held; 0 when none |
 | `ownerToken`, `leaseExpiresAt` | single-runner lease (state-machine I8) |
-| `policyJson` | JSON `UploadPolicy`: `allowsExpensiveNetwork`, `allowsConstrainedNetwork`, `requiresCharging`, `maxAttempts`, `priority`, `isDiscretionary` |
+| `policyJson` | JSON. Swift's `UploadPolicy`: `allowsExpensiveNetwork`, `allowsConstrainedNetwork`, `maxAttempts`. Kotlin's `JobPolicy`: `network`, `requiresCharging`, `maxAttempts`, `hostFingerprint`, `statedSize` |
 | `remoteTerminated` | `false` on a `CANCELED` job whose `DELETE` has not landed yet — the deferred-cleanup flag of [state-machine.md §6](state-machine.md) |
 | `createdAt`, `updatedAt`, `completedAt` | |
 | `schemaVersion` | migration guard across app updates. `1` in both ports |
 
+A second table, `stray_remote` (`stray_remotes` in Swift), lists the URLs of remotes no row names any more:
+the one a retry gives up, one whose server lost bytes, and one created by a request that had been superseded.
+The URL is listed when the row lets go of it and struck off once its `DELETE` lands. Neither port gives up on
+a server that always refuses. No remote is deleted while a job other than a canceled or failed one names it,
+because a server that names uploads after their files hands the same URL out again. That is asked
+when the `DELETE` is ready to go, after the host has given its token. One gap is left: from the moment the server
+hands the URL out until the row has recorded it, a `DELETE` for the old upload may still go out or be on its way.
+
 **Completed jobs are retained**, not deleted, for a configurable window — `pruneCompleted(before:)`
 on both stores, called by nothing on a timer yet. "Did my video actually upload last Tuesday?" is a
 real question, and a registry that forgets successes cannot answer it.
+
+**A host may remove a job that is over**: `remove(id)`, for one that is completed, failed, expired or canceled. The
+file of a completed upload stays on the server, and its URL goes on a list of remotes to keep in the same transaction
+(`kept_remote`, `kept_remotes` on iOS), as it does when `pruneCompleted` drops the row. Every deletion asks that list
+as well as the rows. That matters with a server that names uploads after their files, where a canceled or paused job
+can hold the same URL and would have the file deleted. What any other job left there is listed as a stray, then deleted.
 
 ### Specified here, implemented nowhere: the `upload_event` ring
 
@@ -127,35 +141,41 @@ reconcile():
   2. break stale leases: leaseExpiresAt < now  →  ownerToken = null
   3. ask the platform what is actually alive
        iOS:     session(background, STABLE_ID).getAllTasks()
-       Android: WorkManager.getWorkInfosByTag("amphora-job:*")
+       Android: WorkManager.getWorkInfosByTag("amphora-job:<id>"), once per job
      for each job:
        live task found      → ADOPT: re-attach delegate, state = UPLOADING, do not restart
        no live task, state was UPLOADING/CREATING/FINALIZING → state = RECOVERING
        everything else      → leave as persisted (PAUSED stays PAUSED, BLOCKED re-evaluates)
+     skip any job this process has moved or started since step 1: it is not a leftover
   4. for each RECOVERING job:
-       a. source still present and fingerprint matches?   no → FAILED(SOURCE_GONE)
-       b. uploadUrl is null?                              yes → PENDING (restart from creation)
-       c. uploadExpiresAt elapsed?                        yes → EXPIRED
-       d. HEAD uploadUrl:
-            200/204 + Upload-Offset == sizeBytes  → FINALIZING
-            200/204 + Upload-Offset  < sizeBytes  → resumable; serverOffset := header
+       (iOS 17+: a CREATING job whose task is gone is first given 2 s. How the task ended is replayed
+        at launch, and is the only record of the upload's URL)
+       a. uploadUrl is null?      source intact → PENDING (restart from creation), else FAILED(SOURCE_GONE)
+       b. uploadExpiresAt elapsed?                        yes → EXPIRED
+       c. HEAD uploadUrl:
+            200/204 + Upload-Offset == sizeBytes  → FINALIZING → COMPLETED; the offset is the ack
+            200/204 + Upload-Offset  < sizeBytes  → d
             200/204 + Upload-Offset  < serverOffset → EXPIRED   (I7: never resume downward)
             404 | 410                              → EXPIRED
             401 | 403                              → refresh token once, else FAILED(AUTH)
-            network unreachable                    → BLOCKED(NETWORK_UNAVAILABLE), stay recoverable
+            device offline                         → BLOCKED(NETWORK_UNAVAILABLE), stay recoverable
+            any other failure                      → RETRY_WAIT or FAILED, as in state-machine.md §3
+       d. source still present and fingerprint matches?   no → FAILED(SOURCE_GONE)
+            yes → serverOffset := header. Asked last: a source deleted after its last byte
+            landed has done its work
        e. re-evaluate gates → UPLOADING | BLOCKED | PAUSED
   5. garbage collect
        staged files with no owning row         → delete
        storage reservations with no owning row → release
-       CANCELED rows with remoteTerminated=false → retry DELETE, best effort
-  6. emit `ready`; host app may now call getJobs()
+  6. answer `ready()`; host app may now call getJobs()
+  7. CANCELED rows with remoteTerminated=false, and stray remotes → retry DELETE. Nothing waits for it
 ```
 
 Step 3's *adopt* branch is the one that is easy to get wrong and expensive to get wrong: if you
 blindly restart a job whose iOS background task is still alive, you get two writers on one
 upload URL and silent corruption. Hence the lease (I8) *and* the adopt check.
 
-Step 4d is deliberately tolerant of an offline launch. A user who opens the app in airplane
+Step 4c is deliberately tolerant of an offline launch. A user who opens the app in airplane
 mode must still **see** their pending uploads and be able to **cancel** them; only resumption
 needs the network.
 
@@ -182,6 +202,36 @@ in-flight server resource, since `uploadUrl` lives nowhere else on the device (�
 ---
 
 ## Corrections
+
+**2026-12-25, `fix-unused-priority`.** §2 listed the policy's fields as if both ports stored the same ones, and three
+of them did nothing: `priority` on both, `requiresCharging` and `isDiscretionary` on iOS. Those are gone, and the row
+names what each port stores. An older row that still has them is read without them.
+**What this pass did not check:** the other rows of the table.
+
+**2026-12-25, `fix-retry-orphans-remote`.** §2 said "one table". There are two since a refused `DELETE` was
+found to lose the URL for good: only `CANCELED` rows were asked about again. Android's Room database is at
+version 2, and a test opens a version 1 file with it. Read: both stores and both reconcilers.
+**Not checked:** the rest of this document.
+
+**2026-12-24, `fix-android-adopt-tag`.** §5 step 3 showed `getWorkInfosByTag("amphora-job:*")`.
+WorkManager has no wildcard: tags match by exact equality, and the Kotlin code written from that line
+queried a tag nothing carries, so adoption never fired. The step now shows the per-job query that §1
+already described and the code now makes. **What this pass did not check:** step 4. Reading it turned
+up a second defect, tracked as `fix-recover-uncreated`: neither state machine accepts the `Retry` that
+step 4b dispatches.
+
+**2026-12-24, gauntlet loop.** Step 4 was read against `Reconciler.kt` and `Reconciler.swift`, and both
+suites now run each branch of it through the real engine. Both ports departed from it: 4b's restart was
+ignored, a 404 was recorded as `NETWORK_UNAVAILABLE`, a complete upload was left in `FINALIZING` with
+nothing to finish it, and `EXPIRED` jobs were recovered into a state where `retry()` is ignored. Android
+also recorded a refused `DELETE` as done. The steps are reordered here, and the code with them: the source
+is checked only while bytes are owed, "offline" is asked of the device rather than read off a failed
+request, and a job the user touches during recovery is skipped. §6's host-supplied fingerprint had never
+worked on either port; both now compare only the size when the host supplies one. **What this pass did
+not check:** 4c's "refresh token once".
+
+**2026-12-25, critic round 31.** §5's step 6 said "emit `ready`". Neither port emits it, and the React Native module
+no longer does: `ready()` answers. **What this pass did not check:** anything else in this file.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** §2 was read field-by-field against
 `android/src/main/kotlin/dev/amphora/model/UploadJob.kt`,

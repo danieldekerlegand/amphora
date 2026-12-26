@@ -44,19 +44,21 @@ public struct TUSKitTransport: UploadTransport {
     // TUSKit itself is not used for these: its value was tus 1.0 request construction, and
     // `Tus10Dialect` now covers that in ~40 lines without the dependency or its own scheduler
     // fighting our state machine.
-    public func create(endpoint: String, sizeBytes: Int64, metadata: [String: String]) async throws -> CreateResult {
-        try await control.create(endpoint: endpoint, sizeBytes: sizeBytes, metadata: metadata)
+    public func create(job: UploadJob, resumeData: Data?) async throws -> Creation {
+        // The name tusd and other tus servers know it by. A host that says otherwise is heard.
+        let metadata = ["filetype": job.contentType].merging(job.metadata) { _, host in host }
+        return .created(try await control.create(endpoint: job.endpoint, sizeBytes: job.sizeBytes, metadata: metadata))
     }
 
     public func head(uploadUrl: String) async throws -> HeadResult {
         try await control.head(uploadUrl: uploadUrl)
     }
 
-    public func startTransfer(job: UploadJob, from offset: Int64) async throws -> TransferHandle {
+    public func startTransfer(job: UploadJob, from offset: Int64, resumeData: Data?) async throws -> TransferHandle {
         guard let url = job.uploadUrl.flatMap(URL.init(string:)) else {
             throw TransportError.missingUploadURL
         }
-        let sourceURL = URL(fileURLWithPath: job.stagedPath ?? job.sourceUri)
+        let sourceURL = job.fileURL
 
         // Offset zero needs no remainder — the original file *is* the body. Worth special-casing:
         // it is the common path for a first attempt, and it costs nothing.
@@ -83,6 +85,8 @@ public struct TUSKitTransport: UploadTransport {
             request.setValue(v, forHTTPHeaderField: k)
         }
 
+        await control.authorize(&request)
+        request.permitNetworks(of: job.policy)
         let taskId = session.startUpload(
             jobId: job.id, request: request, fileURL: bodyURL,
             expectedBytes: job.sizeBytes - offset
@@ -90,7 +94,7 @@ public struct TUSKitTransport: UploadTransport {
         return TransferHandle(taskIdentifier: taskId, stagedRemainderPath: stagedRemainder)
     }
 
-    public func terminate(uploadUrl: String) async throws {
-        try await control.terminate(uploadUrl: uploadUrl)
+    public func terminate(uploadUrl: String, unless: @Sendable () async throws -> Bool) async throws {
+        try await control.terminate(uploadUrl: uploadUrl, unless: unless)
     }
 }

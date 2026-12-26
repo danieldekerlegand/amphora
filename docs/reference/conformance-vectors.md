@@ -1,6 +1,6 @@
 # Conformance vectors — what they prove, and what they do not
 
-> **Status:** Draft · **Updated:** 2026-09-12 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-24 · **Owner:** Daniel DeKerlegand
 
 `Tests/Conformance/vectors.json` is one file, read by both ports, and it exists for one reason: to
 stop the Swift and Kotlin state machines drifting apart. This document records its **scope**, so
@@ -18,11 +18,11 @@ Where the vectors run, and the counterfactual that proves they bite, is in
 
 | Section | Rows | What a row is |
 |---|---|---|
-| `vectors` | 40 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
+| `vectors` | 76 | `given` job state + `event` → `expect`. Fed to `UploadStateMachine.reduce`. |
 | `transportInvariants.i6NoChunkTempFiles` | 3 | A file size and a resume offset → what the transport may do to disk. |
 | `sourceStaging.rows` | 3 | Whether a source can be seeked, and whether the reservation is granted → whether a copy is made, and what reaches the wire. |
 
-The counts (`40`, `1` non-reducing, `39` reduced, `3` I6, `3` staging) live in the two test files,
+The counts (`76`, `1` non-reducing, `75` reduced, `3` I6, `3` staging) live in the two test files,
 not in the fixture, so a fixture rewritten by a generator cannot rewrite its own expectations
 alongside it. Adding a vector means touching both ports; that friction is the point.
 
@@ -30,22 +30,14 @@ alongside it. Adding a vector means touching both ports; that friction is the po
 
 ## 2. What the vectors DO cover
 
-**Every transition row asserts `state`.** All 40 rows carry an expected state, and both ports check
+**Every transition row asserts `state`.** All 76 rows carry an expected state, and both ports check
 it. That is the bulk of the value: the §2 transition table, the §5 recovery algorithm, and the §6
 cancel-an-orphan path are each exercised end to end through `reduce`.
 
-**Four job fields beyond state**, where a row declares them:
-
-| Field | Rows carrying it | Checked by both ports |
-|---|---|---|
-| `serverOffset` | 6 | yes |
-| `attemptCount` | 6 | yes |
-| `bytesTransferred` | 2 | yes |
-| `terminateRemote` (as an emitted effect) | 2 | yes |
-
-**One effect by name:** `HEAD_BEFORE_RESUME`, on `invariant-i1-resume-head`. That is the only
-`requiredEffects` entry any row carries and the only effect either port looks for besides
-`terminateRemote`.
+**Every reduced row also states its complete effect list**, in order and with arguments, and both ports
+compare it exactly. All ten effects either machine emits must appear in at least one row. Beyond those
+two, a row states whichever job fields its transition is about, and a port fails on any key it does not
+know: a fixture may not state something a port quietly ignores.
 
 **I6 — no chunk temp file outlives a transport attempt.** The three transport rows are the only
 part of the fixture that is not a state transition. Each one writes a source file of a stated size
@@ -59,7 +51,7 @@ bytes came straight out of the source at that offset. The observation is necessa
 - **Kotlin** — `RangeRequestBody` must stream exactly `source[resumeFrom, sizeBytes)` to its sink,
   declare that window as `Content-Length`, and leave the source file untouched.
 
-This one earns its keep because a port that stages "just the remainder" satisfies all 40 transition
+This one earns its keep because a port that stages "just the remainder" satisfies all 76 transition
 rows while taking peak extra storage from about zero to the size of the file — and reintroduces the
 class of bug (the OS reclaiming a cache file mid-transfer) that the whole design exists to retire.
 
@@ -89,44 +81,33 @@ through `enqueue` and reads the row it wrote back. One consequence of that split
 
 ## 3. What the vectors do NOT cover
 
-### 3.1 Fields the fixture states and neither port reads
+### 3.1 Keys
 
-These keys appear in `expect` and are **ignored by both ports**. They document intent; they do not
-verify it. A port that got them wrong would still be green.
-
-| Key | Rows | Consequence of the gap |
-|---|---|---|
-| `blockReason` | 5 | `BLOCKED` is asserted; *why* it blocked is not. |
-| `errorClass` | 3 | `FAILED` is asserted; the classification that drives retry policy is not. |
-| `pauseReason` | 2 | `PAUSED` is asserted; user-vs-system pause is not. |
-| `remoteTerminated` | 2 | The cancel *effect* is checked; the flag that survives a restart is not. |
-| `uploadUrl` | 2 | Whether the URL was stored at all is unchecked. |
-| `noOp` | 2 | "Terminal states absorb" (I4) is checked only via the resulting state. |
-| `persistBeforeTransfer` | 1 | **I2 is documented by a vector, not verified by one.** |
-| `cleanupPending` | 1 | The deferred-termination flag is unchecked. |
-| `fingerprint`, `sizeBytes` | 1 | `SourceResolved` payload propagation is unchecked. |
-| `uploadExpiresAt` | 1 | Expiry parsing is unchecked here (the wire tests own it). |
+Both ports read every `given`, `event` and `expect` key of the transition rows. Both reject a key
+they do not know, there and in the I6 and staging rows. `row-01-enqueue` has no job to reduce, so each
+port runs it through its engine: `InvariantsTest` in Kotlin, `LifecycleTests` in Swift.
 
 ### 3.2 Effects
 
-Only `terminateRemote` and `headBeforeResume` are ever asserted. The other emitted effects —
-`acquireLease`, `releaseLease`, `reserveSpace`, `releaseReservation`, `deleteStagedFile`,
-`startTransfer`, `cancelTransfer`, `scheduleRetry`, `emit` — are produced by both ports and checked
-by neither. Effect *ordering* is never checked.
+`ReserveSpace` is the eleventh declared effect and **no transition in either port emits it**: the
+preparation step reserves inline.
 
-### 3.3 Invariants without a vector
+### 3.3 Where each invariant is defended
 
-| Invariant | Status |
-|---|---|
-| I1 — server offset is the only authority | partial: one row asserts `HEAD_BEFORE_RESUME` is emitted |
-| I2 — persist before you act | **not asserted** (see `persistBeforeTransfer` above) |
-| I3 — no bytes in flight without a durable record | no vector |
-| I4 — terminal states absorb | partial: resulting state only |
-| I5 — reservation held across `PREPARING`→`FINALIZING` | partial: `stage-01` shows a reservation is taken during `PREPARING` and `stage-03` that a refused one leaves no file, but nothing checks it is *held* to `FINALIZING` |
-| I6 — no chunk temp file | covered, §2 above |
-| I7 — offsets are monotonic | covered by `invariant-i7-offset-monotonic` |
-| I8 — one runner per job, durable lease | no vector |
-| I9 — progress coalesced at the boundary | no vector |
+| Invariant | Kotlin | Swift |
+|---|---|---|
+| I1 — server offset is the only authority | `invariant-i1-resume-head` and every row that resumes | same |
+| I2 — persist before you act | `InvariantsTest`: the row is read as each request reaches the server | `LifecycleTests`: the row is read inside `create`, `head` and `startTransfer` |
+| I3 — no bytes in flight without a durable record | the same test | the same test |
+| I4 — terminal states absorb | `noOp` rows | same |
+| I5 — reservation held `PREPARING`→`FINALIZING` | `InvariantsTest`: held at every request, released on completion, failure and cancellation | `stage-01`, `stage-03`, and `LifecycleTests`: released on expiry, on a cancel mid-copy, and after a relaunch |
+| I6 — no chunk temp file | §2 above | §2 above |
+| I7 — offsets are monotonic | `invariant-i7-offset-monotonic` | same |
+| I8 — one runner per job, durable lease | `InvariantsTest`: a second worker during a PATCH sends nothing and comes back later, and a running slice renews its lease | `LifecycleTests`: two runs of one job never overlap, and a live task is adopted, not doubled |
+| I9 — progress coalesced at the boundary | `InvariantsTest`, over `CoalescingEmitter` and through the graph a worker runs in | `LifecycleTests`: one per interval per job, and a flush |
+
+`InvariantsTest` runs on the JVM under Robolectric against an in-memory tus server. It shows ordering
+and storage, not what a device does.
 
 ### 3.4 Whole layers that are out of scope
 
@@ -205,7 +186,8 @@ and since tasklist `140` both halves actually execute there. The `ios` job used 
 step on pre-existing Swift-concurrency errors, which meant the Swift half ran only on a developer's
 machine; run `34677544162` (head `2f8119e`, `chief/150-photos-assets-staged-before-upload`) prints
 `drift-control: 3 control(s) ran, 0 skipped, 0 failure(s)` in the `ios` job **and** in the `android`
-job. **Where the two toolchains still disagree is stated in exactly one
+job. The Swift half has four since 2026-12-25 (run `51701412650`): iOS 17+ sends a file in two ways, and each has
+an I6 control. **Where the two toolchains still disagree is stated in exactly one
 place** —
 [Continuous integration § known divergence](continuous-integration.md#known-divergence-verifysh-is-not-identical-to-ci)
 — because a second copy of that drifts.
@@ -229,6 +211,18 @@ place** —
 ---
 
 ## Corrections
+
+**2026-12-25, critic rounds 17 and 18.** `vectors` went from 74 rows to 76: a server that lost bytes, found
+while uploading and at launch. **Not checked:** the rest of this document.
+
+**2026-12-24, gauntlet loop.** `vectors` went from 40 rows to 74. The new ones cover transitions that had
+been fixed on Kotlin and could not be shared until Swift had them: gates and pauses before the remote
+exists, a resume with no remote, the retry budget, a late `RemoteCreated`, and recovery of an uncreated
+job. Swift now asserts every key and the ordered effects, so the tables of what it ignored are gone. The
+suite checks more than it did, but it is still a suite over `reduce`: it was green on both ports while the
+iOS 17+ transport could not upload to any released tusd
+([ios-background-transfer.md](ios-background-transfer.md#corrections)). **What this pass did not check:**
+§3.4, §4 and §5.
 
 **2026-09-03, tasklist `901-docs-tell-the-truth`.** Every count in §1, §2 and §3.1 was
 re-derived from `Tests/Conformance/vectors.json` and from the two test files, and all of them held:
@@ -289,3 +283,15 @@ no longer untouched, and one sentence beside it had gone stale.
 no row and no constant changed in US-4, only the control script and this document. The Kotlin
 drift control cannot be run on this machine (no JDK on `PATH`), so its half of §4's table rests on
 the CI run id above and on nothing local.
+
+**2026-12-24, gauntlet loop, items `vectors-expect-keys`, `vectors-effects-order` and
+`vectors-invariants`, Kotlin half.** §3.1–§3.3 described gaps on both ports; they now describe Swift's.
+
+- **§3.2 said both ports emit eleven effects, `reserveSpace` among them.** Neither emits it. Read from
+  both `UploadStateMachine` files.
+- **§3.3 listed I9 as merely untested.** On Android nothing coalesced progress at all, though a comment
+  said something downstream did. `CoalescingEmitter` now does. What Swift does was not checked.
+- Six mutations of the machine and fixture, and five of the invariants, were each driven red first.
+
+**What this pass did not check:** §2's field table, §4, and anything about Swift beyond reading its
+state machine and test file. The fixture's new keys are ones Swift ignores.

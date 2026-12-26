@@ -1,0 +1,16 @@
+{
+  "extends": "@react-native/typescript-config/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@amphora/react-native": ["../src"],
+      "react-native": ["./node_modules/react-native"]
+    },
+    "types": [
+      "react-native"
+    ]
+  },
+  "include": [
+    "*.tsx",
+    "src"
+  ]
+}
