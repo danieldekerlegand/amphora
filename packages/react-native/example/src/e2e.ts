@@ -33,15 +33,26 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
 
     const other = await enqueue(request);
     await pause(other);
-    const paused = await until(async () => { const job = await getJob(other); return job?.state === 'PAUSED' && job; });
-    const heardOf = events.filter((event) => event.type === 'progress' && event.id === other).pop();
-    check(!heardOf || !('bytesTransferred' in heardOf) || paused.bytesTransferred > 0, 'a paused upload forgot how far it got');
+    await until(async () => (await getJob(other))?.state === 'PAUSED');
     await resume(other);
     await until(async () => (await getJob(other))?.state !== 'PAUSED');
     await cancel(other);
     await until(async () => (await getJob(other))?.state === 'CANCELED');
     await retry(other); // does nothing to a canceled job
     check((await getJob(other))?.state === 'CANCELED', 'a canceled job was retried');
+
+    // The way to the same server by e2e/lib.sh's slow road, to be paused half way.
+    const slow = await enqueue({ ...request, endpoint: endpoint.replace(':18091', ':18093') });
+    const sent = () => events.reduce((most, event) => (event.type === 'progress' && event.id === slow ? Math.max(most, event.bytesTransferred) : most), 0);
+    await until(async () => sent() > 0);
+    await pause(slow);
+    const paused = await until(async () => { const job = await getJob(slow); return job?.state === 'PAUSED' && job; });
+    check(sent() < done.sizeBytes, 'the slow upload was over before it was paused');
+    check(paused.bytesTransferred >= sent(), `paused at ${paused.bytesTransferred}, after ${sent()} was heard of`);
+    await resume(slow);
+    check((await until(() => finished(slow))).state === 'COMPLETED', 'a resumed upload did not complete');
+    await remove(slow);
+    check((await getJob(slow)) === null, 'a completed job was not removed');
 
     // e2e/lib.sh has a server next door that always says 503: one more attempt, and then the end of it.
     const busy = endpoint.replace(':18091', ':18092');

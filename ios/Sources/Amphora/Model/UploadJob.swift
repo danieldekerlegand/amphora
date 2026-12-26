@@ -89,12 +89,19 @@ public struct UploadJob: Equatable, Codable, Sendable {
     var remoteLeftBehind: String? { state == .completed || remoteTerminated ? nil : uploadUrl }
 
     /// The file whose bytes are sent: the staged copy if there is one, else the source.
-    var fileURL: URL { stagedPath.map { URL(fileURLWithPath: $0) } ?? Self.fileURL(sourceUri) }
+    var fileURL: URL { stagedPath.map { Self.fileURL($0) } ?? Self.fileURL(sourceUri) }
 
     /// A host may pass a plain path or a `file:` URL, and the URL may be percent-encoded.
     static func fileURL(_ uri: String) -> URL {
-        if let url = URL(string: uri), url.isFileURL { return url }
-        return URL(fileURLWithPath: uri)
+        if let url = URL(string: uri), url.isFileURL { return inThisHome(url) }
+        return inThisHome(URL(fileURLWithPath: uri))
+    }
+
+    /// iOS moves an app's files to a folder of another name when the app is updated, and a row outlives that.
+    public static func inThisHome(_ url: URL, home: String = NSHomeDirectory()) -> URL {
+        let homes = "/Data/Application/"
+        guard home.contains(homes), let old = url.path.range(of: homes) else { return url }
+        return URL(fileURLWithPath: home + url.path[old.upperBound...].drop { $0 != "/" })
     }
 
     public var remaining: Int64 { max(0, sizeBytes - serverOffset) }

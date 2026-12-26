@@ -36,6 +36,8 @@ Two conventions, both consequences of how this repository treats evidence
   SQLite file; not yet run on a Mac.
 - **A job that stops keeps the progress it had**, on both ports. On iOS a new upload no longer waits for the server.
 - **Android: a full disk, or a pause as the copy ends, keeps what was copied**, and a failed launch is tried again.
+- **iOS: an upload finds its file after an app update**, which gives the app's folder a new name. The path rule is
+  tested; no update of an installed app has been.
 
 ### 2026-12-25
 

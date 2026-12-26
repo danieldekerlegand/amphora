@@ -6,7 +6,7 @@ import { DeviceContext } from '../device';
 import { reportOf } from '../report';
 import type { Uploads } from '../useUploads';
 import { Button, Card, Fade, Label, Line } from '../ui/parts';
-import { Sheet } from '../ui/Sheet';
+import { Sheet, type Leaving } from '../ui/Sheet';
 import { space, useTheme } from '../ui/theme';
 import { Vessel } from '../ui/Vessel';
 import { clock, fraction, isRenewed, nameOf, percent, serverName, size, tell, timeLeft } from '../ui/words';
@@ -17,9 +17,11 @@ const main = {
   retry: { label: 'Try again', icon: 'retry', look: 'main' },
 } as const;
 
-export function Details({ job, uploads, onRenew, onAdd, onClose }: {
-  job: UploadJob; uploads: Uploads; onRenew: (job: UploadJob) => void; onAdd: () => void; onClose: () => void;
-}) {
+export function Details({ job, uploads, onRenew, onAdd, onClose, ...leaving }: {
+  job: UploadJob; uploads: Uploads; onRenew: (job: UploadJob) => void; onAdd: () => void;
+  /** `next` once this page is gone. */
+  onClose: (next?: () => void) => void;
+} & Leaving) {
   const theme = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { now, run } = uploads;
@@ -40,10 +42,10 @@ export function Details({ job, uploads, onRenew, onAdd, onClose }: {
   const proud = lost > 0 ? ` It lost the connection ${lost === 1 ? 'once' : `${lost} times`}, and carried on each time.` : '';
   const askToCancel = () => Alert.alert(`Cancel “${nameOf(job)}”?`, 'What was sent so far is deleted from the server. The file on your phone stays.', [
     { text: 'Keep uploading', style: 'cancel' },
-    { text: 'Cancel upload', style: 'destructive', onPress: () => { run('cancel', job.id); onClose(); } },
+    { text: 'Cancel upload', style: 'destructive', onPress: () => onClose(() => run('cancel', job.id)) },
   ]);
   return (
-    <Sheet onClose={onClose}>
+    <Sheet onClose={() => onClose()} {...leaving}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space.xxl + bottom }]}>
         <View style={styles.hero}>
           <Vessel share={fraction(job)} tone={told.tone} theme={theme} height={148} closing />
@@ -55,14 +57,14 @@ export function Details({ job, uploads, onRenew, onAdd, onClose }: {
         {(told.main || told.renew || told.canCancel || told.canRemove) && (
           <View style={styles.actions}>
             {told.renew && !isRenewed(job, uploads.jobs ?? [])
-              && <Button label={told.renew === 'choose' ? 'Choose it again' : 'Upload again'} icon={told.renew === 'choose' ? 'file' : 'retry'} onPress={() => { onClose(); onRenew(job); }} />}
+              && <Button label={told.renew === 'choose' ? 'Choose it again' : 'Upload again'} icon={told.renew === 'choose' ? 'file' : 'retry'} onPress={() => onClose(() => onRenew(job))} />}
             {told.way === 'mobile' && <Button label={`Use mobile data (${size(job.sizeBytes - job.bytesTransferred)})`} icon="cell" look="soft" onPress={() => run('allowMobileData', job.id)} />}
             {told.way === 'space' && Platform.OS === 'android'
               && <Button label="Free up space" icon="disk" onPress={() => { Linking.sendIntent('android.settings.INTERNAL_STORAGE_SETTINGS').catch(() => undefined); }} />}
-            {done && <Button label="Upload another" icon="add" look="soft" onPress={() => { onClose(); onAdd(); }} />}
+            {done && <Button label="Upload another" icon="add" look="soft" onPress={() => onClose(onAdd)} />}
             {told.main && <Button {...main[told.main]} {...(told.way && { look: 'plain' })} onPress={() => run(told.main!, job.id)} />}
             {told.canCancel && <Button label="Cancel upload" look="plain-bad" onPress={askToCancel} />}
-            {told.canRemove && <Button label="Remove from list" look="plain" onPress={() => { run('remove', job.id); onClose(); }} />}
+            {told.canRemove && <Button label="Remove from list" look="plain" onPress={() => onClose(() => run('remove', job.id))} />}
           </View>
         )}
         <Card>

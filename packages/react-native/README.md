@@ -1,6 +1,6 @@
 # @amphora/react-native
 
-> **Status:** Draft · **Updated:** 2026-12-25 · **Owner:** Daniel DeKerlegand
+> **Status:** Draft · **Updated:** 2026-12-26 · **Owner:** Daniel DeKerlegand
 
 Commands in, events out. The uploads themselves run natively, and go on while the app is suspended or gone,
 when no JavaScript runs.
@@ -31,8 +31,10 @@ echo 'install-links=true' >> .npmrc
 npm install path/to/amphora/packages/react-native
 ```
 
-The first line makes npm copy the package, now and at every later install. Without it npm makes a link, which Metro
-does not follow; the example lives with that, and its [`metro.config.js`](example/metro.config.js) shows how.
+The first line makes npm copy the package. Without it npm makes a link, which Metro does not follow; the example
+lives with that, and its [`metro.config.js`](example/metro.config.js) shows how. npm does not notice when the checkout
+changes: after a pull, `npm uninstall @amphora/react-native` and install it again, or the old bindings meet the new
+native libraries.
 
 **Android.** Autolinking finds the module. Amphora itself goes in `settings.gradle`:
 

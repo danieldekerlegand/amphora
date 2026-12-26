@@ -84,10 +84,10 @@ public actor SourceResolver {
 
     /// The recorded copy, if it is all there.
     static func stagedCopy(_ job: UploadJob) -> URL? {
-        guard let path = job.stagedPath,
-              let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
+        guard let copy = job.stagedPath.map({ UploadJob.fileURL($0) }),
+              let size = (try? FileManager.default.attributesOfItem(atPath: copy.path))?[.size] as? NSNumber,
               size.int64Value == job.sizeBytes else { return nil }
-        return URL(fileURLWithPath: path)
+        return copy
     }
 
     /// Returns a staged file only when the source genuinely cannot be handed to the session

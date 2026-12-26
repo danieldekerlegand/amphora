@@ -25,7 +25,7 @@ export interface Uploads {
 const commands = { pause, resume, retry, cancel, allowMobileData, remove };
 
 /** Shows what the native side says, and passes taps on to it. It decides nothing. */
-export function useUploads(): Uploads {
+export function useUploads(tidies = true): Uploads {
   const [jobs, setJobs] = useState<UploadJob[] | null>(null);
   const [conditions, setConditions] = useState<Conditions | null>(null);
   const [report, setReport] = useState<ReadyReport | null>(null);
@@ -53,7 +53,9 @@ export function useUploads(): Uploads {
       setJobs(found);
       setProblem(null);
     };
-    const refresh = () => { look(); read().catch(failed); };
+    // Asked every time: a launch that failed is tried again by whoever asks.
+    const start = () => ready().then((found) => { setReport(found); if (tidies) giveBackTheRest(); return read(); }).catch(failed);
+    const refresh = () => { look(); start(); };
     const unsubscribe = addListener((event) => {
       const at = Date.now();
       setNow(at);
@@ -69,18 +71,19 @@ export function useUploads(): Uploads {
       }
       setHeard((all) => [...all.slice(-499), { at, event }]);
       changes.current += 1;
+      if (event.type === 'completed' && tidies) giveBack(event.job.sourceUri);
       if (event.job.state !== 'UPLOADING') {
         delete last.current[event.job.id];
         setSpeeds(({ [event.job.id]: _, ...rest }) => rest);
       }
       setJobs((all) => all && [event.job, ...all.filter((job) => job.id !== event.job.id)].sort((a, b) => b.createdAt - a.createdAt));
     });
-    ready().then((found) => { setReport(found); giveBackTheRest(); return read(); }).catch(failed);
+    start();
     look();
     const timer = setInterval(look, 1000);
     const state = AppState.addEventListener('change', (next) => { if (next === 'active') refresh(); });
     return () => { unsubscribe(); clearInterval(timer); state.remove(); };
-  }, [failed]);
+  }, [failed, tidies]);
 
   const run = useCallback((command: Command, id: string) => {
     const source = jobs?.find((job) => job.id === id)?.sourceUri;

@@ -4,6 +4,7 @@
 #import <React/RCTBridgeModule.h>
 #import <React/RCTBundleURLProvider.h>
 #import <React/RCTDevLoadingViewSetEnabled.h>
+#import <React/RCTUtils.h>
 
 #import <sys/utsname.h>
 
@@ -35,6 +36,20 @@ RCT_EXPORT_METHOD(remove : (NSString *)uri resolve : (RCTPromiseResolveBlock)res
     return resolve(nil);
   }
   reject(@"E_FILE", error.localizedDescription, error);
+}
+
+/// Resolves once the picker has left the screen. A sheet that is presented before that never shows.
+RCT_EXPORT_METHOD(whenClear : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+{
+  dispatch_async(dispatch_get_main_queue(), ^{ [self waitUntilClear:60 then:resolve]; });
+}
+
+- (void)waitUntilClear:(int)tries then:(RCTPromiseResolveBlock)resolve
+{
+  if (tries == 0 || RCTKeyWindow().rootViewController.presentedViewController == nil) return resolve(nil);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    [self waitUntilClear:tries - 1 then:resolve];
+  });
 }
 
 /// Deletes the others, of those made before `launchedAt`, which is in milliseconds.

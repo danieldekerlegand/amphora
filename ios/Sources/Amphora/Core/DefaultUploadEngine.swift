@@ -241,7 +241,7 @@ public actor DefaultUploadEngine: UploadEngine {
             await releaseIfOver(job.id)
 
         case let .deleteStagedFile(path):
-            try? FileManager.default.removeItem(atPath: path)
+            try? FileManager.default.removeItem(at: UploadJob.fileURL(path))
 
         case let .terminateRemote(uploadUrl):
             // Offline, or refused, a later launch asks again: for the row's own remote because it keeps

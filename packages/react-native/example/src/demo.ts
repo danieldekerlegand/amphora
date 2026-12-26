@@ -26,7 +26,7 @@ export function useDemo(screen: string): Uploads {
     }),
   );
   const story: [UploadJob['state'], number][] = [['PREPARING', 9], ['UPLOADING', 9], ['RETRY_WAIT', 5], ['UPLOADING', 4.6]];
-  if (screen === 'long') {
+  if (screen === 'long' || screen === 'again') {
     const named = (job: UploadJob, filename: string): UploadJob => ({ ...job, metadata: { filename } });
     jobs[0] = named(jobs[0], 'Interview with the lighthouse keeper and her daughter, second afternoon, camera B, take 3, uncut.mov');
     jobs[1] = { ...jobs[1], state: 'RETRY_WAIT', nextAttemptAt: now + 24_000 };

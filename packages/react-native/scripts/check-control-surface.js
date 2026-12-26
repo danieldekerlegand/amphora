@@ -15,22 +15,18 @@ if (!spec) {
   process.exit(1);
 }
 
-const forbiddenMethods = [
-  'upload',
-  'uploadChunk',
-  'transfer',
-  'transferChunk',
-  'readFile',
-  'readBytes',
-  'readStream',
+// A list of what may be there: no list of forbidden names is ever whole.
+const allowedMethods = [
+  'ready', 'enqueue', 'pause', 'resume', 'cancel', 'retry', 'allowMobileData', 'remove',
+  'getJob', 'getJobs', 'getConditions', 'addListener', 'removeListeners',
 ];
-const found = forbiddenMethods.filter((method) =>
-  new RegExp(`\\b${method}\\s*\\(`).test(spec[1]),
-);
+const found = [...spec[1].matchAll(/^\s*(?:readonly\s+)?(\w+)\??\s*[(:<]/gm)]
+  .map(([, name]) => name)
+  .filter((name) => !allowedMethods.includes(name));
 
 if (found.length > 0) {
   console.error(
-    `React Native control-surface guard: forbidden method(s) ${found.join(', ')} found in the TurboModule spec. ` +
+    `React Native control-surface guard: method(s) ${found.join(', ')} of the TurboModule spec are not on this script's list. ` +
       'The React Native layer must remain commands-in/coalesced-events-out; JS does not run while suspended. ' +
       'See docs/reference/platform-constraints.md §3.',
   );

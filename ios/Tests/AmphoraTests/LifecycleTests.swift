@@ -48,6 +48,7 @@ extension UploadPathTests {
         ("a remote taken over while its DELETE waits for a token is left", remoteTakenOverIsLeft),
         ("a registry that cannot be read or written deletes no remote", failedWriteDeletesNothing),
         ("a command that cannot be stored throws", commandThatCannotBeStoredThrows),
+        ("files are found after an app update moved them", filesMoveWithTheApp),
         ("a registry that cannot be read is not an empty one", lockedRegistryIsNotEmpty),
         ("a job that stops says how far it got", stoppedJobSaysHowFarItGot),
         ("a completed upload outlives its row", completedUploadOutlivesItsRow),
@@ -951,6 +952,14 @@ extension UploadPathTests {
         precondition(rows.count == 2, "nobody asked for a token")
         precondition(!wire.server.requests.contains { $0.hasPrefix("DELETE") }, "\(wire.server.requests)")
         precondition(job?.remoteTerminated == true)
+    }
+
+    private static func filesMoveWithTheApp() async throws {
+        let root = "/var/mobile/Containers/Data/Application/", home = root + "NEW"
+        let moved = { UploadJob.inThisHome(URL(fileURLWithPath: $0), home: home).path }
+        precondition(moved("/private" + root + "OLD/Documents/a b.mov") == home + "/Documents/a b.mov")
+        precondition(moved(home + "/Documents/a.mov") == home + "/Documents/a.mov")
+        for elsewhere in ["/var/mobile/Containers/Shared/AppGroup/X/a.mov", "/tmp/a.mov"] { precondition(moved(elsewhere) == elsewhere) }
     }
 
     /// Whoever is told that there is no such job deletes its files, or says "paused" of one that runs on.

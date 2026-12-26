@@ -5,13 +5,13 @@ import { enqueue, type Conditions } from '@amphora/react-native';
 import type { Picked } from '../pick';
 import { fileIcon } from '../ui/Icon';
 import { Button, Card, Label, Line, Ring, SmallButton, Toggle } from '../ui/parts';
-import { Sheet } from '../ui/Sheet';
+import { Sheet, type Leaving } from '../ui/Sheet';
 import { space, type, useTheme } from '../ui/theme';
 import { serverName, shortName, size } from '../ui/words';
 
-export function NewUpload({ file, server, network, onServer, onClose }: {
+export function NewUpload({ file, server, network, onServer, onClose, ...leaving }: {
   file: Picked; server: string; network?: Conditions['network']; onServer: (address: string) => void; onClose: (left: boolean) => void;
-}) {
+} & Leaving) {
   const theme = useTheme();
   const { bottom } = useSafeAreaInsets();
   const [wifiOnly, setWifiOnly] = useState(true);
@@ -29,10 +29,15 @@ export function NewUpload({ file, server, network, onServer, onClose }: {
     enqueue({
       sourceUri: file.uri, endpoint: server, contentType: file.contentType, metadata: { filename: file.name },
       networkPolicy: wifiOnly ? 'UNMETERED_ONLY' : 'ANY', requiresCharging: charging,
-    }).then(() => onClose(false), () => { setBusy(false); setProblem('This file cannot be read any more. Choose it again.'); });
+    }).then(() => onClose(false), (error) => {
+      console.warn(error);
+      setBusy(false);
+      setProblem(error.code === 'E_REQUEST' ? 'This upload cannot be sent like this. Check the server’s address.'
+        : 'This file could not be added. Choose it again, and check that your phone is not full.');
+    });
   };
   return (
-    <Sheet title="New upload" onClose={() => { if (!busy) onClose(true); }}>
+    <Sheet title="New upload" onClose={() => { if (!busy) onClose(true); }} {...leaving}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <Card>
           <View style={styles.file}>

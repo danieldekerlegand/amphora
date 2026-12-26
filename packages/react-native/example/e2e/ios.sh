@@ -15,14 +15,25 @@ case $(uname -m) in
 esac
 xcrun simctl install booted "$1"
 documents="$(xcrun simctl get_app_container booted $app data)/Documents"
-mkdir -p "$documents"
-cp "$work/source.bin" "$documents/source.bin"
+# As src/pick.ts would have left them: one that an upload names, one that none does, and one that is not the app's.
+listed=$(uuidgen) unlisted=$(uuidgen)
+mkdir -p "$documents/$listed" "$documents/$unlisted" "$documents/other"
+cp "$work/source.bin" "$documents/$listed/source.bin"
 xcrun simctl spawn booted log stream --level debug --predicate 'process == "AmphoraExample" OR (process == "nsurlsessiond" AND messageType == error)' >"$work/app.log" &
 sleep 2
-xcrun simctl launch booted $app -source "file://$documents/source.bin" -endpoint http://127.0.0.1:18091/files/
+xcrun simctl launch booted $app -source "file://$documents/$listed/source.bin" -endpoint http://127.0.0.1:18091/files/
 # Said at the end: the pictures are worth having either way, and a build takes half an hour.
 set +e
-(set -e; wait_for_verdict; check_server)
+(set -e; wait_for_verdict; check_server) && (
+  set -e
+  xcrun simctl launch --terminate-running-process booted $app >/dev/null
+  for _ in $(seq 1 20); do [[ -d "$documents/$unlisted" ]] || break; sleep 1; done
+  if [[ -d "$documents/$unlisted" ]]; then echo 'a file that no upload names was kept' >&2; exit 1; fi
+  if [[ ! -f "$documents/$listed/source.bin" || ! -d "$documents/other" ]]; then echo 'a file was deleted that is still wanted' >&2; exit 1; fi
+  echo 'only the file that no upload names was deleted'
+  xcrun simctl launch --terminate-running-process booted $app -demo again >/dev/null
+  check_next_sheet
+)
 verdict=$?
 set -e
 

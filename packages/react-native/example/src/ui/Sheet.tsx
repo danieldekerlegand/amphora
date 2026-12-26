@@ -4,11 +4,17 @@ import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-nati
 import { Label, RoundButton } from './parts';
 import { space, useTheme } from './theme';
 
+/** iOS forgets a sheet that is asked for while another is still on its way out, so what comes next waits for `onGone`. */
+export interface Leaving { visible: boolean; onGone: () => void }
+
 /** A page over the page: swiped away on iOS, left with the back gesture on Android, and closed on both. What is in it leaves room at the bottom. */
-export function Sheet({ title, onClose, children }: { title?: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, visible, onGone, onClose, children }: {
+  title?: string; onClose: () => void; children: ReactNode;
+} & Leaving) {
   const theme = useTheme();
   return (
-    <Modal statusBarTranslucent animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal statusBarTranslucent animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}
+      visible={visible} onDismiss={onGone} onShow={() => console.log(`AMPHORA-SHEET ${title ?? 'Details'}`) /* e2e waits for it */}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <SafeAreaView edges={Platform.OS === 'ios' ? [] : ['top']} style={[styles.fill, { backgroundColor: theme.page }]}>
           <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

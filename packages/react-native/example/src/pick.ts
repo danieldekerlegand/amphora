@@ -16,6 +16,7 @@ export async function pickFile(): Promise<Picked | null> {
       if (copy.status === 'error') throw new Error(copy.copyError);
       uri = copy.localUri;
     }
+    if (Platform.OS === 'ios') await NativeModules.KeptFiles.whenClear();
     return { uri, name, contentType: file.type ?? 'application/octet-stream', size: file.size };
   } catch (error) {
     if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
@@ -23,10 +24,13 @@ export async function pickFile(): Promise<Picked | null> {
   }
 }
 
+/** A canceled or failed one may be uploaded again, from the same file. */
+const inUse = async () => (await getJobs()).filter((job) => job.state !== 'COMPLETED').map((job) => job.sourceUri);
+
 /** Ends what `pickFile` began, once no upload needs the file: the loan on Android, and the app's own copy on iOS. */
 export async function giveBack(uri: string): Promise<void> {
   try {
-    if ((await getJobs()).some((job) => job.sourceUri === uri)) return;
+    if ((await inUse()).includes(uri)) return;
     if (Platform.OS === 'ios') await NativeModules.KeptFiles.remove(uri);
     else if (uri.startsWith('content:')) await releaseLongTermAccess([uri]);
   } catch (error) {
@@ -42,7 +46,7 @@ export async function giveBackTheRest(): Promise<void> {
   if (Platform.OS !== 'ios' || gaveBack) return;
   gaveBack = true;
   try {
-    await NativeModules.KeptFiles.keepOnly((await getJobs()).map((job) => job.sourceUri), launchedAt);
+    await NativeModules.KeptFiles.keepOnly(await inUse(), launchedAt);
   } catch (error) {
     console.warn(error);
   }

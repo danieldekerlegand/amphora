@@ -3,11 +3,13 @@
 work=$(mktemp -d)
 tusd_pid=""
 busy_pid=""
+slow_pid=""
 cleanup() {
   status=$?
   if [[ $status != 0 ]]; then tail -30 "$work/tusd.log" "$work/app.log" >&2 || true; fi
   [[ -n "$tusd_pid" ]] && kill "$tusd_pid" 2>/dev/null
   [[ -n "$busy_pid" ]] && kill "$busy_pid" 2>/dev/null
+  [[ -n "$slow_pid" ]] && kill "$slow_pid" 2>/dev/null
   rm -rf "$work"
   exit "$status"
 }
@@ -42,6 +44,29 @@ class Busy(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("0.0.0.0", 18092), Busy).serve_forever()
 PY
   busy_pid=$!
+  # The same tusd, six megabytes a second away.
+  python3 - >"$work/slow.log" 2>&1 <<'PY' &
+import socket, threading, time
+
+def carry(source, sink, rate=None):
+    try:
+        while data := source.recv(65536):
+            sink.sendall(data)
+            if rate: time.sleep(len(data) / rate)
+    except OSError:
+        pass
+    for end in (source, sink):
+        try: end.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+
+door = socket.create_server(("0.0.0.0", 18093))
+while True:
+    client, _ = door.accept()
+    server = socket.create_connection(("127.0.0.1", 18091))
+    threading.Thread(target=carry, args=(client, server, 6e6), daemon=True).start()
+    threading.Thread(target=carry, args=(server, client), daemon=True).start()
+PY
+  slow_pid=$!
   dd if=/dev/urandom of="$work/source.bin" bs=1048576 count=60 2>/dev/null
 }
 
@@ -55,14 +80,26 @@ wait_for_verdict() { # reads $work/app.log, which the caller fills
   return 1
 }
 
+# Closing one sheet for another has to show the other. Asked of the app started with `-demo again`.
+check_next_sheet() {
+  for _ in $(seq 1 20); do
+    if grep -q 'AMPHORA-SHEET New upload' "$work/app.log"; then echo 'the next sheet showed'; return 0; fi
+    sleep 1
+  done
+  echo 'the sheet after the first one never showed' >&2
+  return 1
+}
+
 # JavaScript's word is not enough: the bytes at rest decide.
 check_server() {
-  local info
+  local info same=0
   info=$(grep -l e2e.bin "$work/data/"*.info || true)
   for file in $info; do
-    if cmp -s "${file%.info}" "$work/source.bin"; then echo 'the bytes at rest are identical to the source'; return 0; fi
+    if cmp -s "${file%.info}" "$work/source.bin"; then same=$((same + 1)); fi
   done
-  echo "no upload on the server equals the source:" >&2
+  # One in a single go, and one that was paused.
+  if [[ $same -ge 2 ]]; then echo 'the bytes at rest are identical to the source, twice'; return 0; fi
+  echo "$same of the uploads on the server equal the source, not 2:" >&2
   ls -l "$work/data" >&2
   return 1
 }
