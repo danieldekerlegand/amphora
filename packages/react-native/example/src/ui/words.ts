@@ -38,7 +38,7 @@ export function nameOf(job: UploadJob): string {
 
 /**
  * A long name, cut between words, with its end: that is what tells take 3 from take 4. The last two words stay on one
- * line where they are short, so that ".mov" is never alone on it.
+ * line where they are short, so that ".mov" is never alone on it, and so do "take" and its number.
  */
 export function shortName(name: string, most = 42): string {
   let shown = name;
@@ -49,7 +49,7 @@ export function shortName(name: string, most = 42): string {
     while (words.length > 0 && start.length + words[0].length + end.length + 3 <= most) start += `${words.shift()} `;
     shown = start ? `${start}… ${end}` : `${name.slice(0, most / 2)}…${name.slice(1 - most / 2)}`; // one long word
   }
-  return shown.replace(/ (\S+) (\S+)$/, (all, a: string, b: string) => (a.length + b.length < 16 ? ` ${a}\u00a0${b}` : all));
+  return shown.replace(/ (?=\d)/g, '\u00a0').replace(/ (\S+) (\S+)$/, (all, a: string, b: string) => (a.length + b.length < 16 ? ` ${a}\u00a0${b}` : all));
 }
 
 /** Who a server is, for a person. */
