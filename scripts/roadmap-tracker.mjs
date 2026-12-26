@@ -20,7 +20,7 @@
 // Zero dependencies; Node 18+. A copy of this file lives in each tracked repo; chief owns the original.
 
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -95,11 +95,16 @@ function render(s) {
   const items = s.items;
   const c = counts(items);
   const total = items.length;
-  files['overall.svg'] = bar(items, 640);
-  for (const w of s.waves) files[`wave-${w.id}.svg`] = bar(items.filter((i) => String(i.wave) === String(w.id)), 220);
+  // A browser keeps an image for minutes, and would show the old bar beside the new numbers. So what a bar shows is part
+  // of its name. A query would not do: GitHub drops it when it redirects to where the file is.
+  const names = {};
+  const draw = (name, body) => {
+    names[name] = `${name}-${createHash('sha256').update(body).digest('hex').slice(0, 8)}.svg`;
+    files[names[name]] = body;
+  };
+  draw('overall', bar(items, 640));
+  for (const w of s.waves) draw(`wave-${w.id}`, bar(items.filter((i) => String(i.wave) === String(w.id)), 220));
   const rel = '.github/roadmap';
-  // A browser keeps an image for minutes, and shows the old bar beside the new numbers. A new address is fetched anew.
-  const src = (name) => `${rel}/${name}?v=${createHash('sha256').update(files[name]).digest('hex').slice(0, 8)}`;
 
   const L = [];
   L.push(START);
@@ -110,7 +115,7 @@ function render(s) {
   const parts = ITEM_STATUSES.filter((k) => c[k]).map((k) => `${c[k]} ${k === 'decision' ? 'decision owed' : k}`);
   L.push(`**${c.done} of ${total} items done** — ${parts.join(' · ')}.${s.updated ? ` *Updated ${fmtDate(s.updated)}.*` : ''}`);
   L.push('');
-  L.push(`<img src="${src('overall.svg')}" width="640" alt="${c.done} of ${total} items done">`);
+  L.push(`<img src="${rel}/${names.overall}" width="640" alt="${c.done} of ${total} items done">`);
   L.push('');
   L.push('*One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*');
   L.push('');
@@ -146,7 +151,7 @@ function render(s) {
   for (const w of s.waves) {
     const wi = items.filter((i) => String(i.wave) === String(w.id));
     const d = wi.filter((i) => i.status === 'done').length;
-    L.push(`| ${w.id} | ${cell(w.theme)} | ${cell(w.focus)} | <img src="${src(`wave-${w.id}.svg`)}" width="220" alt="${d} of ${wi.length}"> ${d} / ${wi.length} |`);
+    L.push(`| ${w.id} | ${cell(w.theme)} | ${cell(w.focus)} | <img src="${rel}/${names[`wave-${w.id}`]}" width="220" alt="${d} of ${wi.length}"> ${d} / ${wi.length} |`);
   }
   L.push('');
 
@@ -213,6 +218,12 @@ function doRender(check) {
     const p = join(OUT, f);
     if (!existsSync(p) || readFileSync(p, 'utf8') !== body) stale = true;
     if (!check) { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, body); }
+  }
+  // The bars as they were. Only names that this script gives.
+  for (const f of existsSync(OUT) ? readdirSync(OUT) : []) {
+    if (!/^(overall|wave-\w+)(-[0-9a-f]{8})?\.svg$/.test(f) || files[f] !== undefined) continue;
+    stale = true;
+    if (!check) unlinkSync(join(OUT, f));
   }
   if (check) { if (stale) { console.error('roadmap-tracker: README tracker is stale — run node scripts/roadmap-tracker.mjs'); process.exit(1); } return; }
   writeFileSync(README, next);
