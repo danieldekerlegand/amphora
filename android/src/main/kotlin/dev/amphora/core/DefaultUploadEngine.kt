@@ -334,7 +334,11 @@ class DefaultUploadEngine(
                 releaseIfOver(jobId) // a source that broke off left its half, and the job may have ended meanwhile
                 dispatch(jobId, UploadEvent.TransportError(transport.classify(error), error.message))
                 return SliceOutcome.DONE
-            } ?: return SliceOutcome.DONE
+            }
+            if (prepared == null) {
+                releaseIfOver(jobId) // a refused reservation puts the half back as well
+                return SliceOutcome.DONE
+            }
             // Paused, blocked or canceled while the server was answering.
             if (prepared.state != UploadState.UPLOADING) return SliceOutcome.DONE
             job = prepared

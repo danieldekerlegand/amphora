@@ -39,12 +39,13 @@ public actor Reconciler {
         self.now = now
     }
 
-    public func reconcile() async -> ReconcileReport {
+    /// Throws if the registry cannot be read: an empty one would leave every upload in it where it is.
+    public func reconcile() async throws -> ReconcileReport {
         var adopted = 0, recovered = 0, expired = 0, failed = 0
 
         // 1–2. Working set, and leases held by a process that no longer exists.
         try? await store.breakStaleLeases(asOf: now())
-        let unfinished = (try? await store.unfinished()) ?? []
+        let unfinished = try await store.unfinished()
 
         // 3. What is genuinely still running? On iOS this is the strong case: tasks survive
         //    termination, so a job we left mid-transfer is very often still going.

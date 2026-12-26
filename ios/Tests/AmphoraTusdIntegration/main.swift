@@ -85,7 +85,7 @@ struct AmphoraTusdIntegration {
             expect(left.state == .uploading, "the killed process left \(left.state)")
             let offset = try await control.head(uploadUrl: left.uploadUrl!).offset
             expect(offset > 0 && offset < left.sizeBytes, "nothing was interrupted: \(offset) of \(left.sizeBytes)")
-            _ = await Reconciler(
+            _ = try await Reconciler(
                 store: store, sessionManager: session, transport: transport, engine: engine,
                 storage: storage, isOnline: { true }).reconcile()
             let done = try await wait("end") { $0.isTerminal }

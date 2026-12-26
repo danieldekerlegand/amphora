@@ -345,12 +345,27 @@ class InvariantsTest {
     fun aSourceThatBreaksOffAfterItsJobEndedLeavesNothing() = runBlocking {
         insertStaged()
         openStream = {
+            runBlocking { engine.cancel("job") }
             object : ByteArrayInputStream(content.copyOf(1_000)) {
-                override fun read(into: ByteArray, at: Int, length: Int): Int = super.read(into, at, length).also {
-                    if (it < 0) { runBlocking { engine.cancel("job") }; throw IOException("offline") }
-                }
+                override fun read(into: ByteArray, at: Int, length: Int): Int =
+                    super.read(into, at, length).also { if (it < 0) throw IOException("offline") }
             }
         }
+        slice()
+        assertEquals(UploadState.CANCELED to 0, state() to staged().size)
+    }
+
+    @Test
+    fun aFullDiskKeepsNothingOfAJobThatEnded() = runBlocking {
+        var full = false
+        storage = StorageGovernor(context, SpaceAllocator { _, _ ->
+            if (full) { runBlocking { engine.cancel("job") }; throw IOException("ENOSPC") }
+        })
+        engine = engineOver(database.uploads())
+        insertStaged()
+        sliceStoppedAfter(content, content.size / 2)
+        full = true
+        openStream = { ByteArrayInputStream(content) }
         slice()
         assertEquals(UploadState.CANCELED to 0, state() to staged().size)
     }
@@ -520,6 +535,8 @@ class InvariantsTest {
         assertTrue("$shown", shown > 0)
         assertEquals(shown, job.bytesTransferred)
         assertEquals("the server has not said so", 0L, job.serverOffset)
+        val again = job.copy(state = UploadState.UPLOADING, bytesTransferred = 0)
+        assertEquals("the next attempt starts with its own", 0L, engine.withProgress(again).bytesTransferred)
     }
 
     /** A stopped worker is out of the way in milliseconds; its successor should not sit out a recheck. */

@@ -46,7 +46,7 @@ public final class AmphoraReactNative: NSObject {
     @objc public static func unsubscribe(_ subscription: Any?) { relay.remove(subscription) }
 
     @objc public static func ready(resolve: @escaping Resolve, reject: @escaping Reject) {
-        answer(resolve, reject) { js(await $0.ready()) }
+        answer(resolve, reject) { js(try await $0.ready()) }
     }
 
     @objc public static func enqueue(_ request: [String: Any], resolve: @escaping Resolve, reject: @escaping Reject) {

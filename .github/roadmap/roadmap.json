@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-26T23:23:37+00:00",
+  "updated": "2026-12-26T23:34:48+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -565,6 +565,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 32 (4645905): nothing found"
+        },
+        {
+          "at": "2026-12-26T23:34:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 33 (a6fee37): nothing found; done once the ios job is green on this code"
         }
       ]
     },
@@ -2511,6 +2518,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 32 (4645905): a full disk, or a pause at the very end, threw the copy away; fixed"
+        },
+        {
+          "at": "2026-12-26T23:34:48+00:00",
+          "score": 9,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 33 (a6fee37): two minors, fixed"
         }
       ]
     },
@@ -2824,6 +2838,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 32 (4645905): a registry that could not be read passed for an empty one on iOS; fixed"
+        },
+        {
+          "at": "2026-12-26T23:34:48+00:00",
+          "score": 8,
+          "blockers": 0,
+          "majors": 0,
+          "note": "Critic round 33 (a6fee37): an iOS launch still took an unreadable registry for an empty one; it fails and can be tried again now"
         }
       ]
     },

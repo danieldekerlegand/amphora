@@ -15,6 +15,8 @@ func application(
     // background-session events; if the session and delegate do not exist when those events are
     // replayed, they are lost and in-flight uploads stall with no error.
     Task {
+        // A real host handles these errors: the registry cannot be read before the first unlock after a restart.
+        // Asking `ready()` again tries the launch again.
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         // It does not exist on a new install.
         try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
@@ -22,7 +24,7 @@ func application(
             url: appSupport.appendingPathComponent("amphora.sqlite")
         )
         await AmphoraUploader.shared.configure(store: store)
-        let report = await AmphoraUploader.shared.ready()
+        let report = try await AmphoraUploader.shared.ready()
         // report.adopted   — still transferring; re-attached without restarting
         // report.recovered — orphaned but resumed from the server's offset
     }

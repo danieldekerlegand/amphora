@@ -48,6 +48,7 @@ extension UploadPathTests {
         ("a remote taken over while its DELETE waits for a token is left", remoteTakenOverIsLeft),
         ("a registry that cannot be read or written deletes no remote", failedWriteDeletesNothing),
         ("a command that cannot be stored throws", commandThatCannotBeStoredThrows),
+        ("a command before configure is refused", commandsNeedConfigure),
         ("files are found after an app update moved them", filesMoveWithTheApp),
         ("a registry that cannot be read is not an empty one", lockedRegistryIsNotEmpty),
         ("a job that stops says how far it got", stoppedJobSaysHowFarItGot),
@@ -895,7 +896,7 @@ extension UploadPathTests {
         for allowedFirst in [false, true] {
             let network = NetworkGovernor(initialStatus: .unrestricted)
             let wire = try Wire(network: network)
-            await wire.engine.completeReady(await wire.reconciler.reconcile())
+            await wire.engine.completeReady(try! await wire.reconciler.reconcile())
             wire.server.holdsPatches = true
             var request = wire.request
             request.policy.allowsExpensiveNetwork = false
@@ -954,6 +955,21 @@ extension UploadPathTests {
         precondition(job?.remoteTerminated == true)
     }
 
+    private static func commandsNeedConfigure() async throws {
+        let uploader = AmphoraUploader()
+        let commands: [(String, () async throws -> Void)] = [
+            ("pause", { try await uploader.pause(id: "a") }), ("resume", { try await uploader.resume(id: "a") }),
+            ("cancel", { try await uploader.cancel(id: "a") }), ("retry", { try await uploader.retry(id: "a") }),
+            ("allowMobileData", { try await uploader.allowMobileData(id: "a") }), ("remove", { try await uploader.remove(id: "a") }),
+            ("ready", { try await uploader.ready() }),
+        ]
+        for (name, command) in commands {
+            var refused = false
+            do { try await command() } catch AmphoraError.notConfigured { refused = true }
+            precondition(refused, "\(name) did nothing, and said that it had")
+        }
+    }
+
     private static func filesMoveWithTheApp() async throws {
         let root = "/var/mobile/Containers/Data/Application/", home = root + "NEW"
         let moved = { UploadJob.inThisHome(URL(fileURLWithPath: $0), home: home).path }
@@ -966,7 +982,7 @@ extension UploadPathTests {
     private static func lockedRegistryIsNotEmpty() async throws {
         let f = try Fixture()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
-        let store = try SQLiteUploadStore(url: file)
+        let store = try SQLiteUploadStore(url: file, patience: 0.05)
         let engine = UploadPathTests.makeEngine(store: store, transport: f.transport, storage: f.storage, photos: f.photos)
         let id = try await f.insert(.uploading)
         try await store.insert(try await f.job(id))
@@ -987,6 +1003,12 @@ extension UploadPathTests {
             do { try await read() } catch { refused = true }
             precondition(refused, "\(name) took a locked registry for an empty one")
         }
+        let launch = Reconciler(
+            store: store, sessionManager: BackgroundSessionManager(
+                events: SilentSink(), progress: ProgressCoalescer { _, _, _ in }, configuration: .ephemeral), transport: f.transport, engine: engine, storage: f.storage,
+            isOnline: { true })
+        let report = try? await launch.reconcile()
+        precondition(report == nil, "a launch that saw nothing said that it was done")
         await engine.releaseIfOver(id)
         precondition(FileManager.default.fileExists(atPath: copy.path), "the copy of a live job was deleted")
 
@@ -1095,7 +1117,7 @@ extension UploadPathTests {
             for _ in 0..<200 where await !wire.session.isTransferring(jobId: old) { try await Task.sleep(nanoseconds: 5_000_000) }
             try await wire.store.update(id: old) { $0.state = .canceled }
             if removed { _ = try await wire.store.remove(id: old) }
-            _ = await wire.reconciler.reconcile()
+            _ = try! await wire.reconciler.reconcile()
             let survives = await wire.session.isTransferring(jobId: old)
             precondition(!survives, "a launch left it running, removed: \(removed)")
         }
@@ -1295,7 +1317,7 @@ extension UploadPathTests {
         try await wire.store.update(id: id) { $0.state = .paused }
         let store = WatchedStore(wire.store)
         store.afterGet = { _ in store.afterGet = nil; try! await wire.engine.resume(id: id) }
-        _ = await wire.reconciler(over: store).reconcile()
+        _ = try! await wire.reconciler(over: store).reconcile()
         wire.server.holdsPatches = false
         let job = try await wire.wait(for: id) { $0.isTerminal }
         precondition(job.state == .completed && wire.server.bytes == wire.content, "\(job.state) \(wire.server.requests)")
@@ -1335,7 +1357,7 @@ extension UploadPathTests {
             restarted.add(other)
         }
         let before = wire.server.requests.filter { $0.hasPrefix("HEAD") }.count
-        _ = await wire.reconciler(over: store).reconcile()
+        _ = try! await wire.reconciler(over: store).reconcile()
         let heads = wire.server.requests.filter { $0.hasPrefix("HEAD") }.count - before
         for id in [first, second] { try! await wire.engine.cancel(id: id) }
         wire.server.holdsPatches = false
@@ -1355,7 +1377,7 @@ extension UploadPathTests {
                 if state != .creating { $0.uploadUrl = wire.server.endpoint + "one" }
                 $0.nextAttemptAt = state == .retryWait ? Date().addingTimeInterval(3600) : nil
             }
-            let report = await wire.reconciler.reconcile()
+            let report = try! await wire.reconciler.reconcile()
             let live = await wire.session.isTransferring(jobId: id)
             wire.server.holdsPatches = false
             if state == .paused {
@@ -1798,7 +1820,7 @@ private struct Fixture: Sendable {
             ),
             transport: transport, engine: engine, storage: storage, isOnline: { online }
         )
-        let report = await reconciler.reconcile()
+        let report = try! await reconciler.reconcile()
         await reconciler.deleteRemotes()
         return report
     }

@@ -15,6 +15,8 @@ public actor AmphoraUploader {
     private var storage: StorageGovernor?
     private var progress: ProgressCoalescer?
     private let completions: SystemCompletions
+    private var reconcile: (@Sendable () async throws -> ReconcileReport)?
+    private var launch: Task<ReconcileReport, any Error>?
 
     public init(completions: SystemCompletions = SystemCompletions()) { self.completions = completions }
 
@@ -68,19 +70,34 @@ public actor AmphoraUploader {
         self.storage = storage
         self.progress = progress
         self.engine = engine
-        Task {
-            let report = await reconciler.reconcile()
+        reconcile = {
+            let report = try await reconciler.reconcile()
             await engine.completeReady(report)
-            await reconciler.deleteRemotes()
+            Task { await reconciler.deleteRemotes() }
+            return report
         }
+        _ = try? launched()
+    }
+
+    private func launched() throws -> Task<ReconcileReport, any Error> {
+        guard let reconcile else { throw AmphoraError.notConfigured }
+        if let launch { return launch }
+        let new = Task { try await reconcile() }
+        launch = new
+        return new
     }
 
     /// Completes when the launch reconciler has finished. Idempotent; safe to await from
-    /// several call sites.
+    /// several call sites. Throws if the registry could not be read, and the next call tries again.
     @discardableResult
-    public func ready() async -> ReconcileReport {
-        guard let engine else { return ReconcileReport(adopted: 0, recovered: 0, expired: 0, failed: 0, orphanedFilesRemoved: 0) }
-        return await engine.awaitReady()
+    public func ready() async throws -> ReconcileReport {
+        let asked = try launched()
+        do {
+            return try await asked.value
+        } catch {
+            if launch == asked { launch = nil }
+            throw error
+        }
     }
 
     /// Bridge for `application(_:handleEventsForBackgroundURLSession:completionHandler:)`.
@@ -131,6 +148,8 @@ public actor AmphoraUploader {
     }
 
     /// Returns the client-generated job id immediately; the row is durable before this returns.
+    /// iOS may not have the upload yet. If the app is suspended before it does, the upload starts when the app next
+    /// runs, so a host that adds one in the background should hold on to its background time a little longer.
     public func enqueue(_ request: UploadRequest) async throws -> String {
         let engine = try started()
         let id = try await engine.insert(request)

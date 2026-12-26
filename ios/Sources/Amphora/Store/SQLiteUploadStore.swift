@@ -25,14 +25,14 @@ public actor SQLiteUploadStore: UploadStore {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    public init(url: URL) throws {
+    public init(url: URL, patience: TimeInterval = 5) throws {
         var handle: OpaquePointer?
         guard sqlite3_open(url.path, &handle) == SQLITE_OK, let handle else {
             if let handle { sqlite3_close(handle) }
             throw StoreError.openFailed(String(cString: sqlite3_errmsg(handle)))
         }
         connection = Connection(handle)
-        sqlite3_busy_timeout(connection.handle, 5_000)
+        sqlite3_busy_timeout(connection.handle, Int32(patience * 1_000)) // for another connection to finish
         let schema = """
             PRAGMA foreign_keys = ON;
             CREATE TABLE IF NOT EXISTS upload_jobs (
