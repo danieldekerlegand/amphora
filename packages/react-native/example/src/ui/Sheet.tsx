@@ -18,7 +18,8 @@ export function Sheet({ title, visible, onGone, onClose, children }: {
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <SafeAreaView edges={Platform.OS === 'ios' ? [] : ['top']} style={[styles.fill, { backgroundColor: theme.page }]}>
           <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <View style={styles.bar}>
+            {/* On the side where each system has it. */}
+            <View style={[styles.bar, Platform.OS === 'android' && styles.android]}>
               <Label kind="heading" accessibilityRole="header">{title ?? ''}</Label>
               <RoundButton icon="close" label="Close" onPress={onClose} />
             </View>
@@ -33,4 +34,5 @@ export function Sheet({ title, visible, onGone, onClose, children }: {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: space.l, paddingBottom: space.xs },
+  android: { flexDirection: 'row-reverse', justifyContent: 'flex-end', gap: space.m },
 });

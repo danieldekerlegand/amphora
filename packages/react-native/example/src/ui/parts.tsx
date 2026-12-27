@@ -95,7 +95,7 @@ export function Button({ label, icon, onPress, look = 'main', disabled = false }
   label: string; icon?: IconName; onPress: () => void; look?: 'main' | 'soft' | 'plain' | 'plain-bad'; disabled?: boolean;
 }) {
   const theme = useTheme();
-  const ink = { main: theme.onAccent, soft: theme.text, plain: theme.quiet, 'plain-bad': theme.bad }[look];
+  const ink = { main: theme.onAccent, soft: theme.text, plain: theme.text, 'plain-bad': theme.bad }[look];
   const paper = { main: theme.accent, soft: theme.sunken, plain: 'transparent', 'plain-bad': 'transparent' }[look];
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}

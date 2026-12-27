@@ -8,7 +8,7 @@ export function size(bytes: number): string {
   let unit = 0;
   while (bytes >= 1000 && unit < units.length - 1) { bytes /= 1000; unit += 1; }
   const digits = unit < 2 || bytes >= 100 ? 0 : 1;
-  return `${bytes.toFixed(digits)} ${units[unit]}`;
+  return `${bytes.toFixed(digits)}\u00a0${units[unit]}`; // a number and its unit stay on one line
 }
 
 /** "about 6 min": never more exact than the guess it is. */
@@ -40,7 +40,7 @@ export function nameOf(job: UploadJob): string {
  * A long name, cut between words, with its end: that is what tells take 3 from take 4. The last two words stay on one
  * line where they are short, so that ".mov" is never alone on it, and so do "take" and its number.
  */
-export function shortName(name: string, most = 42): string {
+export function shortName(name: string, most = 44): string {
   let shown = name;
   if (name.length > most) {
     const words = name.split(' ');
@@ -115,7 +115,7 @@ export function tell(job: UploadJob, now: number, conditions?: Conditions | null
       );
     }
     case 'BLOCKED': return ['STORAGE_LOW', 'REMAINDER_STAGING_DENIED'].includes(job.blockReason ?? '')
-      ? { ...waiting(...blocked(job, conditions)), group: 'attention', way: 'space', open: 'Fix' }
+      ? { ...waiting(...blocked(job, conditions)), group: 'attention', way: 'space', open: 'Free up' }
       : { ...waiting(...blocked(job, conditions)), way: job.blockReason === 'NETWORK_DISALLOWED' && conditions?.network !== 'LOW_DATA' ? 'mobile' : undefined };
     case 'COMPLETED': return {
       group: 'finished', tone: 'good', short: `Uploaded ${when(job.completedAt ?? job.updatedAt, now)}`,
@@ -126,7 +126,7 @@ export function tell(job: UploadJob, now: number, conditions?: Conditions | null
     };
     case 'EXPIRED': return stuck('The server let go of it', 'It took too long, and the server deleted what it had. Try again to send it from the start.');
     case 'FAILED': return job.errorClass === 'SOURCE_GONE'
-      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : { ...stuck(...failed(job)), ...(job.errorClass !== 'TRANSIENT' && { opens: true, open: 'Fix' }) };
+      ? { ...stuck(...failed(job)), main: undefined, renew: 'choose' } : { ...stuck(...failed(job)), ...(job.errorClass !== 'TRANSIENT' && { opens: true, open: job.errorClass === 'AUTH' ? 'See how' : 'See why' }) };
   }
 }
 
@@ -163,7 +163,7 @@ function failed(job: UploadJob): [string, string] {
   switch (job.errorClass) {
     case 'SOURCE_GONE': return ['File moved or changed', 'It was moved, deleted or edited after you added it. Choose it again to upload it.'];
     case 'AUTH': return ['Sign-in needed', 'The server didn’t let you in, because your sign-in ran out. Sign in where you got it, then try again.'];
-    case 'TRANSIENT': return ['Gave up after many tries', `It tried ${job.attemptCount} times. Check your connection and try again.`];
+    case 'TRANSIENT': return ['The server isn’t responding', `It tried ${job.attemptCount} times. Try again later, or check that the server is up.`];
     case 'LOCAL': return ['Could not read the file', 'Something on your phone got in the way. Try again.'];
     case 'PROTOCOL_VERSION': return ['This server can’t take uploads', 'It does not work with this app. Check that the address is right.'];
     default: return ['The server didn’t accept this file', 'It may be too big or of a kind the server does not take. Check the server, then try again.'];
@@ -195,6 +195,8 @@ export function overview(jobs: UploadJob[], speeds: Record<string, number>, now:
   const [moving, waiting, paused, attention] = [of('moving'), of('waiting'), of('paused'), of('attention')];
   const canceled = jobs.filter(({ state }) => state === 'CANCELED').length;
   const done = jobs.filter(({ state }) => state === 'COMPLETED').length;
+  // How many wait for Wi-Fi is said right below, next to the network.
+  const otherwise = waiting.filter(({ blockReason }) => blockReason !== 'NETWORK_DISALLOWED');
   const list = (...parts: [number, string][]) => parts.filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`).join(' · ') || null;
   const needs = attention.length === 1 ? 'needs you' : 'need you';
   const share = (some: UploadJob[]) => {
@@ -207,12 +209,12 @@ export function overview(jobs: UploadJob[], speeds: Record<string, number>, now:
     const slowest = Math.max(...moving.map((job) => (speeds[job.id] ? (job.sizeBytes - job.bytesTransferred) / speeds[job.id] : Infinity)));
     return {
       headline: `${moving.length} uploading`, detail: `${size(left)} to go${Number.isFinite(slowest) ? `, ${timeLeft(slowest)}` : ''}`,
-      rest: list([waiting.length, 'waiting'], [paused.length, 'paused'], [attention.length, needs]), share: share(moving), tone: 'accent',
+      rest: list([otherwise.length, 'waiting'], [paused.length, 'paused'], [attention.length, needs]), share: share(moving), tone: 'accent',
     };
   }
   if (attention.length > 0) return {
     headline: `${attention.length} ${needs}`, detail: 'Nothing is uploading right now',
-    rest: list([waiting.length, 'waiting'], [paused.length, 'paused']), share: 0, tone: 'bad',
+    rest: list([otherwise.length, 'waiting'], [paused.length, 'paused']), share: 0, tone: 'bad',
   };
   if (waiting.length > 0) return {
     headline: `${waiting.length} waiting`, detail: waiting.length === 1 ? 'It continues by itself' : 'They continue by themselves',

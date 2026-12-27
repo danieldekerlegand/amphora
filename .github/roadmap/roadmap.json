@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-27T00:16:50+00:00",
+  "updated": "2026-12-27T00:20:41+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -782,6 +782,13 @@
           "blockers": 0,
           "majors": 3,
           "note": "Blind judge 4 (screens of d429025): the redesign preferred in all pairs but android-long; iOS status bar invisible over light sheets, names cut mid-word, storage not under Needs you; all three changed since, not judged yet"
+        },
+        {
+          "at": "2026-12-27T00:20:41+00:00",
+          "score": 6,
+          "blockers": 0,
+          "majors": 4,
+          "note": "Blind judge 5 (screens of c19211f): the new version preferred in all 8 pairs; most screens 8.5-9, live 6.5-7: number split from its unit, two labels for one action, no cause for a failure, a name cut too far. All changed since, not judged yet"
         }
       ],
       "shots": [
@@ -796,6 +803,12 @@
           "after": ".github/roadmap/shots/host-app-wow/android-waiting-light-3.jpg",
           "caption": "Judge 3: a waiting upload now offers mobile data, and says what that costs",
           "at": "2026-12-25T10:34:26+00:00"
+        },
+        {
+          "before": ".github/roadmap/shots/host-app-wow/ios-long-light-3.jpg",
+          "after": ".github/roadmap/shots/host-app-wow/ios-long-light-4.jpg",
+          "caption": "Judge 5: names can be read, and what only you can solve is under Needs you",
+          "at": "2026-12-27T00:20:41+00:00"
         }
       ]
     },

@@ -93,7 +93,7 @@ function Choice({ title, detail, warns = false, value, onChange }: { title: stri
   if (Platform.OS === 'ios') return (
     <View style={styles.choice}>
       {words}
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={title} trackColor={{ true: theme.track }} />
+      <Switch value={value} onValueChange={onChange} accessibilityLabel={title} trackColor={{ true: theme.accent }} thumbColor={value ? theme.onAccent : undefined} />
     </View>
   );
   return (

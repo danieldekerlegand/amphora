@@ -40,12 +40,12 @@ wait_for_verdict && check_server && check_kept_files && check_next_sheet || verd
 # How it looks: the uploads above, then each screen with made-up ones.
 if [[ -n "${SHOTS:-}" ]]; then
   mkdir -p "$SHOTS"
-  xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100
   for scheme in light dark; do
     xcrun simctl ui booted appearance "$scheme"
     for screen in live queue long details waiting failed done new loading empty; do
       if [[ $screen == live ]]; then extra=(); net=wifi; else extra=(-demo "$screen"); net=lte; fi
-      xcrun simctl status_bar booted override --dataNetwork "$net" --cellularMode active --cellularBars 4
+      xcrun simctl status_bar booted clear # or it keeps saying LTE
+      xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --dataNetwork "$net" --cellularMode active --cellularBars 4
       xcrun simctl launch --terminate-running-process booted $app ${extra[@]+"${extra[@]}"} >/dev/null
       sleep 6
       xcrun simctl io booted screenshot "$SHOTS/ios-$screen-$scheme.png"

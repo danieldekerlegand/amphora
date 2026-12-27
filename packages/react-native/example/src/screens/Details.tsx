@@ -31,7 +31,7 @@ export function Details({ job, uploads, onRenew, onAdd, onClose, ...leaving }: {
   const device = useContext(DeviceContext);
   const history = uploads.heard.filter(({ event }) => event.type === 'stateChanged' && event.job.id === job.id);
   const facts: [string, string][] = [
-    ...(done ? [] : [['Sent', `${size(job.bytesTransferred)} of ${size(job.sizeBytes)}`]] as [string, string][]),
+    ...(done ? [] : job.bytesTransferred === 0 ? [['Size', size(job.sizeBytes)]] as [string, string][] : [['Sent', `${size(job.bytesTransferred)} of ${size(job.sizeBytes)}`]] as [string, string][]),
     ...(job.state === 'UPLOADING' && speed ? [['Speed', `${size(speed)}/s`]] as [string, string][] : []),
     [done ? 'Sent to' : 'Sending to', serverName(job.endpoint)],
     ['Added', clock(job.createdAt)],
@@ -96,13 +96,13 @@ export function Details({ job, uploads, onRenew, onAdd, onClose, ...leaving }: {
         )}
         <Button label="Share details" icon="share" look="plain" onPress={() => { Share.share({ message: reportOf(job, uploads, device) }).catch(() => undefined); }} />
       </ScrollView>
-      <Fade height={bottom + space.xl} />
+      <Fade height={bottom + space.xxl} />
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.l, paddingBottom: space.xxl, gap: space.xl },
+  content: { padding: space.l, paddingBottom: space.xxl, gap: space.l },
   hero: { alignItems: 'center', gap: space.s, paddingHorizontal: space.l },
   centered: { textAlign: 'center' },
   actions: { gap: space.s },

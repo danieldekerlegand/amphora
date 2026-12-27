@@ -4,14 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { UploadJob } from '@amphora/react-native';
 import type { Uploads } from '../useUploads';
 import { fileIcon, Icon, type IconName } from '../ui/Icon';
-import { Button, Card, Label, Line, Ring, RoundButton, SmallButton } from '../ui/parts';
+import { Button, Card, Fade, Label, Line, Ring, RoundButton, SmallButton } from '../ui/parts';
 import { space, useTheme } from '../ui/theme';
 import { Vessel } from '../ui/Vessel';
 import { fraction, isRenewed, nameOf, networkWords, overview, percent, shortName, size, tell, timeLeft, type Group } from '../ui/words';
 
 const groups: [string, ...Group[]][] = [['Needs you', 'attention'], ['Uploading', 'moving'], ['On hold', 'waiting', 'paused'], ['Recent', 'finished']];
-const mainLabel = { pause: 'Pause', resume: 'Resume', retry: 'Try again' };
-const mainIcon = { pause: 'pause', resume: 'play', retry: 'retry' } as const;
+const mainLabel = { pause: 'Pause', resume: 'Resume' };
+const mainIcon = { pause: 'pause', resume: 'play' } as const;
 
 export function Queue({ uploads, onOpen, onAdd, onRenew }: {
   uploads: Uploads; onOpen: (id: string) => void; onAdd: () => void; onRenew: (job: UploadJob) => void;
@@ -48,7 +48,8 @@ export function Queue({ uploads, onOpen, onAdd, onRenew }: {
           );
         })}
       </ScrollView>
-      <View style={[styles.bottom, { paddingBottom: Math.max(edge.bottom - space.s, space.m), backgroundColor: theme.page, borderColor: theme.line }]}>
+      <View style={[styles.bottom, { paddingBottom: Math.max(edge.bottom - space.s, space.m), backgroundColor: theme.page }]}>
+        <View style={styles.above} pointerEvents="none"><Fade height={space.xxl} /></View>
         <Button label="Add a file" icon="add" onPress={onAdd} />
       </View>
     </View>
@@ -70,7 +71,7 @@ function Summary({ jobs, uploads }: { jobs: UploadJob[]; uploads: Uploads }) {
             <Label kind="body" color="quiet">{all.detail}</Label>
             {all.rest && <Label kind="small" color="quiet">{all.rest}</Label>}
           </View>
-          <Vessel share={all.share} tone={all.tone} theme={theme} height={92} />
+          <Vessel share={all.share} tone={all.tone} theme={theme} height={80} />
         </View>
       )}
       {conditions && (
@@ -110,7 +111,7 @@ function Row({ job, uploads, onOpen, onRenew }: { job: UploadJob; uploads: Uploa
   const started = `${percent(job)}% of ${size(job.sizeBytes)}`;
   const reason = uploading ? null : short;
   const detail = uploading ? `${started}${speed ? ` · ${timeLeft((job.sizeBytes - job.bytesTransferred) / speed)}` : ''}`
-    : group === 'finished' ? size(job.sizeBytes) : tone === 'bad' ? null : `${percent(job)}%`;
+    : job.state === 'CANCELED' ? null : group === 'finished' ? size(job.sizeBytes) : tone === 'bad' ? null : `${percent(job)}%`;
   const name = nameOf(job);
   const icon = tone === 'bad' ? 'alert' : job.state === 'COMPLETED' ? 'check' : job.state === 'CANCELED' ? 'canceled' : fileIcon(job.contentType);
   return (
@@ -126,11 +127,12 @@ function Row({ job, uploads, onOpen, onRenew }: { job: UploadJob; uploads: Uploa
           </Label>
         </View>
       </Pressable>
-      {open ? <SmallButton label={open} name={`Fix ${name}`} onPress={onOpen} />
+      {open ? <SmallButton label={open} name={`${open}: ${name}`} onPress={onOpen} />
+        : main === 'retry' ? <SmallButton label="Retry" name={`Try ${name} again`} onPress={() => uploads.run(main, job.id)} />
         : main && !opens ? <RoundButton icon={mainIcon[main]} label={`${mainLabel[main]} ${name}`} onPress={() => uploads.run(main, job.id)} />
         : renew && !isRenewed(job, uploads.jobs ?? [])
           ? renew === 'choose' ? <SmallButton label="Choose" name={`Choose ${name} again`} onPress={() => onRenew(job)} />
-            : <SmallButton label="Again" name={`Upload ${name} again`} onPress={() => onRenew(job)} />
+            : <SmallButton label="Retry" name={`Upload ${name} again`} onPress={() => onRenew(job)} />
           : <Pressable style={styles.more} onPress={onOpen} accessibilityElementsHidden importantForAccessibility="no"><Icon name="more" color={theme.quiet} size={18} /></Pressable>}
     </View>
   );
@@ -147,7 +149,7 @@ function Loading() {
       <Card>
         <View style={styles.summary}>
           <View style={styles.words}>{bar(150, 24, 34)}{bar(200, 14, 23)}{bar(170, 12, 19)}</View>
-          <Vessel share={0} tone="quiet" theme={theme} height={92} />
+          <Vessel share={0} tone="quiet" theme={theme} height={80} />
         </View>
         <Line />
         <View style={styles.conditions}>
@@ -187,7 +189,7 @@ const styles = StyleSheet.create({
   whole: { flexGrow: 1 },
   group: { gap: space.s },
   groupTitle: { marginLeft: space.l },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: space.l, paddingHorizontal: space.l + space.xs, paddingVertical: space.m },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: space.l, paddingHorizontal: space.l + space.xs, paddingVertical: space.s },
   loading: { gap: space.l },
   conditions: { flexDirection: 'row' },
   fact: { flex: 1, flexDirection: 'row', gap: space.s, alignItems: 'center', justifyContent: 'center', padding: space.m },
@@ -197,5 +199,6 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: 2 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.m, paddingVertical: space.xxl, paddingHorizontal: space.xl },
   centered: { textAlign: 'center' },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: space.m, paddingHorizontal: space.l, borderTopWidth: StyleSheet.hairlineWidth },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: space.m, paddingHorizontal: space.l },
+  above: { position: 'absolute', left: 0, right: 0, top: -space.xxl, height: space.xxl },
 });
