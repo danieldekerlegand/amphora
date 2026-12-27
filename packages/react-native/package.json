@@ -24,7 +24,7 @@
     "check:types": "node scripts/check-types.js"
   },
   "peerDependencies": {
-    "react-native": ">=0.76.0"
+    "react-native": ">=0.76.0 <0.80.0"
   },
   "devDependencies": {
     "react-native": "0.76.9",

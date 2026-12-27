@@ -176,15 +176,23 @@ class DefaultUploadEngine(
                 return@withContext
             }
             // With where the bytes got to, for the row to say when they stop. A hint, as the row's own number is (I1).
-            val shown = withProgress(current, sent.remove(jobId))
+            val soFar = sent.remove(jobId)
+            val shown = withProgress(current, soFar)
             val transition = UploadStateMachine.reduce(shown, event, now())
             next = transition.job
             if (next.state == UploadState.UPLOADING) sent[jobId] = next.bytesTransferred
             effects = transition.effects
 
             val strays = effects.filterIsInstance<Effect.TerminateRemote>().map { it.uploadUrl } - setOfNotNull(next.uploadUrl)
-            if (next != current || strays.isNotEmpty()) dao.transition(next, strays)
-            else if (effects.isEmpty()) {
+            if (next != current || strays.isNotEmpty()) {
+                try {
+                    dao.transition(next, strays)
+                } catch (e: Exception) {
+                    // The job is then as it was, and one that goes on is heard on.
+                    if (soFar != null) sent[jobId] = soFar else sent.remove(jobId)
+                    throw e
+                }
+            } else if (effects.isEmpty()) {
                 // Logged, never thrown. A machine that crashes on a surprising event is a machine
                 // that loses uploads in the field.
                 Log.d(TAG, "no-op: ${current.state} + ${event::class.simpleName}")

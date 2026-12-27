@@ -53,6 +53,7 @@ extension UploadPathTests {
         ("files are found after an app update moved them", filesMoveWithTheApp),
         ("a registry that cannot be read is not an empty one", lockedRegistryIsNotEmpty),
         ("a job that stops says how far it got", stoppedJobSaysHowFarItGot),
+        ("a pause that cannot be stored silences nothing", failedPauseSilencesNothing),
         ("a completed upload outlives its row", completedUploadOutlivesItsRow),
         ("no task runs on without its job", noTaskRunsOnWithoutItsJob),
         ("a gate that opens as the job is blocked is noticed", gateThatOpensAtOnceIsNoticed),
@@ -1068,6 +1069,33 @@ extension UploadPathTests {
         sqlite3_exec(db, "COMMIT", nil, nil, nil)
         let state = try await store.get(id: id)?.state
         precondition(state == .uploading, "\(String(describing: state))")
+    }
+
+    private static func failedPauseSilencesNothing() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
+        let store = try SQLiteUploadStore(url: file, patience: 0.01)
+        var db: OpaquePointer?
+        sqlite3_open(file.path, &db)
+        defer { sqlite3_close(db); try? FileManager.default.removeItem(at: file) }
+        let heard = LockedList(), f = try Fixture(), progress = ProgressCoalescer(interval: 0) { _, sent, _ in heard.append(sent) }
+        let engine = UploadPathTests.makeEngine(
+            store: store, transport: f.transport, storage: f.storage, photos: f.photos, progress: progress)
+        let id = try await f.insert(.uploading)
+        try await store.insert(try await f.job(id))
+        progress.record(jobId: id, bytesSent: 4, total: 10)
+
+        sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) // can be read, not written
+        for again in [false, true] {
+            do { try await engine.pause(id: id); preconditionFailure("paused, with a registry nobody could write") } catch {}
+            if !again { progress.record(jobId: id, bytesSent: 6, total: 10) }
+        }
+        precondition(heard.all == [4, 6], "an upload that goes on is not heard: \(heard.all)")
+        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+
+        try await engine.pause(id: id)
+        let paused = try await store.get(id: id)
+        progress.flush(jobId: id) // as the end of its task does
+        precondition(paused?.bytesTransferred == 6 && heard.all == [4, 6], "heard \(heard.all) after the pause")
     }
 
     private static func stoppedJobSaysHowFarItGot() async throws {

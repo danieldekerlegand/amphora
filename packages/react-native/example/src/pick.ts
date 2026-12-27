@@ -41,9 +41,9 @@ export async function giveBack(uri: string): Promise<void> {
 const launchedAt = Date.now();
 let gaveBack = false;
 
-/** What an earlier run picked and never uploaded, because it ended in between. Once, before anything new is picked. */
+/** What an earlier run picked and never uploaded, or what was uploaded while no JavaScript ran to hear of it. Once, before anything new is picked. */
 export async function giveBackTheRest(): Promise<void> {
-  if (Platform.OS !== 'ios' || gaveBack) return;
+  if (gaveBack) return;
   gaveBack = true;
   try {
     await NativeModules.KeptFiles.keepOnly(await inUse(), launchedAt);

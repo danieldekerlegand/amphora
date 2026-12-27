@@ -62,7 +62,7 @@ insofar as an obligation might travel inward, and none does.
 | Android build-time | `androidx.room:room-gradle-plugin` 2.6.1 (via `id("androidx.room")`) | Apache-2.0 | POM `<licenses>` on Google Maven, read 2026-09-12. Gradle plugin — configures the processor's schema input/output directories at build time, ships nothing. |
 | Android test-only | `junit` 4.13.2 | EPL-1.0 | POM `<licenses>`. **Weak copyleft, and the only reason it is harmless is that it is `testImplementation`** — not on any consumer's classpath. |
 | Android test-only | `org.json:json` 20240303 | Public Domain | POM `<licenses>`. The historical "Good, not Evil" JSON License clause is *not* present in this version — checked, not assumed. |
-| React Native | `react-native` (peer, `>=0.76.0`) | MIT | `package-lock.json` |
+| React Native | `react-native` (peer, `>=0.76.0 <0.80.0`) | MIT | `package-lock.json` |
 | React Native dev tree | 498 transitive packages | 426 MIT · 38 ISC · 12 BSD-3 · 6 BSD-2 · 11 Apache-2.0 · 2 0BSD · 1 CC-BY-4.0 (`caniuse-lite`, data) · 1 `(MIT OR CC0-1.0)` · 1 `(BSD-3-Clause OR GPL-2.0)` (`node-forge`, dual — the BSD option is taken) · 1 "BSD" | `package-lock.json` `license` fields |
 
 **Zero unilateral copyleft in the dependency graph.** The published npm package declares no runtime

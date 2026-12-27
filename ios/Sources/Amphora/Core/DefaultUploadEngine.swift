@@ -177,22 +177,35 @@ public actor DefaultUploadEngine: UploadEngine {
     private func apply(_ event: UploadEvent, to jobId: String) async throws {
         let now = self.now(), log = self.log
         let progress = sessionManager.progress
-        let transition = try await store.transition(id: jobId) { stored in
+        let change: @Sendable (UploadJob) -> Transition = { stored in
             var current = stored
             // Where the bytes got to, for the row to say when they stop. A hint, as the row's own number is (I1).
             // On iOS 17 they move before the URL is here, and are not forgotten when it comes.
             let early = current.state == .creating
-            if let sent = early ? progress.peek(jobId: jobId) : progress.take(jobId: jobId), early || current.state == .uploading {
+            // Where a job goes does not hang on it.
+            let stopping = Self.stopped.contains(UploadStateMachine.reduce(stored, event, now: now).job.state)
+            if let sent = progress.settle(jobId: jobId, stopping: stopping, keep: early), early || current.state == .uploading {
                 current.bytesTransferred = min(sent, current.sizeBytes)
             }
             let transition = UploadStateMachine.reduce(current, event, now: now)
-            progress.setStopped(Self.stopped.contains(transition.job.state), jobId: jobId)
             if transition.job == current, transition.effects.isEmpty {
                 // Logged, never thrown. A machine that crashes on a surprising event is a machine that
                 // loses uploads in the field.
                 log.debug("no-op: \(current.state.rawValue) + \(String(describing: event))")
             }
             return transition
+        }
+        let transition: Transition?
+        do {
+            transition = try await store.transition(id: jobId, change)
+        } catch {
+            // The job is as it was. A registry that cannot be read either does not say that it had stopped.
+            if let state = (try? await store.get(id: jobId))?.state, Self.stopped.contains(state) {
+                _ = progress.settle(jobId: jobId, stopping: true, keep: false)
+            } else {
+                progress.unsettle(jobId: jobId)
+            }
+            throw error
         }
         if transition == nil, case let .remoteCreated(url, _) = event {
             // Canceled and removed while the server was making it: this is the only word of it.

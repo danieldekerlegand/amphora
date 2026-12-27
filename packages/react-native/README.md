@@ -24,7 +24,8 @@ that goes wrong with `E_AMPHORA`. Events that happen while JavaScript is not run
 ## Installing
 
 Nothing is published yet, so a host takes the package and both native libraries from a checkout of this
-repository. [`example/`](example) is such a host. React Native 0.76 or later; iOS 15.1, Android 8 (API 26).
+repository. [`example/`](example) is such a host. React Native 0.76 to 0.79; iOS 15.1, Android 8 (API 26). From 0.80 on the template's Kotlin is
+2.1, which the Room 2.6.1 that Amphora is built with cannot read.
 
 ```sh
 echo 'install-links=true' >> .npmrc
@@ -44,6 +45,7 @@ project(':amphora').projectDir = file('path/to/amphora/android')
 ```
 
 and its Room plugin in the root `build.gradle`: `classpath("androidx.room:room-gradle-plugin:2.6.1")`.
+There too, set `minSdkVersion = 26`: the template says 24, and the build is refused with it.
 
 To send an `Authorization` header, set it in `Application.onCreate`, because uploads also run in processes that
 never start React Native: `AmphoraUploader.setTokenProvider { yourToken() }`.

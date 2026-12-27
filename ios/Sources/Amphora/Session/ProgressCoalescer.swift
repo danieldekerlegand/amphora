@@ -13,6 +13,7 @@ public final class ProgressCoalescer: @unchecked Sendable {
     private var lastEmitted: [String: Date] = [:]
     private var pending: [String: (sent: Int64, total: Int64)] = [:]
     private var newest: [String: Int64] = [:]
+    private var settled: [String: Int64] = [:]
     private var stopped: Set<String> = []
 
     public init(interval: TimeInterval = 1.0, emit: @escaping @Sendable (String, Int64, Int64) -> Void) {
@@ -33,14 +34,34 @@ public final class ProgressCoalescer: @unchecked Sendable {
         if due { emit(jobId, bytesSent, total) }
     }
 
-    /// How far the job got since this was last taken.
-    func take(jobId: String) -> Int64? { lock.withLock { newest.removeValue(forKey: jobId) } }
-    func peek(jobId: String) -> Int64? { lock.withLock { newest[jobId] } }
-
-    /// A task sends on for a moment after its job was paused. Nobody should hear of more than the row then says.
-    func setStopped(_ isStopped: Bool, jobId: String) {
-        lock.withLock { _ = isStopped ? stopped.insert(jobId).inserted : stopped.remove(jobId) != nil }
+    /// How far the job got since this was last asked, or with `keep` since it was last asked without.
+    ///
+    /// In one step with the stop, after which nothing is heard: a task sends on for a moment after its job was paused,
+    /// and nobody should hear of more than the row says, nor of anything after the state that ended it.
+    func settle(jobId: String, stopping: Bool, keep: Bool) -> Int64? {
+        lock.withLock {
+            let sent = newest[jobId]
+            if stopping {
+                stopped.insert(jobId)
+                pending[jobId] = nil
+            } else {
+                stopped.remove(jobId)
+            }
+            settled[jobId] = sent
+            if stopping || !keep { newest[jobId] = nil }
+            return sent
+        }
     }
+
+    /// The row could not be written, so the job is as it was: not stopped, and as far as it had got.
+    func unsettle(jobId: String) {
+        lock.withLock {
+            stopped.remove(jobId)
+            newest[jobId] = newest[jobId] ?? settled[jobId]
+        }
+    }
+
+    func peek(jobId: String) -> Int64? { lock.withLock { newest[jobId] } }
 
     /// Always emit the final value, regardless of the throttle — a progress bar stuck at 97%
     /// because the last tick was swallowed is a bug report every single time.

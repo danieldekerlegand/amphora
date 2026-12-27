@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**69 of 93 items done** — 3 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:20.*
+**69 of 93 items done** — 3 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:29.*
 
 <img src=".github/roadmap/overall-22d3294e.svg" width="640" alt="69 of 93 items done">
 
@@ -147,8 +147,8 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 5 | `device-remaining-cells` | The other 36 environment-matrix cells | parked | feature | ROADMAP Phase 4 |
 | 5 | `storage-pressure-repro` | Reproduce the Caches-reclamation corruption, then show amphora survives it<br>*Needs hardware* | blocked | feature | ROADMAP Phase 5 |
 | 5 | `verify-android-background-successor` | Android 12+: does a successor slice started in the background get its foreground service?<br>*Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware.* | blocked | unblock | found by amphora-main, critic round 1 |
-| 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.* · rounds 6 → 7 → 6 | in-progress | feature | ROADMAP Phase 6 |
-| 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* · rounds 7 → 6 → 5 (target 9) | in-progress | feature | ROADMAP Phase 6 |
+| 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.* · rounds 6 → 7 → 6 → 5 | in-progress | feature | ROADMAP Phase 6 |
+| 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* · rounds 7 → 6 → 5 → 7 (target 9) | in-progress | feature | ROADMAP Phase 6 |
 | 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed · rounds 6 → 6 → 7 → 6 → 6 (target 9) | in-progress | feature | owner request 2026-12-23 |
 | 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
 | 7 | `swift-transport-dedup` | Deduplicate the two Swift transports' control plane | parked | replace | dead-code-removal §2.4 |
@@ -203,9 +203,9 @@ So: **adopt the protocol, build the clients.**
 - **An Android background layer** — bounded WorkManager slices over a durable offset, designed
   around Android 15's 6h/24h `dataSync` foreground-service budget.
 - **A React Native TurboModule** that is a *control surface only*. No transfer logic in JS,
-  because JS does not run while the app is suspended. The package declares React Native `>=0.76.0`
-  as a peer dependency because that is the minimum supported line with the TurboModule codegen
-  surface used here.
+  because JS does not run while the app is suspended. The package declares React Native `>=0.76.0 <0.80.0`
+  as a peer dependency: 0.76 is the first with the TurboModule codegen surface used here, and from 0.80 on the
+  template's Kotlin is newer than Room 2.6.1 can read.
 
 ## The design commitment that retires the original bug
 

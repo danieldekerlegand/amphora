@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-27T00:20:41+00:00",
+  "updated": "2026-12-27T00:29:04+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -710,6 +710,13 @@
           "blockers": 0,
           "majors": 0,
           "note": "Critic round 33 (a6fee37), capped for want of an iPhone run: four minors, all fixed"
+        },
+        {
+          "at": "2026-12-27T00:29:03+00:00",
+          "score": 5,
+          "blockers": 1,
+          "majors": 1,
+          "note": "Critic round 34 (60ab462): the README promised RN versions whose Kotlin Room cannot read, and left out minSdk 26; a pause that could not be stored silenced the upload. Fixed"
         }
       ]
     },
@@ -743,6 +750,13 @@
           "blockers": 0,
           "majors": 1,
           "note": "Critic round 33 (a6fee37): on iOS a sheet opened while another closes never shows; fixed, with a check in both e2e runs that no iPhone has run yet"
+        },
+        {
+          "at": "2026-12-27T00:29:04+00:00",
+          "score": 7,
+          "blockers": 0,
+          "majors": 1,
+          "note": "Critic round 34 (60ab462): Android kept a lent file if its upload finished without JavaScript. Fixed, not tested with a really lent file"
         }
       ]
     },

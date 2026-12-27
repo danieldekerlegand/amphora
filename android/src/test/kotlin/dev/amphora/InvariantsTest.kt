@@ -561,6 +561,26 @@ class InvariantsTest {
         assertEquals(paused!!.bytesTransferred, database.uploads().get("job")!!.bytesTransferred)
     }
 
+    @Test
+    fun aPauseThatCannotBeStoredSilencesNothing() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        val real = database.uploads()
+        engine = engineOver(object : UploadDao by real {
+            override suspend fun transition(job: UploadJob, strays: List<String>) {
+                if (job.state == UploadState.PAUSED) throw IOException("ENOSPC")
+                real.transition(job, strays)
+            }
+        })
+        var refused = 0
+        onProgress = { if (refused == 0) { refused++; assertTrue(runBlocking { runCatching { engine.pause("job") } }.isFailure) } }
+
+        slice()
+
+        assertEquals(1, refused)
+        assertEquals("$events", listOf("262144", "300000"), events.filter { it.toLongOrNull() != null })
+        assertEquals(UploadState.COMPLETED, state())
+    }
+
     /** A stopped worker is out of the way in milliseconds; its successor should not sit out a recheck. */
     @Test
     fun i8AWorkerWaitsForAHolderThatIsJustLeaving() = runBlocking {

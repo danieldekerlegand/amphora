@@ -49,8 +49,11 @@ export async function runE2e({ source, endpoint }: E2eProps): Promise<void> {
     const paused = await until(async () => { const job = await getJob(slow); return job?.state === 'PAUSED' && job; });
     check(sent() < done.sizeBytes, 'the slow upload was over before it was paused');
     check(paused.bytesTransferred >= sent(), `paused at ${paused.bytesTransferred}, after ${sent()} was heard of`);
+    const before = events.length;
     await resume(slow);
     check((await until(() => finished(slow))).state === 'COMPLETED', 'a resumed upload did not complete');
+    const after = events.slice(before).filter((event) => event.type === 'progress' && event.id === slow);
+    check(after.length > 0 && after.every((event) => 'sizeBytes' in event && event.sizeBytes === done.sizeBytes), `heard after the pause: ${JSON.stringify(after)}`);
     await remove(slow);
     check((await getJob(slow)) === null, 'a completed job was not removed');
 
