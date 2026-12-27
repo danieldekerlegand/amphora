@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**69 of 93 items done** — 2 in-progress · 7 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:29.*
+**69 of 93 items done** — 2 in-progress · 7 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:47.*
 
 <img src=".github/roadmap/overall-ffc8e6f9.svg" width="640" alt="69 of 93 items done">
 
@@ -149,7 +149,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 5 | `verify-android-background-successor` | Android 12+: does a successor slice started in the background get its foreground service?<br>*Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware.* | blocked | unblock | found by amphora-main, critic round 1 |
 | 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.* · rounds 6 → 7 → 6 → 5 | in-progress | feature | ROADMAP Phase 6 |
 | 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* · rounds 7 → 6 → 5 → 7 (target 9) | in-progress | feature | ROADMAP Phase 6 |
-| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed<br>*Done when: every screen scores 9 or more from a blind judge, with no blockers or majors, two rounds in a row. Five rounds this session, the last 6 (lowest screen 6.5, most 8.5-9). Its four majors are changed since and not judged. The operator says whether to judge on.* · rounds 6 → 6 → 7 → 6 → 6 (target 9) | review | feature | owner request 2026-12-23 |
+| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed<br>*Done when: every screen scores 9 or more from a blind judge, with no blockers or majors, two rounds in a row. Five rounds, the last 6 (lowest screen 6.5, most 8.5-9). Its four majors are changed since and not judged. The operator chose on 2026-12-27 to leave it in review.* · rounds 6 → 6 → 7 → 6 → 6 (target 9) | review | feature | owner request 2026-12-23 |
 | 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
 | 7 | `swift-transport-dedup` | Deduplicate the two Swift transports' control plane | parked | replace | dead-code-removal §2.4 |
 
