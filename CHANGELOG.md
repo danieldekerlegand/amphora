@@ -35,7 +35,7 @@ Two conventions, both consequences of how this repository treats evidence
   of a running upload could be deleted. The launch fails instead, and `ready()`, which now throws, tries it again. Commands before `configure` throw too. Tested against a locked
   SQLite file.
 - **A job that stops keeps the progress it had**, on both ports, and no progress is reported after it. An emulator in
-  CI run `52027922849` caught the second. On iOS a new upload no longer waits for the server.
+  CI run `52027922849` caught the second. On iOS this holds for an upload paused before the server named it, too. On iOS a new upload no longer waits for the server.
 - **Android: a full disk, or a pause as the copy ends, keeps what was copied**, and a failed launch is tried again.
 - **iOS: an upload finds its file after an app update**, which gives the app's folder a new name. A file
   that was not in that folder is left alone. No update of an installed app has been tried.

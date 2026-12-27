@@ -1088,6 +1088,13 @@ extension UploadPathTests {
         progress.record(jobId: id, bytesSent: 5, total: 10)
         precondition(heard.all == [4, 5], "a resumed upload is not heard: \(heard.all)")
 
+        // So early that the server has not said where the upload is.
+        let early = try await f.insert(.creating, uploadUrl: nil)
+        progress.record(jobId: early, bytesSent: 6, total: 10)
+        try await engine.pause(id: early)
+        let stopped = try await f.job(early)
+        precondition(stopped.state == .paused && stopped.bytesTransferred == 6, "\(stopped.state) at \(stopped.bytesTransferred)")
+
         // Heard too late to count: the server lost the upload meanwhile, and the next one starts from nothing.
         progress.record(jobId: id, bytesSent: 9, total: 10)
         try await f.store.update(id: id) { ($0.state, $0.bytesTransferred) = (.expired, 0) }

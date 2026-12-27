@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-27T00:05:59+00:00",
+  "updated": "2026-12-27T00:16:50+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2965,8 +2965,8 @@
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 5,
-      "updatedAt": "2026-12-27T00:05:59+00:00",
-      "summary": "The stricter e2e caught progress reported after a pause; fixed on both ports, CI running"
+      "updatedAt": "2026-12-27T00:16:50+00:00",
+      "summary": "iPhone e2e hid a failed upload test on the branch (runs of c19211f); script and the bug it hid are fixed, CI running"
     }
   ]
 }
