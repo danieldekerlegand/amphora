@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**69 of 93 items done** — 3 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-26 23:55.*
+**69 of 93 items done** — 3 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:05.*
 
 <img src=".github/roadmap/overall-22d3294e.svg" width="640" alt="69 of 93 items done">
 
@@ -18,7 +18,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
 |---|---|---|---|---|---|---|
-| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `fix-android-slice-successor` | 5 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-25 07:35 | UI track open: the React Native module and example app are written, first CI run of them pending. Backlog: critic round 21 next. |
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `rn-native-bindings` | 5 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-27 00:05 | The stricter e2e caught progress reported after a pause; fixed on both ports, CI running |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing · `decide-short-copy` Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?
 
