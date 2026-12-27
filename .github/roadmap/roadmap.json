@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-27T00:29:04+00:00",
+  "updated": "2026-12-27T00:29:28+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -763,7 +763,7 @@
     {
       "id": "host-app-wow",
       "title": "Host app UI gauntlet until the judge is wowed",
-      "status": "in-progress",
+      "status": "review",
       "category": "feature",
       "source": "owner request 2026-12-23",
       "target": 9,
@@ -824,7 +824,8 @@
           "caption": "Judge 5: names can be read, and what only you can solve is under Needs you",
           "at": "2026-12-27T00:20:41+00:00"
         }
-      ]
+      ],
+      "note": "Done when: every screen scores 9 or more from a blind judge, with no blockers or majors, two rounds in a row. Five rounds this session, the last 6 (lowest screen 6.5, most 8.5-9). Its four majors are changed since and not judged. The operator says whether to judge on."
     },
     {
       "wave": 7,
@@ -2987,13 +2988,13 @@
     {
       "id": "amphora-main",
       "status": "active",
-      "item": "rn-native-bindings",
+      "item": "rn-sample-host-app",
       "harness": "claude-code",
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 5,
-      "updatedAt": "2026-12-27T00:16:50+00:00",
-      "summary": "iPhone e2e hid a failed upload test on the branch (runs of c19211f); script and the bug it hid are fixed, CI running"
+      "updatedAt": "2026-12-27T00:29:28+00:00",
+      "summary": "Critic round 34 and judge 5 fixed; CI running on cf5f3b8"
     }
   ]
 }

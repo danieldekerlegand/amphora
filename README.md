@@ -8,9 +8,9 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**69 of 93 items done** — 3 in-progress · 6 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:29.*
+**69 of 93 items done** — 2 in-progress · 7 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:29.*
 
-<img src=".github/roadmap/overall-22d3294e.svg" width="640" alt="69 of 93 items done">
+<img src=".github/roadmap/overall-ffc8e6f9.svg" width="640" alt="69 of 93 items done">
 
 *One segment per item: green done · striped blue in progress · purple in review · amber decision owed · red blocked · light grey parked · grey not started.*
 
@@ -18,7 +18,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
 |---|---|---|---|---|---|---|
-| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `rn-native-bindings` | 5 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-27 00:16 | iPhone e2e hid a failed upload test on the branch (runs of c19211f); script and the bug it hid are fixed, CI running |
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `rn-sample-host-app` | 5 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-27 00:29 | Critic round 34 and judge 5 fixed; CI running on cf5f3b8 |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing · `decide-short-copy` Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?
 
@@ -32,7 +32,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 3 | Vectors assert everything | Phase 2: no fixture key goes unread | <img src=".github/roadmap/wave-3-5c4f3998.svg" width="220" alt="15 of 20"> 15 / 20 |
 | 4 | CI depth | Phase 3: the real-wire test in CI, digest watch | <img src=".github/roadmap/wave-4-e1ce8dea.svg" width="220" alt="4 of 5"> 4 / 5 |
 | 5 | Device evidence | Phases 4–5: real devices, real storage pressure | <img src=".github/roadmap/wave-5-35f6d605.svg" width="220" alt="0 of 7"> 0 / 7 |
-| 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6-16cd3caa.svg" width="220" alt="0 of 3"> 0 / 3 |
+| 6 | React Native and the host app | Phase 6, with a UI gauntlet on the sample app | <img src=".github/roadmap/wave-6-4490a231.svg" width="220" alt="0 of 3"> 0 / 3 |
 | 7 | Release | Phase 7: 0.x on npm, Maven Central and SwiftPM | <img src=".github/roadmap/wave-7-70c4921f.svg" width="220" alt="0 of 2"> 0 / 2 |
 
 ### Before / after
@@ -149,7 +149,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 | 5 | `verify-android-background-successor` | Android 12+: does a successor slice started in the background get its foreground service?<br>*Needs a physical device. A refused service runs the slice as ordinary work in code; unverified on hardware.* | blocked | unblock | found by amphora-main, critic round 1 |
 | 6 | `rn-native-bindings` | Implement AmphoraSpec natively: iOS module + podspec, Android module + Gradle<br>*On Android every method and event passes in the example. On a simulator the upload, pause, resume and cancel do; getJob of nothing was undefined, fixed in ab66d82. Needs a green iPhone job and a critic.* · rounds 6 → 7 → 6 → 5 | in-progress | feature | ROADMAP Phase 6 |
 | 6 | `rn-sample-host-app` | Sample RN host app: queue, per-job state, storage and network governors, controls<br>*Done when: on both platforms the example adds a file, shows every job's state, progress and reason for waiting, network and free space, and pause, resume, cancel and retry; a job's evidence for the device matrix can be shared; no transfer logic in JS; screenshots from an emulator and a simulator, light and dark.* · rounds 7 → 6 → 5 → 7 (target 9) | in-progress | feature | ROADMAP Phase 6 |
-| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed · rounds 6 → 6 → 7 → 6 → 6 (target 9) | in-progress | feature | owner request 2026-12-23 |
+| 6 | `host-app-wow` | Host app UI gauntlet until the judge is wowed<br>*Done when: every screen scores 9 or more from a blind judge, with no blockers or majors, two rounds in a row. Five rounds this session, the last 6 (lowest screen 6.5, most 8.5-9). Its four majors are changed since and not judged. The operator says whether to judge on.* · rounds 6 → 6 → 7 → 6 → 6 (target 9) | review | feature | owner request 2026-12-23 |
 | 7 | `publish-0x` | Publish 0.x: npm, Maven Central, a SwiftPM tag, a real CHANGELOG entry<br>*Waits on decide-name* | blocked | feature | ROADMAP Phase 7 |
 | 7 | `swift-transport-dedup` | Deduplicate the two Swift transports' control plane | parked | replace | dead-code-removal §2.4 |
 

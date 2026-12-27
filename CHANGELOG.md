@@ -36,11 +36,11 @@ Two conventions, both consequences of how this repository treats evidence
   SQLite file.
 - **A job that stops keeps the progress it had**, on both ports, and no progress is reported after it. An emulator in
   CI run `52027922849` caught the second. On iOS this holds for an upload paused before the server named it, too.
-  A pause that could not be stored leaves the upload running, and its progress is heard on.
+  A pause that could not be stored leaves the upload running, and its progress is heard on. On iOS a new upload no longer waits for the server.
 - **The React Native package says 0.76 to 0.79**, not "or later": from 0.80 on the template's Kotlin is newer than Room 2.6.1
   can read. Its README also names the `minSdkVersion` a host has to raise.
 - **Example, Android: files are given back at the next launch** when their upload finished while no JavaScript ran. Built,
-  and not tested: that takes a file lent by the system's own picker. On iOS a new upload no longer waits for the server.
+  and not tested: that takes a file lent by the system's own picker.
 - **Android: a full disk, or a pause as the copy ends, keeps what was copied**, and a failed launch is tried again.
 - **iOS: an upload finds its file after an app update**, which gives the app's folder a new name. A file
   that was not in that folder is left alone. No update of an installed app has been tried.
