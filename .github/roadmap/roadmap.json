@@ -3,7 +3,7 @@
   "project": "amphora",
   "title": "Amphora — roadmap and loop tracker",
   "lede": "A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.",
-  "updated": "2026-12-27T00:47:43+00:00",
+  "updated": "2026-12-27T00:49:32+00:00",
   "nextUp": "fix the android CI setup step, then the WorkManager adopt tag and resume_data.",
   "waves": [
     {
@@ -2987,14 +2987,14 @@
   "loops": [
     {
       "id": "amphora-main",
-      "status": "active",
+      "status": "paused",
       "item": "rn-sample-host-app",
       "harness": "claude-code",
       "machine": "Linux cloud container (no Swift, no Mac)",
       "title": "Android CI + adopt tag + resume_data, then wave 3 vectors",
       "round": 5,
-      "updatedAt": "2026-12-27T00:29:28+00:00",
-      "summary": "Critic round 34 and judge 5 fixed; CI running on cf5f3b8"
+      "updatedAt": "2026-12-27T00:49:32+00:00",
+      "summary": "Paused by the operator. Next: read the logs of react-native-ios in runs 52030326939 and 52031627251 for AMPHORA-E2E PASS, then the last critic round of rn-native-bindings and rn-sample-host-app, then offer a second pull request"
     }
   ]
 }

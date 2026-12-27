@@ -8,7 +8,7 @@
 
 A resumable, backgroundable, storage-aware uploader for very large files. Phase 1 is closed (bytes cross a real wire on both ports; one shared set of conformance vectors run on Swift and Kotlin). Left: a small fix wave, the vectors that still assert nothing, device evidence (needs hardware), the React Native bindings with a sample host app, and a first release.
 
-**69 of 93 items done** — 2 in-progress · 7 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:47.*
+**69 of 93 items done** — 2 in-progress · 7 review · 5 decision owed · 8 blocked · 2 parked · 69 done. *Updated 2026-12-27 00:49.*
 
 <img src=".github/roadmap/overall-ffc8e6f9.svg" width="640" alt="69 of 93 items done">
 
@@ -18,7 +18,7 @@ A resumable, backgroundable, storage-aware uploader for very large files. Phase 
 
 | Loop lane | Status | Working on | Round | Harness · machine | Updated | Latest |
 |---|---|---|---|---|---|---|
-| Android CI + adopt tag + resume_data, then wave 3 vectors | ▶ active | `rn-sample-host-app` | 5 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-27 00:29 | Critic round 34 and judge 5 fixed; CI running on cf5f3b8 |
+| Android CI + adopt tag + resume_data, then wave 3 vectors | ⏸ paused | `rn-sample-host-app` | 5 | claude-code · Linux cloud container (no Swift, no Mac) | 2026-12-27 00:49 | Paused by the operator. Next: read the logs of react-native-ios in runs 52030326939 and 52031627251 for AMPHORA-E2E PASS, then the last critic round of rn-native-bindings and rn-sample-host-app, then offer a second pull request |
 
 **Waiting on the operator:** `decide-name` Pick the real name; check the npm scope and Maven group · `decide-ios-min-target` iOS 17 minimum (deletes TUSKitTransport) or keep the pre-17 path; write ADR-0002 · `decide-device-automation` Device evidence: device farm, tethered runner, or by hand per OS major · `decide-ci-billing` Keep the repo public so Actions run, or fix billing · `decide-short-copy` Android: a pipe that ends early without an error is uploaded short as complete; trust the copy or the stated size?
 
