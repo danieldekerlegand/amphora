@@ -1071,7 +1071,7 @@ extension UploadPathTests {
     }
 
     private static func stoppedJobSaysHowFarItGot() async throws {
-        let f = try Fixture(), progress = ProgressCoalescer { _, _, _ in }
+        let heard = LockedList(), f = try Fixture(), progress = ProgressCoalescer(interval: 0) { _, sent, _ in heard.append(sent) }
         let engine = UploadPathTests.makeEngine(
             store: f.store, transport: f.transport, storage: f.storage, photos: f.photos, progress: progress)
         let id = try await f.insert(.creating, uploadUrl: nil)
@@ -1081,6 +1081,12 @@ extension UploadPathTests {
         try await engine.pause(id: id)
         let paused = try await f.job(id)
         precondition(paused.state == .paused && paused.bytesTransferred == 4 && paused.serverOffset == 0, "\(paused.bytesTransferred)")
+
+        progress.record(jobId: id, bytesSent: 7, total: 10) // the task is told to stop after the row is
+        precondition(heard.all == [4], "heard of \(heard.all), and the row says 4")
+        try await engine.resume(id: id)
+        progress.record(jobId: id, bytesSent: 5, total: 10)
+        precondition(heard.all == [4, 5], "a resumed upload is not heard: \(heard.all)")
 
         // Heard too late to count: the server lost the upload meanwhile, and the next one starts from nothing.
         progress.record(jobId: id, bytesSent: 9, total: 10)
@@ -1793,6 +1799,13 @@ private final class LateSink: UploadEventSink, @unchecked Sendable {
     func afterReports(_ then: @escaping @Sendable () -> Void) { target.afterReports(then) }
     func send(jobId: String, task: Int?, event: UploadEvent) { target.send(jobId: jobId, task: task, event: event) }
     func storeResumeData(jobId: String, task: Int?, data: Data) { target.storeResumeData(jobId: jobId, task: task, data: data) }
+}
+
+private final class LockedList: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Int64] = []
+    var all: [Int64] { lock.withLock { values } }
+    func append(_ value: Int64) { lock.withLock { values.append(value) } }
 }
 
 private struct Fixture: Sendable {

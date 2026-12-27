@@ -49,7 +49,8 @@ class DefaultUploadEngine(
     private var launchAgain: (() -> Unit)? = null
     private val launch = Any()
 
-    /** How far each job's bytes got since its row last changed. */
+    /** How far the bytes got, of each job that is `UPLOADING`. One that is not has no entry, and what its worker still
+     *  writes until it is stopped counts for nobody. */
     private val sent = ConcurrentHashMap<String, Long>()
 
     /** Serialises reduce→persist. Without it two concurrent events read the same row and the
@@ -84,8 +85,9 @@ class DefaultUploadEngine(
     private val isLaunching get() = synchronized(launch) { !readySignal.isCompleted && launchAgain == null }
 
     /** The row learns of the bytes only when they stop. */
-    override fun withProgress(job: UploadJob): UploadJob {
-        val at = sent[job.id]
+    override fun withProgress(job: UploadJob): UploadJob = withProgress(job, sent[job.id])
+
+    private fun withProgress(job: UploadJob, at: Long?): UploadJob {
         return if (at == null || job.state != UploadState.UPLOADING) job else job.copy(bytesTransferred = minOf(at, job.sizeBytes))
     }
 
@@ -174,9 +176,10 @@ class DefaultUploadEngine(
                 return@withContext
             }
             // With where the bytes got to, for the row to say when they stop. A hint, as the row's own number is (I1).
-            val transition = UploadStateMachine.reduce(withProgress(current), event, now())
-            sent.remove(jobId)
+            val shown = withProgress(current, sent.remove(jobId))
+            val transition = UploadStateMachine.reduce(shown, event, now())
             next = transition.job
+            if (next.state == UploadState.UPLOADING) sent[jobId] = next.bytesTransferred
             effects = transition.effects
 
             val strays = effects.filterIsInstance<Effect.TerminateRemote>().map { it.uploadUrl } - setOfNotNull(next.uploadUrl)
@@ -382,7 +385,10 @@ class DefaultUploadEngine(
                     totalSize = job.sizeBytes,
                     maxBytes = byteCeiling,
                     deadlineMillis = deadline,
-                    onProgress = { sent[jobId] = it; emitter.progress(jobId, it, job.sizeBytes) },
+                    onProgress = { bytes ->
+                        // Noted before it is told, so that nobody hears of more than the row says once it has stopped.
+                        if (sent.computeIfPresent(jobId) { _, _ -> bytes } != null) emitter.progress(jobId, bytes, job.sizeBytes)
+                    },
                 )
                 dispatch(jobId, UploadEvent.OffsetAdvanced(result.ackedOffset))
                 when {

@@ -88,9 +88,13 @@ class InvariantsTest {
 
     private val recorder = object : EventEmitter {
         override fun stateChanged(job: UploadJob) { events += job.state.name }
-        override fun progress(jobId: String, bytesTransferred: Long, total: Long) { events += "$bytesTransferred" }
+        override fun progress(jobId: String, bytesTransferred: Long, total: Long) {
+            events += "$bytesTransferred"
+            onProgress(bytesTransferred)
+        }
         override fun flush(jobId: String) { events += "flush" }
     }
+    private var onProgress: (Long) -> Unit = {}
 
     /** A provider that, unless a test says otherwise, hands out a stream and refuses to seek, so the engine has to stage a copy. */
     private val provider = object : ContentSource {
@@ -540,6 +544,21 @@ class InvariantsTest {
         assertEquals("the server has not said so", 0L, job.serverOffset)
         val again = job.copy(state = UploadState.UPLOADING, bytesTransferred = 0)
         assertEquals("the next attempt starts with its own", 0L, engine.withProgress(again).bytesTransferred)
+    }
+
+    /** Its worker sends on for a moment, and here to the end. */
+    @Test
+    fun nothingIsHeardOfAPausedUploadThatItsRowDoesNotSay() = runBlocking {
+        insert("job", SourceKind.FILE, sourceFile().toURI().toString())
+        var paused: UploadJob? = null
+        onProgress = { if (paused == null) runBlocking { engine.pause("job"); paused = database.uploads().get("job") } }
+
+        slice()
+
+        val heard = events.mapNotNull { it.toLongOrNull() }
+        assertTrue("$heard", paused!!.bytesTransferred in 1 until content.size)
+        assertEquals("$heard", paused!!.bytesTransferred, heard.max())
+        assertEquals(paused!!.bytesTransferred, database.uploads().get("job")!!.bytesTransferred)
     }
 
     /** A stopped worker is out of the way in milliseconds; its successor should not sit out a recheck. */

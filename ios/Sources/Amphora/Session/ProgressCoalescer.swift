@@ -13,6 +13,7 @@ public final class ProgressCoalescer: @unchecked Sendable {
     private var lastEmitted: [String: Date] = [:]
     private var pending: [String: (sent: Int64, total: Int64)] = [:]
     private var newest: [String: Int64] = [:]
+    private var stopped: Set<String> = []
 
     public init(interval: TimeInterval = 1.0, emit: @escaping @Sendable (String, Int64, Int64) -> Void) {
         self.interval = interval
@@ -21,6 +22,7 @@ public final class ProgressCoalescer: @unchecked Sendable {
 
     public func record(jobId: String, bytesSent: Int64, total: Int64) {
         lock.lock()
+        guard !stopped.contains(jobId) else { return lock.unlock() }
         pending[jobId] = (bytesSent, total)
         newest[jobId] = bytesSent
         let last = lastEmitted[jobId] ?? .distantPast
@@ -34,6 +36,11 @@ public final class ProgressCoalescer: @unchecked Sendable {
     /// How far the job got since this was last taken.
     func take(jobId: String) -> Int64? { lock.withLock { newest.removeValue(forKey: jobId) } }
     func peek(jobId: String) -> Int64? { lock.withLock { newest[jobId] } }
+
+    /// A task sends on for a moment after its job was paused. Nobody should hear of more than the row then says.
+    func setStopped(_ isStopped: Bool, jobId: String) {
+        lock.withLock { _ = isStopped ? stopped.insert(jobId).inserted : stopped.remove(jobId) != nil }
+    }
 
     /// Always emit the final value, regardless of the throttle — a progress bar stuck at 97%
     /// because the last tick was swallowed is a bug report every single time.

@@ -172,6 +172,8 @@ public actor DefaultUploadEngine: UploadEngine {
 
     /// Throws when the store cannot take the event, and then nothing has happened. That is not the same as a job
     /// that is gone, whose remote is deleted below: this one is still wanted.
+    private static let stopped: Set<UploadState> = [.paused, .blocked, .retryWait, .failed, .canceled, .expired]
+
     private func apply(_ event: UploadEvent, to jobId: String) async throws {
         let now = self.now(), log = self.log
         let progress = sessionManager.progress
@@ -183,6 +185,7 @@ public actor DefaultUploadEngine: UploadEngine {
                 current.bytesTransferred = min(sent, current.sizeBytes)
             }
             let transition = UploadStateMachine.reduce(current, event, now: now)
+            progress.setStopped(Self.stopped.contains(transition.job.state), jobId: jobId)
             if transition.job == current, transition.effects.isEmpty {
                 // Logged, never thrown. A machine that crashes on a surprising event is a machine that
                 // loses uploads in the field.
